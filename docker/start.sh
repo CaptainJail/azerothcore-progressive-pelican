@@ -474,17 +474,9 @@ fi
 # ---------------------------------------------------------------------------
 # Migración de base de datos
 # ---------------------------------------------------------------------------
-log "Ejecutando dbimport (core y módulos)..."
-(
-    cd "$ACORE_HOME"
-    exec env ACORE_COMPONENT=dbimport \
-        AC_UPDATES_ENABLE_DATABASES=7 \
-        AC_UPDATES_ALLOWED_MODULES=all \
-        "${ACORE_BIN}/dbimport"
-) || die "dbimport falló. Revisa los logs; no se inicia el servidor con la base a medias"
-
-# mod-levelsync documenta su esquema base como importación manual. El resto de
-# SQL de módulos (updates/base con estructura estándar) lo procesa dbimport.
+# mod-levelsync documenta su esquema base como importación manual. dbimport
+# aplica después sus updates (p. ej. add_founder_guid), que referencian estas
+# tablas; por eso el esquema base debe existir antes de ejecutar dbimport.
 LEVELSYNC_SQL="${ACORE_HOME}/modules/mod-levelsync/data/sql/characters/base/mod_levelsync_tables.sql"
 if [[ -f "$LEVELSYNC_SQL" ]]; then
     log "Aplicando esquema base de mod-levelsync..."
@@ -493,6 +485,15 @@ if [[ -f "$LEVELSYNC_SQL" ]]; then
 else
     warn "No se encontró el SQL base de mod-levelsync; si el módulo está compilado, LevelSync puede fallar"
 fi
+
+log "Ejecutando dbimport (core y módulos)..."
+(
+    cd "$ACORE_HOME"
+    exec env ACORE_COMPONENT=dbimport \
+        AC_UPDATES_ENABLE_DATABASES=7 \
+        AC_UPDATES_ALLOWED_MODULES=all \
+        "${ACORE_BIN}/dbimport"
+) || die "dbimport falló. Revisa los logs; no se inicia el servidor con la base a medias"
 
 # ---------------------------------------------------------------------------
 # Realmlist
