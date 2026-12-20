@@ -1,0 +1,89 @@
+name: Build Yolk image
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "Runner label (usa 'self-hosted' si el runner alojado no tiene recursos)"
+        required: true
+        default: "ubuntu-latest"
+        type: string
+      include_extras:
+        description: "Incluir los 10 módulos extra (1 o 0)"
+        required: true
+        default: "1"
+        type: string
+      build_jobs:
+        description: "Paralelismo de compilación"
+        required: true
+        default: "2"
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 360
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Normalizar nombre de imagen
+        id: image
+        shell: bash
+        run: |
+          owner="$(printf '%s' "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+          echo "name=ghcr.io/${owner}/azerothcore-progressive-pelican" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login a GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build y push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ steps.image.outputs.name }}:sha-${{ github.sha }}
+            ${{ steps.image.outputs.name }}:latest
+          build-args: |
+            INCLUDE_EXTRAS=${{ inputs.include_extras }}
+            BUILD_JOBS=${{ inputs.build_jobs }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Generar egg con la imagen de GHCR
+        shell: bash
+        run: |
+          node scripts/build-egg.js --image "${{ steps.image.outputs.name }}:latest"
+          mkdir -p dist
+          cp egg/azerothcore-progressive-prebuilt.json dist/azerothcore-progressive-prebuilt.json
+          {
+            echo "## AzerothCore Progresivo"
+            echo ""
+            echo "- Imagen: \`${{ steps.image.outputs.name }}:latest\`"
+            echo "- Egg listo para importar: descarga el artefacto \`azerothcore-progressive-prebuilt-egg\`."
+            echo "- Usa el egg precompilado, no el autocompilado, cuando la imagen venga de GHCR."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Subir egg precompilado
+        uses: actions/upload-artifact@v4
+        with:
+          name: azerothcore-progressive-prebuilt-egg
+          path: dist/azerothcore-progressive-prebuilt.json
+          if-no-files-found: error

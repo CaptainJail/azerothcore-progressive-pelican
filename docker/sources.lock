@@ -1,0 +1,21 @@
+# Fuentes fijadas para construir el Yolk.
+# Formato: <tier> <destino> <repositorio> <commit>
+# tier=core  -> siempre se compila
+# tier=extra -> se compila si INCLUDE_EXTRAS=1 (por defecto)
+#
+# Para actualizar: cambia el commit por el de una combinación que hayas compilado y probado.
+# No se recomienda usar ramas flotantes en producción.
+core . https://github.com/mod-playerbots/azerothcore-wotlk.git 020e207d73eb66a1b69abce654df262aba905259
+core mod-playerbots https://github.com/mod-playerbots/mod-playerbots.git 43b4ac6485330712854280fb476ba8fbf5188350
+core mod-individual-progression https://github.com/ZhengPeiRu21/mod-individual-progression.git 6075543c588d60af6a543bb6892839d1fe2c8e44
+
+extra mod-autobalance https://github.com/azerothcore/mod-autobalance.git b421245d7466eb423aa2c51a153de85bb62f1653
+extra mod-aoe-loot https://github.com/azerothcore/mod-aoe-loot.git 957f9a1a686141d96c8b55e9431bfe2a0fb26e46
+extra mod-dungeon-clear https://github.com/jrad7/mod-dungeon-clear.git dced92d7f7b4ddf3582d1d15f0024f0926a0bb57
+extra mod-rndbot-sync https://github.com/Yuof/mod-rndbot-sync.git c58707392ac61ab7f913dd78cc9a5625afe585ab
+extra mod-era-events https://github.com/buildthehomelab/wow-mod-era-events.git c6fe393ee271dd7c20f3556f5aa30942844f1643
+extra mod-individual-progression-announce https://github.com/borrowjack/mod-individual-progression-announce.git 744833b053c3d989e1b3ee18a7fadfb33b474efc
+extra mod-forever-journal https://github.com/buildthehomelab/wow-mod-forever-journal.git 36d0f1d4c12f96259bd30ec0681feac2fac73058
+extra mod-ah-bot-plus https://github.com/NathanHandley/mod-ah-bot-plus.git f685832994c825f90aa5a3dc0e1620aa568e875b
+extra mod-hardcore https://github.com/Zindokar/mod-hardcore.git 7861e135cf9ac4e4fbb680833e91ed34cfd32578
+extra mod-levelsync https://github.com/Lichborne-AC/mod-levelsync.git 27b50ebda9eb0146101bf269e713e284abdf5381

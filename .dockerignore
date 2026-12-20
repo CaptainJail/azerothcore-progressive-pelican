@@ -1,0 +1,12 @@
+.git
+.github
+.env
+.env.*
+docs
+egg
+scripts
+docker-compose.yml
+README.md
+*.md
+.gitattributes
+.gitignore

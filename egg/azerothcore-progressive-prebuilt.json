@@ -1,0 +1,373 @@
+{
+  "meta": {
+    "version": "PTDL_v2",
+    "update_url": null
+  },
+  "exported_at": "2026-12-16T00:00:00+00:00",
+  "name": "AzerothCore Progresivo con Playerbots (imagen precompilada)",
+  "author": "local@example.com",
+  "uuid": "13495d98-b57a-467a-9001-eb81eb432cc6",
+  "description": "Servidor WoW 3.3.5a (WotLK) con AzerothCore Playerbot, progresion individual con techo global por eras, Playerbots y modulos extra (Individual Progression, AutoBalance, AoE Loot, Dungeon Clear, RndBot Sync, Era Events, Forever Journal, Auction House Bot, Hardcore, LevelSync y el aviso de progresion). Usa un Yolk propio ya compilado, MySQL 8 externo con 4 bases y descarga los datos de cliente en la instalacion.",
+  "features": [],
+  "docker_images": {
+    "AzerothCore Progresivo (local)": "azerothcore-progressive:local"
+  },
+  "file_denylist": [],
+  "startup": "bash /opt/azerothcore/start.sh",
+  "config": {
+    "files": "{}",
+    "startup": "{\"done\": \"World initialized in\"}",
+    "logs": "{}",
+    "stop": "server shutdown 10"
+  },
+  "scripts": {
+    "installation": {
+      "script": "#!/usr/bin/env bash\n# ---------------------------------------------------------------------------\n# Instalador del egg AzerothCore Progresivo.\n# Se ejecuta en un contenedor de instalación (Ubuntu 24.04) como root y\n# trabaja sobre /mnt/server, que es el volumen del servidor (/home/container\n# en ejecución). No compila el core ni toca la base de datos.\n# ---------------------------------------------------------------------------\nset -Eeuo pipefail\n\nlog() {\n    printf '[install] %s\\n' \"$*\"\n}\n\ndie() {\n    printf '[install] ERROR: %s\\n' \"$*\" >&2\n    exit 1\n}\n\nSERVER_DIR=\"/mnt/server\"\nDATA_DIR=\"${SERVER_DIR}/data\"\nSERVER_UID=1000\nSERVER_GID=1000\n\nCLIENT_DATA_URL=\"${CLIENT_DATA_URL:-https://github.com/wowgaming/client-data/releases/download/v20.0/data.zip}\"\n\nexport DEBIAN_FRONTEND=noninteractive\n\ntmp_zip=\"\"\ncleanup() {\n    if [[ -n \"$tmp_zip\" ]]; then\n        rm -f -- \"$tmp_zip\" || true\n    fi\n}\ntrap cleanup EXIT\n\nif ! command -v curl >/dev/null 2>&1 || ! command -v unzip >/dev/null 2>&1; then\n    log \"Instalando curl y unzip en el contenedor de instalación...\"\n    apt-get update -qq || die \"No se pudo actualizar apt en el contenedor de instalación\"\n    apt-get install -y -qq --no-install-recommends ca-certificates curl unzip \\\n        || die \"No se pudieron instalar curl/unzip\"\nfi\n\nmkdir -p \\\n    \"${SERVER_DIR}/data\" \\\n    \"${SERVER_DIR}/etc/modules\" \\\n    \"${SERVER_DIR}/logs\" \\\n    \"${SERVER_DIR}/temp\" \\\n    || die \"No se pudieron crear los directorios del servidor\"\n\ndata_marker=\"${DATA_DIR}/.pelican-data-url\"\nneed_data=1\n\nif [[ -f \"$data_marker\" ]] && [[ \"$(<\"$data_marker\")\" == \"$CLIENT_DATA_URL\" ]]; then\n    need_data=0\n    for required_data in dbc maps vmaps mmaps; do\n        if [[ ! -d \"${DATA_DIR}/${required_data}\" ]]; then\n            need_data=1\n            break\n        fi\n    done\nfi\n\nif (( need_data == 1 )); then\n    log \"Descargando datos de cliente desde: ${CLIENT_DATA_URL}\"\n    log \"Son varios GB y puede tardar bastante; no cierres la instalación.\"\n\n    tmp_zip=\"${SERVER_DIR}/.client-data.zip\"\n    curl --fail --location --retry 3 --retry-delay 5 \\\n        --output \"$tmp_zip\" \"$CLIENT_DATA_URL\" \\\n        || die \"Falló la descarga de los datos de cliente\"\n\n    log \"Extrayendo datos de cliente...\"\n    # Si se cambió de URL, elimina versiones anteriores de los directorios\n    # conocidos para no mezclar archivos de dos extracciones distintas.\n    for data_dir in dbc maps vmaps mmaps Cameras; do\n        rm -rf -- \"${DATA_DIR:?}/${data_dir:?}\"\n    done\n\n    unzip -q -o \"$tmp_zip\" -d \"$DATA_DIR\" \\\n        || die \"Falló la extracción del ZIP de datos de cliente\"\n    rm -f -- \"$tmp_zip\"\n    tmp_zip=\"\"\n\n    for required_data in dbc maps vmaps mmaps; do\n        if [[ ! -d \"${DATA_DIR}/${required_data}\" ]]; then\n            die \"El paquete de datos no contiene la carpeta '${required_data}'. Revisa CLIENT_DATA_URL\"\n        fi\n    done\n\n    printf '%s' \"$CLIENT_DATA_URL\" > \"$data_marker\" \\\n        || die \"No se pudo escribir el marcador de versión de datos\"\nfi\n\n# El runtime de la imagen usa el usuario container (UID/GID 1000). El script\n# de instalación corre como root, así que deja el volumen con esos permisos.\nchown -R \"${SERVER_UID}:${SERVER_GID}\" \"$SERVER_DIR\" \\\n    || die \"No se pudieron ajustar los permisos de ${SERVER_DIR}\"\n\nlog \"Instalación completada.\"\nlog \"Datos de cliente disponibles en ${DATA_DIR}.\"\nlog \"El arranque migrará las tablas; recuerda tener listas las 4 bases MySQL (auth, world, characters y playerbots).\"\n\nexit 0\n",
+      "container": "ubuntu:24.04",
+      "entrypoint": "bash"
+    }
+  },
+  "variables": [
+    {
+      "sort": 1,
+      "name": "Host de MySQL",
+      "description": "IP o hostname del MySQL externo. Debe ser accesible desde el nodo y el contenedor; no uses 127.0.0.1 salvo que MySQL comparta red con el contenedor. Ejemplo: 10.0.0.20 o db.midominio.com.",
+      "env_variable": "DB_HOST",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|max:255",
+      "field_type": "text"
+    },
+    {
+      "sort": 2,
+      "name": "Puerto de MySQL",
+      "description": "Puerto TCP del MySQL externo. Habitualmente 3306.",
+      "env_variable": "DB_PORT",
+      "default_value": "3306",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|integer|between:1,65535",
+      "field_type": "text"
+    },
+    {
+      "sort": 3,
+      "name": "Usuario de MySQL",
+      "description": "Usuario dedicado para este servidor con permisos solo sobre sus 4 bases (auth, world, characters y playerbots). No uses root.",
+      "env_variable": "DB_USER",
+      "default_value": "acore",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|max:64|regex:/^[A-Za-z0-9._-]+$/",
+      "field_type": "text"
+    },
+    {
+      "sort": 4,
+      "name": "Contrasena de MySQL",
+      "description": "Contrasena del usuario de MySQL. No puede contener ';' porque AzerothCore usa ese caracter como separador en la cadena de conexion. Se pasa al contenedor como variable de entorno, no como argumento de linea de comandos.",
+      "env_variable": "DB_PASSWORD",
+      "default_value": "",
+      "user_viewable": false,
+      "user_editable": true,
+      "rules": "required|string|max:128|regex:/^[^;]*$/",
+      "field_type": "text"
+    },
+    {
+      "sort": 5,
+      "name": "Base de datos auth",
+      "description": "Base de datos de autenticacion. Debe existir antes de arrancar y estar incluida en los permisos del usuario de MySQL.",
+      "env_variable": "DB_AUTH_NAME",
+      "default_value": "acore_auth",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|max:64|regex:/^[A-Za-z0-9_]+$/",
+      "field_type": "text"
+    },
+    {
+      "sort": 6,
+      "name": "Base de datos world",
+      "description": "Base de datos del mundo. Debe existir antes de arrancar y estar incluida en los permisos del usuario de MySQL.",
+      "env_variable": "DB_WORLD_NAME",
+      "default_value": "acore_world",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|max:64|regex:/^[A-Za-z0-9_]+$/",
+      "field_type": "text"
+    },
+    {
+      "sort": 7,
+      "name": "Base de datos characters",
+      "description": "Base de datos de personajes. Debe existir antes de arrancar y estar incluida en los permisos del usuario de MySQL.",
+      "env_variable": "DB_CHARACTERS_NAME",
+      "default_value": "acore_characters",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|max:64|regex:/^[A-Za-z0-9_]+$/",
+      "field_type": "text"
+    },
+    {
+      "sort": 8,
+      "name": "Base de datos playerbots",
+      "description": "Base de datos propia del modulo Playerbots. Debe existir antes de arrancar y estar incluida en los permisos del usuario de MySQL; el modulo creara y migrara sus tablas al iniciar.",
+      "env_variable": "DB_PLAYERBOTS_NAME",
+      "default_value": "acore_playerbots",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|max:64|regex:/^[A-Za-z0-9_]+$/",
+      "field_type": "text"
+    },
+    {
+      "sort": 9,
+      "name": "Direccion publica del reino",
+      "description": "IP publica o dominio que el cliente usara para conectar. Se escribe en realmlist.address; no uses 127.0.0.1 si los jugadores conectan desde fuera.",
+      "env_variable": "SERVER_ADDRESS",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|max:255|regex:/^[A-Za-z0-9.-]+$/",
+      "field_type": "text"
+    },
+    {
+      "sort": 10,
+      "name": "Nombre del reino",
+      "description": "Nombre visible del reino. Maximo 32 caracteres; se escribe en realmlist.name.",
+      "env_variable": "REALM_NAME",
+      "default_value": "AzerothCore Progresivo",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|max:32|regex:/^[A-Za-z0-9 ._-]+$/",
+      "field_type": "text"
+    },
+    {
+      "sort": 11,
+      "name": "Puerto del mundo",
+      "description": "Puerto TCP del worldserver. Debe coincidir con la segunda asignacion del servidor; se escribe tambien en realmlist.port. El puerto de auth es la asignacion primaria (SERVER_PORT) y debe ser 3724 para el cliente WoW estandar.",
+      "env_variable": "WORLD_PORT",
+      "default_value": "8085",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|integer|between:1,65535",
+      "field_type": "text"
+    },
+    {
+      "sort": 12,
+      "name": "Techo de progresion",
+      "description": "ProgressionLimit de Individual Progression. 7 = Vanilla (nivel 60), 12 = fin de TBC (nivel 70), 18 = WotLK completo (nivel 80), 0 = sin techo. El servidor ajusta el nivel maximo de jugadores y bots a ese techo. Súbelo y reinicia para abrir una expansion.",
+      "env_variable": "PROGRESSION_LIMIT",
+      "default_value": "7",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|integer|between:0,18",
+      "field_type": "text"
+    },
+    {
+      "sort": 13,
+      "name": "Desactivar RDF",
+      "description": "1 = desactiva el buscador aleatorio de mazmorras (perfil Classic). 0 = lo permite. El modulo wow-mod-lfg-progression no esta incluido; si vuelves a activar RDF, los desbloqueos de mazmorras pueden no coincidir con la progresion individual.",
+      "env_variable": "DISABLE_RDF",
+      "default_value": "1",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|in:0,1",
+      "field_type": "text"
+    },
+    {
+      "sort": 14,
+      "name": "Bots aleatorios minimos",
+      "description": "Cantidad minima de bots aleatorios (Playerbots.MinRandomBots). Empieza bajo (50) y mide el consumo; 500 es el valor por defecto del modulo y suele ser demasiado.",
+      "env_variable": "BOTS_MIN",
+      "default_value": "50",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|integer|between:0,1000",
+      "field_type": "text"
+    },
+    {
+      "sort": 15,
+      "name": "Bots aleatorios maximos",
+      "description": "Cantidad maxima de bots aleatorios (Playerbots.MaxRandomBots). Si es menor que el minimo, el arranque los intercambia y avisa.",
+      "env_variable": "BOTS_MAX",
+      "default_value": "50",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|integer|between:0,1000",
+      "field_type": "text"
+    },
+    {
+      "sort": 16,
+      "name": "Bots solo con jugadores",
+      "description": "1 = los bots aleatorios no inician sesion mientras no haya jugadores reales (ahorra recursos). 0 = los bots estan siempre activos.",
+      "env_variable": "BOTS_ONLY_WITH_PLAYERS",
+      "default_value": "1",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|in:0,1",
+      "field_type": "text"
+    },
+    {
+      "sort": 17,
+      "name": "Pool de cuentas addclass",
+      "description": "Playerbots.AddClassAccountPoolSize: cuentas reservadas para anadir bots de cualquier clase con comandos. Cada cuenta aporta hasta 10 bots; el valor por defecto del modulo es 50.",
+      "env_variable": "ADDCLASS_POOL_SIZE",
+      "default_value": "5",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|integer|between:0,100",
+      "field_type": "text"
+    },
+    {
+      "sort": 18,
+      "name": "Activar rndbot-sync",
+      "description": "1 = mod-rndbot-sync mantiene los bots aleatorios cerca del nivel, equipo y progresion del jugador real de mayor nivel. 0 = se usa la sincronizacion integrada de Playerbots. No se deben activar los dos gestores a la vez.",
+      "env_variable": "RNDBOT_SYNC_ENABLED",
+      "default_value": "1",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|in:0,1",
+      "field_type": "text"
+    },
+    {
+      "sort": 19,
+      "name": "Activar AutoBalance",
+      "description": "1 = mod-autobalance escala mazmorras y bandas al tamano real del grupo. Util con pocos jugadores humanos; desactivalo si quieres dificultad fija de grupo completo.",
+      "env_variable": "AUTOBALANCE_ENABLED",
+      "default_value": "1",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|in:0,1",
+      "field_type": "text"
+    },
+    {
+      "sort": 20,
+      "name": "Activar AoE Loot",
+      "description": "1 = saquear todos los cadaveres cercanos de una vez. Comodidad pensada para jugar con bots; 0 = botin individual clasico.",
+      "env_variable": "AOE_LOOT_ENABLED",
+      "default_value": "1",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|in:0,1",
+      "field_type": "text"
+    },
+    {
+      "sort": 21,
+      "name": "Activar Dungeon Clear",
+      "description": "1 = los jugadores pueden usar la limpieza automatica de mazmorras con un tanque bot (.dc / addon). Solo actua por orden del jugador; 0 lo deja inerte.",
+      "env_variable": "DUNGEON_CLEAR_ENABLED",
+      "default_value": "1",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|in:0,1",
+      "field_type": "text"
+    },
+    {
+      "sort": 22,
+      "name": "Activar Era Events",
+      "description": "1 = eventos por era de mod-era-events (guerra de Ahn'Qiraj, invasion de la Plaga, incursion de la Legion, plaga zombi). Requiere al menos 2 jugadores reales de la era para los eventos programados; los GM pueden forzarlos.",
+      "env_variable": "ERA_EVENTS_ENABLED",
+      "default_value": "1",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|in:0,1",
+      "field_type": "text"
+    },
+    {
+      "sort": 23,
+      "name": "Activar Journal",
+      "description": "1 = activa el modulo servidor de mod-forever-journal (diario de mazmorras, misiones, lore, colecciones). Los jugadores necesitan el addon Journal en el cliente para verlo.",
+      "env_variable": "JOURNAL_ENABLED",
+      "default_value": "1",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|in:0,1",
+      "field_type": "text"
+    },
+    {
+      "sort": 24,
+      "name": "Activar LevelSync",
+      "description": "1 = los jugadores pueden sincronizar nivel y etapa de progresion entre varias cuentas con .levelsync. La sincronizacion solo ocurre cuando un jugador la lanza manualmente.",
+      "env_variable": "LEVELSYNC_ENABLED",
+      "default_value": "1",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|in:0,1",
+      "field_type": "text"
+    },
+    {
+      "sort": 25,
+      "name": "Permitir LevelSync money",
+      "description": "1 = permite .levelsync money (drena el oro de los otros miembros del grupo al ejecutor). Se deja en 0 por seguridad; no es una mecanica Classic.",
+      "env_variable": "LEVELSYNC_ALLOW_MONEY",
+      "default_value": "0",
+      "user_viewable": false,
+      "user_editable": true,
+      "rules": "required|in:0,1",
+      "field_type": "text"
+    },
+    {
+      "sort": 26,
+      "name": "Activar Hardcore",
+      "description": "1 = activa el modo hardcore global de mod-hardcore (por defecto entre niveles 10 y 79 segun su config). Es una regla global del servidor; 0 lo deja apagado.",
+      "env_variable": "HARDCORE_ENABLED",
+      "default_value": "0",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|in:0,1",
+      "field_type": "text"
+    },
+    {
+      "sort": 27,
+      "name": "Activar Auction House Bot",
+      "description": "1 = activa el vendedor de mod-ah-bot-plus; requiere un personaje normal (no bot) existente y su GUID en AHBOT_GUIDS. 0 = modulo instalado pero sin subastas del bot.",
+      "env_variable": "AHBOT_ENABLED",
+      "default_value": "0",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|in:0,1",
+      "field_type": "text"
+    },
+    {
+      "sort": 28,
+      "name": "GUIDs del Auction House Bot",
+      "description": "GUID o GUIDs (columna characters.guid de acore_characters) de personajes normales que usara el bot de subastas, separados por comas sin espacios. No uses personajes bot. 0 = ninguno.",
+      "env_variable": "AHBOT_GUIDS",
+      "default_value": "0",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|max:255|regex:/^[0-9]+(,[0-9]+)*$/",
+      "field_type": "text"
+    },
+    {
+      "sort": 29,
+      "name": "Comprador del Auction House Bot",
+      "description": "1 = el bot tambien compra objetos de la Casa de Subastas (requiere AHBOT_ENABLED=1 y AHBOT_GUIDS valido). 0 = solo vende.",
+      "env_variable": "AHBOT_BUYER_ENABLED",
+      "default_value": "0",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|in:0,1",
+      "field_type": "text"
+    },
+    {
+      "sort": 30,
+      "name": "URL de datos de cliente",
+      "description": "URL del ZIP con dbc, maps, vmaps y mmaps. Por defecto, el paquete v20.0 de wowgaming/client-data. Cambiala si usas un mirror propio o una version distinta.",
+      "env_variable": "CLIENT_DATA_URL",
+      "default_value": "https://github.com/wowgaming/client-data/releases/download/v20.0/data.zip",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|max:500",
+      "field_type": "text"
+    },
+    {
+      "sort": 31,
+      "name": "Crear bases de datos automaticamente",
+      "description": "1 = si alguna de las 4 bases no existe, el arranque intenta crearla usando el usuario de MySQL configurado (necesita privilegios de creacion sobre esas bases). 0 = no intenta crear; las bases deben existir ya. En ambos casos el servidor MySQL debe estar disponible.",
+      "env_variable": "DB_AUTO_CREATE",
+      "default_value": "1",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|in:0,1",
+      "field_type": "text"
+    }
+  ]
+}

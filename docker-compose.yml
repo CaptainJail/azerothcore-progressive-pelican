@@ -1,0 +1,109 @@
+# Entorno local de pruebas. Para Pelican usa el egg y su propio MySQL externo.
+# Copia .env.example a .env si quieres cambiar imagen, URL de datos o jobs.
+#
+#   docker compose up -d --build
+#   docker compose logs -f acore
+#
+# El cliente WoW 3.3.5a debe apuntar a 127.0.0.1 (realmlist.wtf) para una
+# prueba en la misma máquina. Para jugadores externos, cambia SERVER_ADDRESS en
+# el servicio acore y la realmlist del cliente.
+
+name: azerothcore-progressive
+
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: acore_auth
+      TZ: Etc/UTC
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./scripts/compose-create-databases.sql:/docker-entrypoint-initdb.d/01-databases.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+
+  # Descarga los datos de cliente al volumen acore_home. En Pelican esto lo
+  # hace el script de instalación del egg.
+  install:
+    image: ubuntu:24.04
+    environment:
+      CLIENT_DATA_URL: ${CLIENT_DATA_URL:-https://github.com/wowgaming/client-data/releases/download/v20.0/data.zip}
+    volumes:
+      - ./egg/install.sh:/install.sh:ro
+      - acore_home:/mnt/server
+    entrypoint: ["bash", "/install.sh"]
+
+  acore:
+    image: ${AZEROTHCORE_IMAGE:-azerothcore-progressive:local}
+    build:
+      context: .
+      args:
+        INCLUDE_EXTRAS: "${INCLUDE_EXTRAS:-1}"
+        BUILD_JOBS: "${BUILD_JOBS:-2}"
+    restart: unless-stopped
+    stdin_open: true
+    tty: true
+    stop_grace_period: 60s
+    depends_on:
+      db:
+        condition: service_healthy
+      install:
+        condition: service_completed_successfully
+    ports:
+      - "3724:3724"
+      - "8085:8085"
+    environment:
+      STARTUP: bash /opt/azerothcore/start.sh
+
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_USER: acore
+      DB_PASSWORD: acore
+      DB_AUTH_NAME: acore_auth
+      DB_WORLD_NAME: acore_world
+      DB_CHARACTERS_NAME: acore_characters
+      DB_PLAYERBOTS_NAME: acore_playerbots
+      DB_AUTO_CREATE: "1"
+
+      SERVER_ADDRESS: 127.0.0.1
+      REALM_NAME: AzerothCore Progresivo
+      # Asignación primaria (auth) y segunda asignación (mundo).
+      SERVER_PORT: "3724"
+      WORLD_PORT: "8085"
+
+      PROGRESSION_LIMIT: "7"
+      DISABLE_RDF: "1"
+
+      # Prueba local conservadora; en el egg el valor por defecto es 50.
+      BOTS_MIN: "10"
+      BOTS_MAX: "10"
+      BOTS_ONLY_WITH_PLAYERS: "1"
+      ADDCLASS_POOL_SIZE: "2"
+      RNDBOT_SYNC_ENABLED: "1"
+
+      AUTOBALANCE_ENABLED: "1"
+      AOE_LOOT_ENABLED: "1"
+      DUNGEON_CLEAR_ENABLED: "1"
+      ERA_EVENTS_ENABLED: "1"
+      JOURNAL_ENABLED: "1"
+      LEVELSYNC_ENABLED: "1"
+      LEVELSYNC_ALLOW_MONEY: "0"
+      HARDCORE_ENABLED: "0"
+
+      AHBOT_ENABLED: "0"
+      AHBOT_GUIDS: "0"
+      AHBOT_BUYER_ENABLED: "0"
+    volumes:
+      - acore_home:/home/container
+
+volumes:
+  db_data:
+  acore_home:
