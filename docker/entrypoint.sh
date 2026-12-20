@@ -16,29 +16,17 @@ for dir in etc logs temp data; do
     mkdir -p "/home/container/${dir}" || die "No se pudo crear /home/container/${dir}"
 done
 
-link_persistent_dir() {
-    local name="$1"
-    local target="/home/container/${name}"
-    local link="/azerothcore/env/dist/${name}"
-
-    if [[ -L "$link" ]]; then
-        rm -f -- "$link" || die "No se pudo eliminar el enlace ${link}"
-    elif [[ -e "$link" ]]; then
-        if [[ -d "$link" && -z "$(ls -A "$link" 2>/dev/null)" ]]; then
-            rmdir -- "$link" || die "No se pudo eliminar el directorio vacío ${link}"
-        else
-            die "La ruta ${link} existe y no es un enlace vacío; no se reemplaza."
-        fi
-    fi
-
-    ln -s -- "$target" "$link" || die "No se pudo enlazar ${link} -> ${target}"
-}
-
 # AzerothCore busca etc/, logs/, temp/ y data/ relativos al directorio de sus
-# binarios. En Pelican solo /home/container es persistente, así que esas rutas
-# se convierten en enlaces al volumen.
+# binarios. En Pelican solo /home/container es persistente y Wings monta el
+# rootfs como solo lectura. Los enlaces se crean en el Dockerfile durante el
+# build; aquí solo se validan, sin intentar escribir en /azerothcore.
 for dir in etc logs temp data; do
-    link_persistent_dir "$dir"
+    link="/azerothcore/env/dist/${dir}"
+    target="/home/container/${dir}"
+
+    [[ -L "$link" ]] || die "La imagen no contiene el enlace requerido ${link}. Reconstruye la imagen con el Dockerfile actual."
+    actual="$(readlink -- "$link")"
+    [[ "$actual" == "$target" ]] || die "El enlace ${link} apunta a '${actual}' en lugar de '${target}'. Reconstruye la imagen con el Dockerfile actual."
 done
 
 # Copia las plantillas de configuración (base y modulos) sin sobrescribir lo que

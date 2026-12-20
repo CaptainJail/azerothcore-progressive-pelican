@@ -118,6 +118,14 @@ COPY --chown=1000:1000 docker/start.sh /opt/azerothcore/start.sh
 RUN chmod 755 /opt/azerothcore/entrypoint.sh /opt/azerothcore/start.sh \
     && chown -R container:container /azerothcore
 
+# Wings/Pelican monta el rootfs como solo lectura. Estos enlaces se crean
+# durante el build (no en el arranque) y apuntan al volumen persistente; así
+# AzerothCore encuentra etc/, logs/, temp/ y data/ sin escribir en /azerothcore.
+RUN ln -s /home/container/etc /azerothcore/env/dist/etc \
+    && ln -s /home/container/logs /azerothcore/env/dist/logs \
+    && ln -s /home/container/temp /azerothcore/env/dist/temp \
+    && ln -s /home/container/data /azerothcore/env/dist/data
+
 USER container
 WORKDIR /home/container
 
