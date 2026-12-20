@@ -112,6 +112,11 @@ COPY --from=build --chown=1000:1000 /azerothcore/env/ref/etc /azerothcore/env/re
 COPY --from=build --chown=1000:1000 /azerothcore/data /azerothcore/data
 COPY --from=build --chown=1000:1000 /azerothcore/modules /azerothcore/modules
 
+# mod-individual-progression (commit 6075543) aun escribe playercreateinfo_action
+# con las columnas race/class anteriores al cambio de bitmasks de
+# 2026_12_08_04.sql. Esta copia convierte el SQL del modulo a raceMask/classMask.
+COPY --chown=1000:1000 docker/overrides/mod-individual-progression/player_starting_skillbars.sql /azerothcore/modules/mod-individual-progression/data/sql/world/base/player_starting_skillbars.sql
+
 COPY --chown=1000:1000 docker/entrypoint.sh /opt/azerothcore/entrypoint.sh
 COPY --chown=1000:1000 docker/start.sh /opt/azerothcore/start.sh
 
