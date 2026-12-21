@@ -77,7 +77,9 @@ cat > /tmp/sources.lock <<'PELICAN_SOURCES_LOCK_EOF'
 core . https://github.com/mod-playerbots/azerothcore-wotlk.git 020e207d73eb66a1b69abce654df262aba905259
 core mod-playerbots https://github.com/mod-playerbots/mod-playerbots.git 43b4ac6485330712854280fb476ba8fbf5188350
 core mod-individual-progression https://github.com/ZhengPeiRu21/mod-individual-progression.git 6075543c588d60af6a543bb6892839d1fe2c8e44
+core mod-ale https://github.com/azerothcore/mod-ale.git d7ebd2365554fb6190bffb50b9ce847b094d1eef
 
+extra mod-challenges https://github.com/buildthehomelab/wow-mod-challenges.git 4a87040da41d087fb5e7560dc81cbd825b3838a5
 extra mod-autobalance https://github.com/azerothcore/mod-autobalance.git b421245d7466eb423aa2c51a153de85bb62f1653
 extra mod-aoe-loot https://github.com/azerothcore/mod-aoe-loot.git 957f9a1a686141d96c8b55e9431bfe2a0fb26e46
 extra mod-dungeon-clear https://github.com/jrad7/mod-dungeon-clear.git dced92d7f7b4ddf3582d1d15f0024f0926a0bb57
@@ -458,12 +460,15 @@ ERA_EVENTS_ENABLED="${ERA_EVENTS_ENABLED:-1}"
 JOURNAL_ENABLED="${JOURNAL_ENABLED:-1}"
 LEVELSYNC_ENABLED="${LEVELSYNC_ENABLED:-1}"
 LEVELSYNC_ALLOW_MONEY="${LEVELSYNC_ALLOW_MONEY:-0}"
-HARDCORE_ENABLED="${HARDCORE_ENABLED:-0}"
+HARDCORE_ENABLED="${HARDCORE_ENABLED:-1}"
 AHBOT_ENABLED="${AHBOT_ENABLED:-0}"
 AHBOT_BUYER_ENABLED="${AHBOT_BUYER_ENABLED:-0}"
 DISABLE_RDF="${DISABLE_RDF:-1}"
 AHBOT_GUIDS="${AHBOT_GUIDS:-0}"
 DB_AUTO_CREATE="${DB_AUTO_CREATE:-1}"
+XP_RATE="${XP_RATE:-0.5}"
+VANILLA_POWER_ADJUSTMENT="${VANILLA_POWER_ADJUSTMENT:-0.9}"
+VANILLA_HEALING_ADJUSTMENT="${VANILLA_HEALING_ADJUSTMENT:-0.9}"
 
 validate_flag BOTS_ONLY_WITH_PLAYERS "$BOTS_ONLY_WITH_PLAYERS"
 validate_flag RNDBOT_SYNC_ENABLED "$RNDBOT_SYNC_ENABLED"
@@ -479,6 +484,10 @@ validate_flag AHBOT_ENABLED "$AHBOT_ENABLED"
 validate_flag AHBOT_BUYER_ENABLED "$AHBOT_BUYER_ENABLED"
 validate_flag DISABLE_RDF "$DISABLE_RDF"
 validate_flag DB_AUTO_CREATE "$DB_AUTO_CREATE"
+
+if [[ ! "$XP_RATE" =~ ^(0|[1-9][0-9]*)([.][0-9]+)?$ ]]; then
+    die "XP_RATE debe ser un número positivo (valor recibido: ${XP_RATE})"
+fi
 
 check_uint DB_PORT "$DB_PORT" 1 65535
 check_uint SERVER_PORT "$SERVER_PORT" 1 65535
@@ -558,6 +567,7 @@ log "Progresión: PROGRESSION_LIMIT=${PROGRESSION_LIMIT} (${ERA_LABEL}); nivel m
 log "Puertos: auth=${SERVER_PORT}, mundo=${WORLD_PORT}; realmlist=${SERVER_ADDRESS}"
 log "Bots aleatorios: min=${BOTS_MIN}, max=${BOTS_MAX}, max level=${ERA_LEVEL}; addclass pool=${ADDCLASS_POOL_SIZE}"
 log "Flags: autobalance=${AUTOBALANCE_ENABLED}, aoe-loot=${AOE_LOOT_ENABLED}, dungeon-clear=${DUNGEON_CLEAR_ENABLED}, era-events=${ERA_EVENTS_ENABLED}, journal=${JOURNAL_ENABLED}, levelsync=${LEVELSYNC_ENABLED}, rndbot-sync=${RNDBOT_SYNC_ENABLED}, hardcore=${HARDCORE_ENABLED}, ahbot=${AHBOT_ENABLED}"
+log "Dificultad: XP global=${XP_RATE}, power/Healing Vanilla=${VANILLA_POWER_ADJUSTMENT}/${VANILLA_HEALING_ADJUSTMENT}"
 
 # Cadenas de conexión al estilo AzerothCore: host;puerto;usuario;clave;base
 LOGIN_DB="${DB_HOST};${DB_PORT};${DB_USER};${DB_PASSWORD};${DB_AUTH_NAME}"
@@ -638,6 +648,17 @@ set_conf "${CONFIG_DIR}/worldserver.conf" "MaxPlayerLevel" "$ERA_LEVEL"
 set_conf "${CONFIG_DIR}/worldserver.conf" "DBC.EnforceItemAttributes" "0"
 set_conf "${CONFIG_DIR}/worldserver.conf" "MySQLExecutable" "\"${MYSQL_BIN}\""
 
+# Curva lenta global de experiencia. Se aplica a todas las fuentes que el core
+# permite multiplicar; el historial de misiones se ajusta además con QuestXPFix
+# de Individual Progression.
+for xp_key in \
+    Rate.XP.Kill Rate.XP.Quest Rate.XP.Quest.DF Rate.XP.Explore Rate.XP.Pet \
+    Rate.XP.BattlegroundKillAV Rate.XP.BattlegroundKillWSG Rate.XP.BattlegroundKillAB \
+    Rate.XP.BattlegroundKillEOTS Rate.XP.BattlegroundKillSOTA Rate.XP.BattlegroundKillIC \
+    Rate.XP.BattlegroundBonus; do
+    set_conf "${CONFIG_DIR}/worldserver.conf" "$xp_key" "$XP_RATE"
+done
+
 set_conf "${CONFIG_DIR}/authserver.conf" "RealmServerPort" "$SERVER_PORT"
 set_conf "${CONFIG_DIR}/authserver.conf" "BindIP" "\"0.0.0.0\""
 set_conf "${CONFIG_DIR}/authserver.conf" "LogsDir" "\"${LOGS_DIR}\""
@@ -695,16 +716,27 @@ set_conf "$PROGRESSION_CONF" "IndividualProgression.Enable" "1"
 set_conf "$PROGRESSION_CONF" "IndividualProgression.ProgressionLimit" "$PROGRESSION_LIMIT"
 set_conf "$PROGRESSION_CONF" "IndividualProgression.BotAccountsMaxLevel" "$ERA_LEVEL"
 set_conf "$PROGRESSION_CONF" "IndividualProgression.DisableRDF" "$DISABLE_RDF"
+set_conf "$PROGRESSION_CONF" "IndividualProgression.QuestXPFix" "1"
+set_conf "$PROGRESSION_CONF" "IndividualProgression.VanillaPowerAdjustment" "$VANILLA_POWER_ADJUSTMENT"
+set_conf "$PROGRESSION_CONF" "IndividualProgression.VanillaHealingAdjustment" "$VANILLA_HEALING_ADJUSTMENT"
 
 # --- Extras ---------------------------------------------------------------
 patch_if_present "${MODULE_CONFIG_DIR}/AutoBalance.conf" "AutoBalance.Enable.Global" "$AUTOBALANCE_ENABLED"
+# Anuncios automáticos de AutoBalance fuera (login y avisos al entrar/salir de instancia).
+patch_if_present "${MODULE_CONFIG_DIR}/AutoBalance.conf" "AutoBalanceAnnounce.enable" "0"
+patch_if_present "${MODULE_CONFIG_DIR}/AutoBalance.conf" "AutoBalance.PlayerChangeNotify" "0"
 patch_if_present "${MODULE_CONFIG_DIR}/mod_aoe_loot.conf" "AOELoot.Enable" "$AOE_LOOT_ENABLED"
+patch_if_present "${MODULE_CONFIG_DIR}/mod_aoe_loot.conf" "AOELoot.Message" "0"
 patch_if_present "${MODULE_CONFIG_DIR}/mod_dungeon_clear.conf" "DungeonClear.Enable" "$DUNGEON_CLEAR_ENABLED"
 patch_if_present "${MODULE_CONFIG_DIR}/mod_era_events.conf" "EraEvents.Enable" "$ERA_EVENTS_ENABLED"
 patch_if_present "${MODULE_CONFIG_DIR}/mod_forever_journal.conf" "Journal.Enable" "$JOURNAL_ENABLED"
 patch_if_present "${MODULE_CONFIG_DIR}/mod_levelsync.conf" "LevelSync.Enable" "$LEVELSYNC_ENABLED"
 patch_if_present "${MODULE_CONFIG_DIR}/mod_levelsync.conf" "LevelSync.AllowMoneyCommands" "$LEVELSYNC_ALLOW_MONEY"
 patch_if_present "${MODULE_CONFIG_DIR}/mod_harcore.conf" "ModHardcore.Enable" "$HARDCORE_ENABLED"
+# Hardcore global desde nivel 1: al morir, fantasma permanente (mod-hardcore).
+patch_if_present "${MODULE_CONFIG_DIR}/mod_harcore.conf" "ModHardcoreMinLevel.Enable" "1"
+patch_if_present "${MODULE_CONFIG_DIR}/mod_harcore.conf" "ModHardcoreMaxLevel.Enable" "80"
+patch_if_present "${MODULE_CONFIG_DIR}/mod_harcore.conf" "ModHardcoreGMCanResurrect.Enable" "0"
 
 if [[ "$RNDBOT_SYNC_ENABLED" == "1" ]]; then
     patch_if_present "${MODULE_CONFIG_DIR}/mod_rndbot_sync.conf" "RndBotSync.Enabled" "1"
@@ -712,6 +744,61 @@ if [[ "$RNDBOT_SYNC_ENABLED" == "1" ]]; then
 else
     patch_if_present "${MODULE_CONFIG_DIR}/mod_rndbot_sync.conf" "RndBotSync.Enabled" "0"
 fi
+
+# --- Retos Classic/Turtle (mod-challenges) ---------------------------------
+CHALLENGES_CONF="${MODULE_CONFIG_DIR}/mod_challenges.conf"
+if [[ -f "$CHALLENGES_CONF" ]]; then
+    set_conf "$CHALLENGES_CONF" "Challenges.Enable" "1"
+    # Hardcore se gestiona con mod-hardcore (fantasma permanente), no con esta copia.
+    set_conf "$CHALLENGES_CONF" "Challenges.Hardcore.Enable" "0"
+    set_conf "$CHALLENGES_CONF" "Challenges.IronMan.Enable" "1"
+    set_conf "$CHALLENGES_CONF" "Challenges.SelfFound.Enable" "1"
+    set_conf "$CHALLENGES_CONF" "Challenges.SelfCrafted.Enable" "1"
+    set_conf "$CHALLENGES_CONF" "Challenges.QuestXPOnly.Enable" "1"
+    set_conf "$CHALLENGES_CONF" "Challenges.ItemQuality.Enable" "1"
+    set_conf "$CHALLENGES_CONF" "Challenges.Exhaustion.Enable" "1"
+    # La XP global ya es 0.5: no se apila otra reduccion del 50 %.
+    set_conf "$CHALLENGES_CONF" "Challenges.SlowXP.Enable" "0"
+    set_conf "$CHALLENGES_CONF" "Challenges.Boaring.Enable" "0"
+    # Sin anuncios automáticos en el chat ni ventana al entrar.
+    set_conf "$CHALLENGES_CONF" "Challenges.Announce.Start" "0"
+    set_conf "$CHALLENGES_CONF" "Challenges.Announce.Death" "0"
+    set_conf "$CHALLENGES_CONF" "Challenges.Announce.Milestone" "0"
+    set_conf "$CHALLENGES_CONF" "Challenges.LoginReminder" "0"
+    set_conf "$CHALLENGES_CONF" "Challenges.FirstLoginWindow" "0"
+else
+    warn "No se encontró ${CHALLENGES_CONF}; mod-challenges no está compilado"
+fi
+
+# --- Motor Lua ALE (antes Eluna) y bloqueo de herencias --------------------
+ALE_CONF="${MODULE_CONFIG_DIR}/mod_ale.conf"
+if [[ -f "$ALE_CONF" ]]; then
+    set_conf "$ALE_CONF" "ALE.Enabled" "true"
+    set_conf "$ALE_CONF" "ALE.ScriptPath" '"/home/container/lua_scripts"'
+else
+    warn "No se encontró ${ALE_CONF}; ALE no está compilado"
+fi
+
+LUA_DIR="${SERVER_DIR}/lua_scripts"
+mkdir -p "$LUA_DIR" || die "No se pudo crear ${LUA_DIR}"
+cat > "${LUA_DIR}/no_heirlooms.lua" <<'LUA'
+-- Bloquea equipar/usar objetos de calidad herencia (ITEM_QUALITY_HEIRLOOM = 7).
+local HEIRLOOM_QUALITY = 7
+local EQUIP_ERR_YOU_CAN_NEVER_USE_THAT_ITEM = 10
+
+local function OnCanUseItem(_event, player, itemEntry)
+    local itemTemplate = GetItemTemplate(itemEntry)
+    if itemTemplate and itemTemplate:GetQuality() == HEIRLOOM_QUALITY then
+        player:SendNotification("Los objetos de herencia están desactivados en este servidor.")
+        return EQUIP_ERR_YOU_CAN_NEVER_USE_THAT_ITEM
+    end
+
+    return 0
+end
+
+-- Evento 31 = PLAYER_EVENT_ON_CAN_USE_ITEM (tambien cubre el equipo).
+RegisterPlayerEvent(31, OnCanUseItem)
+LUA
 
 # --- Auction House Bot ----------------------------------------------------
 AHBOT_CONF="${MODULE_CONFIG_DIR}/mod_ahbot.conf"
@@ -749,17 +836,9 @@ fi
 # ---------------------------------------------------------------------------
 # Migración de base de datos
 # ---------------------------------------------------------------------------
-log "Ejecutando dbimport (core y módulos)..."
-(
-    cd "$ACORE_HOME"
-    exec env ACORE_COMPONENT=dbimport \
-        AC_UPDATES_ENABLE_DATABASES=7 \
-        AC_UPDATES_ALLOWED_MODULES=all \
-        "${ACORE_BIN}/dbimport"
-) || die "dbimport falló. Revisa los logs; no se inicia el servidor con la base a medias"
-
-# mod-levelsync documenta su esquema base como importación manual. El resto de
-# SQL de módulos (updates/base con estructura estándar) lo procesa dbimport.
+# mod-levelsync documenta su esquema base como importación manual. dbimport
+# aplica después sus updates (p. ej. add_founder_guid), que referencian estas
+# tablas; por eso el esquema base debe existir antes de ejecutar dbimport.
 LEVELSYNC_SQL="${ACORE_HOME}/modules/mod-levelsync/data/sql/characters/base/mod_levelsync_tables.sql"
 if [[ -f "$LEVELSYNC_SQL" ]]; then
     log "Aplicando esquema base de mod-levelsync..."
@@ -768,6 +847,15 @@ if [[ -f "$LEVELSYNC_SQL" ]]; then
 else
     warn "No se encontró el SQL base de mod-levelsync; si el módulo está compilado, LevelSync puede fallar"
 fi
+
+log "Ejecutando dbimport (core y módulos)..."
+(
+    cd "$ACORE_HOME"
+    exec env ACORE_COMPONENT=dbimport \
+        AC_UPDATES_ENABLE_DATABASES=7 \
+        AC_UPDATES_ALLOWED_MODULES=all \
+        "${ACORE_BIN}/dbimport"
+) || die "dbimport falló. Revisa los logs; no se inicia el servidor con la base a medias"
 
 # ---------------------------------------------------------------------------
 # Realmlist

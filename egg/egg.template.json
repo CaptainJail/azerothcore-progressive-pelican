@@ -306,9 +306,9 @@
     {
       "sort": 26,
       "name": "Activar Hardcore",
-      "description": "1 = activa el modo hardcore global de mod-hardcore (por defecto entre niveles 10 y 79 segun su config). Es una regla global del servidor; 0 lo deja apagado.",
+      "description": "1 = activa el modo hardcore global permanente de mod-hardcore desde nivel 1: al morir, el personaje queda como fantasma permanente. Es una regla global del servidor; 0 lo deja apagado.",
       "env_variable": "HARDCORE_ENABLED",
-      "default_value": "0",
+      "default_value": "1",
       "user_viewable": true,
       "user_editable": true,
       "rules": "required|in:0,1",

@@ -8,7 +8,9 @@
 core . https://github.com/mod-playerbots/azerothcore-wotlk.git 020e207d73eb66a1b69abce654df262aba905259
 core mod-playerbots https://github.com/mod-playerbots/mod-playerbots.git 43b4ac6485330712854280fb476ba8fbf5188350
 core mod-individual-progression https://github.com/ZhengPeiRu21/mod-individual-progression.git 6075543c588d60af6a543bb6892839d1fe2c8e44
+core mod-ale https://github.com/azerothcore/mod-ale.git d7ebd2365554fb6190bffb50b9ce847b094d1eef
 
+extra mod-challenges https://github.com/buildthehomelab/wow-mod-challenges.git 4a87040da41d087fb5e7560dc81cbd825b3838a5
 extra mod-autobalance https://github.com/azerothcore/mod-autobalance.git b421245d7466eb423aa2c51a153de85bb62f1653
 extra mod-aoe-loot https://github.com/azerothcore/mod-aoe-loot.git 957f9a1a686141d96c8b55e9431bfe2a0fb26e46
 extra mod-dungeon-clear https://github.com/jrad7/mod-dungeon-clear.git dced92d7f7b4ddf3582d1d15f0024f0926a0bb57
