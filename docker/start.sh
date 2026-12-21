@@ -423,7 +423,11 @@ set_conf "$PROGRESSION_CONF" "IndividualProgression.DisableRDF" "$DISABLE_RDF"
 
 # --- Extras ---------------------------------------------------------------
 patch_if_present "${MODULE_CONFIG_DIR}/AutoBalance.conf" "AutoBalance.Enable.Global" "$AUTOBALANCE_ENABLED"
+# Anuncios automáticos de AutoBalance fuera (login y avisos al entrar/salir de instancia).
+patch_if_present "${MODULE_CONFIG_DIR}/AutoBalance.conf" "AutoBalanceAnnounce.enable" "0"
+patch_if_present "${MODULE_CONFIG_DIR}/AutoBalance.conf" "AutoBalance.PlayerChangeNotify" "0"
 patch_if_present "${MODULE_CONFIG_DIR}/mod_aoe_loot.conf" "AOELoot.Enable" "$AOE_LOOT_ENABLED"
+patch_if_present "${MODULE_CONFIG_DIR}/mod_aoe_loot.conf" "AOELoot.Message" "0"
 patch_if_present "${MODULE_CONFIG_DIR}/mod_dungeon_clear.conf" "DungeonClear.Enable" "$DUNGEON_CLEAR_ENABLED"
 patch_if_present "${MODULE_CONFIG_DIR}/mod_era_events.conf" "EraEvents.Enable" "$ERA_EVENTS_ENABLED"
 patch_if_present "${MODULE_CONFIG_DIR}/mod_forever_journal.conf" "Journal.Enable" "$JOURNAL_ENABLED"

@@ -34,9 +34,13 @@ RUN set -eux; \
 COPY docker/sources.lock /tmp/sources.lock
 COPY docker/fetch-sources.sh /tmp/fetch-sources.sh
 COPY docker/patches/playerbots-remove-bot-count-message.patch /tmp/playerbots-remove-bot-count-message.patch
+COPY docker/patches/individual-progression-remove-login-message.patch /tmp/individual-progression-remove-login-message.patch
+COPY docker/patches/individual-progression-announce-remove-login-message.patch /tmp/individual-progression-announce-remove-login-message.patch
 RUN chmod +x /tmp/fetch-sources.sh \
     && INCLUDE_EXTRAS="${INCLUDE_EXTRAS}" /tmp/fetch-sources.sh \
-    && git -C /azerothcore/modules/mod-playerbots apply /tmp/playerbots-remove-bot-count-message.patch
+    && git -C /azerothcore/modules/mod-playerbots apply /tmp/playerbots-remove-bot-count-message.patch \
+    && git -C /azerothcore/modules/mod-individual-progression apply /tmp/individual-progression-remove-login-message.patch \
+    && { [ "${INCLUDE_EXTRAS}" = "0" ] || git -C /azerothcore/modules/mod-individual-progression-announce apply /tmp/individual-progression-announce-remove-login-message.patch; }
 
 WORKDIR /azerothcore/build
 
