@@ -18,7 +18,7 @@ Playerbots usa una base propia (`acore_playerbots`) y un fork del core. Su actua
 
 | Módulo | Archivo | Default | Variables / notas |
 |---|---|---|---|
-| `mod-challenges` | `mod_challenges.conf` | Activado | Retos opt-in: Hardcore, Iron Man, Self-Found, Self-Crafted, Quest XP Only, Item Quality y Exhaustion. El parche del módulo convierte el Hardcore en fantasma permanente. Slow XP y Boaring desactivados; la XP global ya es 0,5. Sin anuncios ni ventana al entrar. |
+| `mod-challenges` | `mod_challenges.conf` | Activado | Retos opt-in: Hardcore, Iron Man, Self-Found, Self-Crafted, Quest XP Only e Item Quality. El parche del módulo convierte el Hardcore en fantasma permanente. Exhaustion no está disponible (este fork no tiene su hook de descanso); Slow XP y Boaring desactivados. Sin anuncios ni ventana al entrar. |
 | `mod-autobalance` | `AutoBalance.conf` | Activado | `AUTOBALANCE_ENABLED` → `AutoBalance.Enable.Global`. Escala el contenido al tamaño del grupo. `AutoBalanceAnnounce.enable=0` y `AutoBalance.PlayerChangeNotify=0` para no enviar avisos automáticos. |
 | `mod-aoe-loot` | `mod_aoe_loot.conf` | Activado | `AOE_LOOT_ENABLED` → `AOELoot.Enable`; `AOELoot.Message=0` (sin aviso al entrar). |
 | `mod-dungeon-clear` | `mod_dungeon_clear.conf` | Activado | `DUNGEON_CLEAR_ENABLED` → `DungeonClear.Enable`. Solo se activa con `.dc`/addon por parte de un jugador. |

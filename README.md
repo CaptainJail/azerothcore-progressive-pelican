@@ -25,7 +25,7 @@ Extras (se compilan si `INCLUDE_EXTRAS=1`, valor por defecto):
 
 | Módulo | Default | Nota |
 |---|---|---|
-| `mod-challenges` | Activado | Retos Turtle opt-in: Hardcore (al morir, fantasma permanente), Iron Man, Self-Found, Self-Crafted, Quest XP Only, Item Quality y Exhaustion. Slow XP y Boaring quedan desactivados en este módulo. |
+| `mod-challenges` | Activado | Retos Turtle opt-in: Hardcore (al morir, fantasma permanente), Iron Man, Self-Found, Self-Crafted, Quest XP Only e Item Quality. Exhaustion no está disponible en este fork; Slow XP y Boaring también quedan desactivados. |
 | `mod-autobalance` | Activado | Escala mazmorras y bandas al tamaño real del grupo. `AUTOBALANCE_ENABLED=0` lo desactiva. Sus avisos automáticos de login e instancia están apagados. |
 | `mod-aoe-loot` | Activado | Botín de cadáveres cercanos. `AOE_LOOT_ENABLED=0` lo desactiva; el aviso de login está apagado. |
 | `mod-dungeon-clear` | Activado | Un tanque bot limpia mazmorras a petición del jugador (`.dc`). Solo actúa bajo comando. |
@@ -43,7 +43,7 @@ No incluidos: `mod-ollama-chat` (retirado por petición), `mod-lfg-progression` 
 
 - La XP global es **0,5×** en kill, quest, explore, pet y battlegrounds (`XP_RATE`, visible en el código de `start.sh`). Se suma a `IndividualProgression.QuestXPFix=1`.
 - El **Hardcore es opt-in por personaje** en `mod-challenges`; se acepta en el Santuario de Desafíos o con `.challenge hardcore`. Al morir, ese personaje queda como **fantasma permanente**: el parche del módulo impide resucitarlo. El antiguo `mod-hardcore` global queda desactivado.
-- Los demás retos de `mod-challenges` (Iron Man, Self-Found, Self-Crafted, Quest XP Only, Item Quality y Exhaustion) también son opcionales. No aparecen ventana ni recordatorios automáticos al entrar.
+- Los demás retos de `mod-challenges` (Iron Man, Self-Found, Self-Crafted, Quest XP Only e Item Quality) también son opcionales. Exhaustion queda fuera porque este fork de Playerbots no tiene el hook de descanso que necesita. No aparecen ventana ni recordatorios automáticos al entrar.
 - Los objetos de heirloom están bloqueados por el script ALE `/home/container/lua_scripts/no_heirlooms.lua`.
 - Se mantiene el aviso de atribución de Playerbots; el chat de los bots no se toca.
 

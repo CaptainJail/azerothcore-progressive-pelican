@@ -55,7 +55,7 @@ La experiencia está pensada para subir despacio, no para llegar rápido a 60:
 - `IndividualProgression.QuestXPFix=1` se aplica siempre, para devolver a las misiones afectadas la XP anterior a los cambios de TBC/WotLK. El resultado de ambas medidas es acumulativo.
 - `IndividualProgression.VanillaPowerAdjustment=0.9` y `VanillaHealingAdjustment=0.9` por defecto. Son valores de partida: si quieres un Classic más duro, bájalos; si vas a subir el techo a TBC/WotLK, revisa también los ajustes TBC.
 - El **Hardcore es opt-in por personaje** en `mod-challenges`. Se acepta en el Santuario de Desafíos o con `.challenge hardcore`; una vez aceptado, al morir el personaje queda como fantasma permanente y el parche del módulo impide cualquier resurrección. El antiguo `mod-hardcore` global queda desactivado.
-- `mod-challenges` aporta además retos opcionales: Iron Man, Self-Found, Self-Crafted, Quest XP Only, Item Quality y Exhaustion. Slow XP y Boaring están desactivados en ese módulo; la XP lenta ya es global.
+- `mod-challenges` aporta además retos opcionales: Iron Man, Self-Found, Self-Crafted, Quest XP Only e Item Quality. Exhaustion no está disponible porque este fork de Playerbots no tiene el hook de descanso que necesita. Slow XP y Boaring están desactivados en ese módulo; la XP lenta ya es global.
 - Los retos se aceptan en el Santuario de Desafíos o con `.challenge`; el módulo no muestra ventana de primer login ni recordatorios.
 - Los heirloom están bloqueados mediante `mod-ale` (`/home/container/lua_scripts/no_heirlooms.lua`). El script devuelve un error al intentar equiparlos; no borra los que ya estuvieran equipados antes del cambio.
 

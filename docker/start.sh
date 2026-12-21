@@ -475,7 +475,8 @@ if [[ -f "$CHALLENGES_CONF" ]]; then
     set_conf "$CHALLENGES_CONF" "Challenges.SelfCrafted.Enable" "1"
     set_conf "$CHALLENGES_CONF" "Challenges.QuestXPOnly.Enable" "1"
     set_conf "$CHALLENGES_CONF" "Challenges.ItemQuality.Enable" "1"
-    set_conf "$CHALLENGES_CONF" "Challenges.Exhaustion.Enable" "1"
+    # Exhaustion requiere un hook de descanso que este fork de Playerbots no tiene.
+    set_conf "$CHALLENGES_CONF" "Challenges.Exhaustion.Enable" "0"
     # La XP global ya es 0.5: no se apila otra reduccion del 50 %.
     set_conf "$CHALLENGES_CONF" "Challenges.SlowXP.Enable" "0"
     set_conf "$CHALLENGES_CONF" "Challenges.Boaring.Enable" "0"
