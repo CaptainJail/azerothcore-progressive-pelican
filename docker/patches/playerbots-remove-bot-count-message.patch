@@ -1,0 +1,18 @@
+diff --git a/src/Script/Playerbots.cpp b/src/Script/Playerbots.cpp
+index 0b00009..4544bfd 100644
+--- a/src/Script/Playerbots.cpp
++++ b/src/Script/Playerbots.cpp
+@@ -163,13 +163,6 @@ public:
+                     "|cffcccccchttps://github.com/mod-playerbots/mod-playerbots|r");
+             }
+ 
+-            if (sPlayerbotAIConfig.Enabled || sPlayerbotAIConfig.RandomBotAutologin)
+-            {
+-                std::string maxAllowedBotCount = std::to_string(sRandomPlayerbotMgr.GetMaxAllowedBotCount());
+-
+-                ChatHandler(player->GetSession()).SendSysMessage(
+-                    "|cff00ff00Playerbots:|r The server is configured with " + maxAllowedBotCount + " bots.");
+-            }
+         }
+     }
+ 

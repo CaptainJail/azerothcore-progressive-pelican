@@ -33,8 +33,10 @@ RUN set -eux; \
 # y cada modulo en /azerothcore/modules/<nombre>.
 COPY docker/sources.lock /tmp/sources.lock
 COPY docker/fetch-sources.sh /tmp/fetch-sources.sh
+COPY docker/patches/playerbots-remove-bot-count-message.patch /tmp/playerbots-remove-bot-count-message.patch
 RUN chmod +x /tmp/fetch-sources.sh \
-    && INCLUDE_EXTRAS="${INCLUDE_EXTRAS}" /tmp/fetch-sources.sh
+    && INCLUDE_EXTRAS="${INCLUDE_EXTRAS}" /tmp/fetch-sources.sh \
+    && git -C /azerothcore/modules/mod-playerbots apply /tmp/playerbots-remove-bot-count-message.patch
 
 WORKDIR /azerothcore/build
 
