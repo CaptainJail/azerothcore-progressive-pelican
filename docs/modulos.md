@@ -18,7 +18,7 @@ Playerbots usa una base propia (`acore_playerbots`) y un fork del core. Su actua
 
 | Módulo | Archivo | Default | Variables / notas |
 |---|---|---|---|
-| `mod-challenges` | `mod_challenges.conf` | Activado | Retos opt-in: Iron Man, Self-Found, Self-Crafted, Quest XP Only, Item Quality y Exhaustion. Hardcore y Slow XP quedan desactivados aquí (Hardcore lo lleva `mod-hardcore`; la XP global ya es 0,5). Sin anuncios ni ventana al entrar. |
+| `mod-challenges` | `mod_challenges.conf` | Activado | Retos opt-in: Hardcore, Iron Man, Self-Found, Self-Crafted, Quest XP Only, Item Quality y Exhaustion. El parche del módulo convierte el Hardcore en fantasma permanente. Slow XP y Boaring desactivados; la XP global ya es 0,5. Sin anuncios ni ventana al entrar. |
 | `mod-autobalance` | `AutoBalance.conf` | Activado | `AUTOBALANCE_ENABLED` → `AutoBalance.Enable.Global`. Escala el contenido al tamaño del grupo. `AutoBalanceAnnounce.enable=0` y `AutoBalance.PlayerChangeNotify=0` para no enviar avisos automáticos. |
 | `mod-aoe-loot` | `mod_aoe_loot.conf` | Activado | `AOE_LOOT_ENABLED` → `AOELoot.Enable`; `AOELoot.Message=0` (sin aviso al entrar). |
 | `mod-dungeon-clear` | `mod_dungeon_clear.conf` | Activado | `DUNGEON_CLEAR_ENABLED` → `DungeonClear.Enable`. Solo se activa con `.dc`/addon por parte de un jugador. |
@@ -27,14 +27,14 @@ Playerbots usa una base propia (`acore_playerbots`) y un fork del core. Su actua
 | `mod-individual-progression-announce` | `individual_progression_announce.conf` | Activado, silenciado | El módulo de aviso de progresión al entrar está parcheado para no enviar mensajes. |
 | `mod-forever-journal` | `mod_forever_journal.conf` | Activado | `JOURNAL_ENABLED` → `Journal.Enable`. El módulo no hace nada visible sin el addon `Journal` en el cliente. |
 | `mod-ah-bot-plus` | `mod_ahbot.conf` | Desactivado | `AHBOT_ENABLED`, `AHBOT_GUIDS`, `AHBOT_BUYER_ENABLED`. Requiere un personaje no bot existente. |
-| `mod-hardcore` | `mod_harcore.conf` | Activado | `HARDCORE_ENABLED=1` → `ModHardcore.Enable=1`; regla global desde nivel 1 hasta 80: al morir, fantasma permanente. Los mensajes de estado al entrar/subir de nivel se quitaron con un parche. |
+| `mod-hardcore` | `mod_harcore.conf` | Desactivado | Módulo antiguo de hardcore global; se deja con `HARDCORE_ENABLED=0`. No usarlo a la vez que el Hardcore opt-in de `mod-challenges`. |
 | `mod-levelsync` | `mod_levelsync.conf` | Activado | `LEVELSYNC_ENABLED`, `LEVELSYNC_ALLOW_MONEY` (por defecto 0) → `LevelSync.Enable`, `LevelSync.AllowMoneyCommands`. Su esquema base se importa al arrancar. |
 
 ## Dificultad y herencias
 
 - La XP global se multiplica por `XP_RATE` (0,5 por defecto). Afecta a kill, quest, explore, pet y battlegrounds.
 - `mod-ale` carga `/home/container/lua_scripts/no_heirlooms.lua`: impide equipar o usar objetos de calidad herencia y muestra un aviso al jugador que lo intenta. Los heirloom que ya estuvieran equipados antes de aplicar el cambio no se eliminan automáticamente.
-- `mod-hardcore` es global: no es un desafío opt-in como el de `mod-challenges`.
+- El Hardcore de `mod-challenges` es opt-in y, una vez aceptado, la muerte es permanente: un parche del módulo impide resucitar (corpse run, spirit healer, resurrecciones de jugadores, piedra de alma o revive de GM). El antiguo `mod-hardcore` global queda desactivado.
 
 ## Auction House Bot
 

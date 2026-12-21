@@ -37,6 +37,7 @@ COPY docker/patches/playerbots-remove-bot-count-message.patch /tmp/playerbots-re
 COPY docker/patches/individual-progression-remove-login-message.patch /tmp/individual-progression-remove-login-message.patch
 COPY docker/patches/individual-progression-announce-remove-login-message.patch /tmp/individual-progression-announce-remove-login-message.patch
 COPY docker/patches/hardcore-remove-status-messages.patch /tmp/hardcore-remove-status-messages.patch
+COPY docker/patches/challenges-hardcore-permanent-ghost.patch /tmp/challenges-hardcore-permanent-ghost.patch
 RUN chmod +x /tmp/fetch-sources.sh \
     && INCLUDE_EXTRAS="${INCLUDE_EXTRAS}" /tmp/fetch-sources.sh \
     && git -C /azerothcore/modules/mod-playerbots apply /tmp/playerbots-remove-bot-count-message.patch \
@@ -44,6 +45,7 @@ RUN chmod +x /tmp/fetch-sources.sh \
     && { [ "${INCLUDE_EXTRAS}" = "0" ] || git -C /azerothcore/modules/mod-individual-progression-announce apply /tmp/individual-progression-announce-remove-login-message.patch; }
 RUN if [ "${INCLUDE_EXTRAS}" != "0" ]; then \
         git -C /azerothcore/modules/mod-hardcore apply /tmp/hardcore-remove-status-messages.patch; \
+        git -C /azerothcore/modules/mod-challenges apply /tmp/challenges-hardcore-permanent-ghost.patch; \
     fi
 
 WORKDIR /azerothcore/build

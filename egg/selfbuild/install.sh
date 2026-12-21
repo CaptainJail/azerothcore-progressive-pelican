@@ -460,7 +460,7 @@ ERA_EVENTS_ENABLED="${ERA_EVENTS_ENABLED:-1}"
 JOURNAL_ENABLED="${JOURNAL_ENABLED:-1}"
 LEVELSYNC_ENABLED="${LEVELSYNC_ENABLED:-1}"
 LEVELSYNC_ALLOW_MONEY="${LEVELSYNC_ALLOW_MONEY:-0}"
-HARDCORE_ENABLED="${HARDCORE_ENABLED:-1}"
+HARDCORE_ENABLED="${HARDCORE_ENABLED:-0}"
 AHBOT_ENABLED="${AHBOT_ENABLED:-0}"
 AHBOT_BUYER_ENABLED="${AHBOT_BUYER_ENABLED:-0}"
 DISABLE_RDF="${DISABLE_RDF:-1}"
@@ -733,10 +733,6 @@ patch_if_present "${MODULE_CONFIG_DIR}/mod_forever_journal.conf" "Journal.Enable
 patch_if_present "${MODULE_CONFIG_DIR}/mod_levelsync.conf" "LevelSync.Enable" "$LEVELSYNC_ENABLED"
 patch_if_present "${MODULE_CONFIG_DIR}/mod_levelsync.conf" "LevelSync.AllowMoneyCommands" "$LEVELSYNC_ALLOW_MONEY"
 patch_if_present "${MODULE_CONFIG_DIR}/mod_harcore.conf" "ModHardcore.Enable" "$HARDCORE_ENABLED"
-# Hardcore global desde nivel 1: al morir, fantasma permanente (mod-hardcore).
-patch_if_present "${MODULE_CONFIG_DIR}/mod_harcore.conf" "ModHardcoreMinLevel.Enable" "1"
-patch_if_present "${MODULE_CONFIG_DIR}/mod_harcore.conf" "ModHardcoreMaxLevel.Enable" "80"
-patch_if_present "${MODULE_CONFIG_DIR}/mod_harcore.conf" "ModHardcoreGMCanResurrect.Enable" "0"
 
 if [[ "$RNDBOT_SYNC_ENABLED" == "1" ]]; then
     patch_if_present "${MODULE_CONFIG_DIR}/mod_rndbot_sync.conf" "RndBotSync.Enabled" "1"
@@ -749,8 +745,8 @@ fi
 CHALLENGES_CONF="${MODULE_CONFIG_DIR}/mod_challenges.conf"
 if [[ -f "$CHALLENGES_CONF" ]]; then
     set_conf "$CHALLENGES_CONF" "Challenges.Enable" "1"
-    # Hardcore se gestiona con mod-hardcore (fantasma permanente), no con esta copia.
-    set_conf "$CHALLENGES_CONF" "Challenges.Hardcore.Enable" "0"
+    # Hardcore opt-in; el parche del módulo lo convierte en fantasma permanente.
+    set_conf "$CHALLENGES_CONF" "Challenges.Hardcore.Enable" "1"
     set_conf "$CHALLENGES_CONF" "Challenges.IronMan.Enable" "1"
     set_conf "$CHALLENGES_CONF" "Challenges.SelfFound.Enable" "1"
     set_conf "$CHALLENGES_CONF" "Challenges.SelfCrafted.Enable" "1"
