@@ -9,7 +9,8 @@ Los módulos se compilan en el servidor: en la instalación (egg autocompilado) 
 | Módulo | Archivo de configuración | Variables del egg / claves gestionadas |
 |---|---|---|
 | `mod-playerbots` | `playerbots.conf` | `BOTS_MIN`, `BOTS_MAX`, `BOTS_ONLY_WITH_PLAYERS`, `ADDCLASS_POOL_SIZE`, `RNDBOT_SYNC_ENABLED`, techo de nivel, `PROGRESSION_LIMIT` → `Playerbots.MinRandomBots`, `MaxRandomBots`, `AddClassAccountPoolSize`, `DisabledWithoutRealPlayer`, `RandomBotMaxLevel`, `SyncLevelWithPlayers`, `DisableDeathKnightLogin`, `RandomBotJoinLfg=0`, `LevelBrackets.Enabled=0`, `ResetBotLevel.Enabled=0` |
-| `mod-individual-progression` | `individualProgression.conf` | `PROGRESSION_LIMIT`, `DISABLE_RDF`, techo de nivel → `IndividualProgression.Enable=1`, `ProgressionLimit`, `DisableRDF`, `BotAccountsMaxLevel` |
+| `mod-individual-progression` | `individualProgression.conf` | `PROGRESSION_LIMIT`, `DISABLE_RDF`, techo de nivel → `IndividualProgression.Enable=1`, `ProgressionLimit`, `DisableRDF`, `BotAccountsMaxLevel`; también fija `QuestXPFix=1`, `VanillaPowerAdjustment` y `VanillaHealingAdjustment` |
+| `mod-ale` | `mod_ale.conf` | Motor Lua de AzerothCore (sucesor oficial de Eluna/mod-eluna). `ALE.Enabled=true`, `ALE.ScriptPath=/home/container/lua_scripts`; scripts propios en `/home/container/lua_scripts/` |
 
 Playerbots usa una base propia (`acore_playerbots`) y un fork del core. Su actualizador de base se ejecuta al iniciar `worldserver` (`Playerbots.Updates.EnableDatabases=1`).
 
@@ -17,16 +18,23 @@ Playerbots usa una base propia (`acore_playerbots`) y un fork del core. Su actua
 
 | Módulo | Archivo | Default | Variables / notas |
 |---|---|---|---|
-| `mod-autobalance` | `AutoBalance.conf` | Activado | `AUTOBALANCE_ENABLED` → `AutoBalance.Enable.Global`. Escala el contenido al tamaño del grupo. |
-| `mod-aoe-loot` | `mod_aoe_loot.conf` | Activado | `AOE_LOOT_ENABLED` → `AOELoot.Enable`. |
+| `mod-challenges` | `mod_challenges.conf` | Activado | Retos opt-in: Iron Man, Self-Found, Self-Crafted, Quest XP Only, Item Quality y Exhaustion. Hardcore y Slow XP quedan desactivados aquí (Hardcore lo lleva `mod-hardcore`; la XP global ya es 0,5). Sin anuncios ni ventana al entrar. |
+| `mod-autobalance` | `AutoBalance.conf` | Activado | `AUTOBALANCE_ENABLED` → `AutoBalance.Enable.Global`. Escala el contenido al tamaño del grupo. `AutoBalanceAnnounce.enable=0` y `AutoBalance.PlayerChangeNotify=0` para no enviar avisos automáticos. |
+| `mod-aoe-loot` | `mod_aoe_loot.conf` | Activado | `AOE_LOOT_ENABLED` → `AOELoot.Enable`; `AOELoot.Message=0` (sin aviso al entrar). |
 | `mod-dungeon-clear` | `mod_dungeon_clear.conf` | Activado | `DUNGEON_CLEAR_ENABLED` → `DungeonClear.Enable`. Solo se activa con `.dc`/addon por parte de un jugador. |
 | `mod-rndbot-sync` | `mod_rndbot_sync.conf` | Activado | `RNDBOT_SYNC_ENABLED` → `RndBotSync.Enabled` y `RndBotSync.DeathKnightProgression.Enabled`. No lo utilices a la vez que `Playerbots.SyncLevelWithPlayers=1`. |
-| `mod-era-events` | `mod_era_events.conf` | Activado | `ERA_EVENTS_ENABLED` → `EraEvents.Enable`. Los eventos programados requieren 2 jugadores reales de la era; un GM puede lanzarlos con `.era start`. |
-| `mod-individual-progression-announce` | `individual_progression_announce.conf` | Activado | El egg no gestiona su única clave; por defecto `IndividualProgression.AnnounceStyle=1`. |
+| `mod-era-events` | `mod_era_events.conf` | Activado | `ERA_EVENTS_ENABLED` → `EraEvents.Enable`. Los eventos programados requieren 2 jugadores reales de la era; un GM puede lanzarlos con `.era start`. Sus avisos son parte del evento. |
+| `mod-individual-progression-announce` | `individual_progression_announce.conf` | Activado, silenciado | El módulo de aviso de progresión al entrar está parcheado para no enviar mensajes. |
 | `mod-forever-journal` | `mod_forever_journal.conf` | Activado | `JOURNAL_ENABLED` → `Journal.Enable`. El módulo no hace nada visible sin el addon `Journal` en el cliente. |
 | `mod-ah-bot-plus` | `mod_ahbot.conf` | Desactivado | `AHBOT_ENABLED`, `AHBOT_GUIDS`, `AHBOT_BUYER_ENABLED`. Requiere un personaje no bot existente. |
-| `mod-hardcore` | `mod_harcore.conf` | Desactivado | `HARDCORE_ENABLED` → `ModHardcore.Enable`. Es una regla global del servidor, no opt-in por personaje. |
+| `mod-hardcore` | `mod_harcore.conf` | Activado | `HARDCORE_ENABLED=1` → `ModHardcore.Enable=1`; regla global desde nivel 1 hasta 80: al morir, fantasma permanente. Los mensajes de estado al entrar/subir de nivel se quitaron con un parche. |
 | `mod-levelsync` | `mod_levelsync.conf` | Activado | `LEVELSYNC_ENABLED`, `LEVELSYNC_ALLOW_MONEY` (por defecto 0) → `LevelSync.Enable`, `LevelSync.AllowMoneyCommands`. Su esquema base se importa al arrancar. |
+
+## Dificultad y herencias
+
+- La XP global se multiplica por `XP_RATE` (0,5 por defecto). Afecta a kill, quest, explore, pet y battlegrounds.
+- `mod-ale` carga `/home/container/lua_scripts/no_heirlooms.lua`: impide equipar o usar objetos de calidad herencia y muestra un aviso al jugador que lo intenta. Los heirloom que ya estuvieran equipados antes de aplicar el cambio no se eliminan automáticamente.
+- `mod-hardcore` es global: no es un desafío opt-in como el de `mod-challenges`.
 
 ## Auction House Bot
 
@@ -51,5 +59,6 @@ El egg activa `AuctionHouseBot.EquipItemUseOrEquipLevelRestrict` con `MaxLevel` 
 - `mod-rndbot-sync` se desactiva solo si detecta `Playerbots.LevelBrackets.Enabled` o `Playerbots.ResetBotLevel.Enabled`; el egg los mantiene en 0.
 - `mod-levelsync` documenta su SQL base como importación manual; el arranque lo aplica desde el módulo. No requiere interacción.
 - `mod-forever-journal` reemplaza al antiguo `mod-forever-dungeon-journal` y no debe convivir con `mod-npc-finder`; aquí no se incluye este último.
+- Los avisos automáticos de login de Playerbots (contador de bots), Individual Progression, AutoBalance, AoE Loot y el estado de Hardcore están desactivados. Se mantiene el aviso de atribución de Playerbots (`This server runs with mod-playerbots ...`) y el chat normal de los bots.
 - Los módulos extra son proyectos de terceros con sus propias licencias y ritmo de actualización. Si un cambio de core rompe alguno, fija un commit anterior o compila con `INCLUDE_EXTRAS=0` mientras lo resuelves.
 - No se incluyen: `mod-ollama-chat` (petición), `mod-lfg-progression` (depende de activar RDF), `mod-transmog` (estética Classic), `mod-solocraft` (duplica AutoBalance), NPCBots (duplica Playerbots), `mod-global-progression-authority` (desarrollo, no producción) ni contenido custom.
