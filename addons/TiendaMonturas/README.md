@@ -27,7 +27,7 @@ El botón **Comprar** solo se activa cuando el servidor confirma que la montura
 está disponible. El servidor valida de nuevo el precio, el oro y los requisitos;
 el addon nunca puede alterar el precio ni conceder una montura.
 
-## Requisitos de la versión 1.0.2
+## Requisitos de la versión 1.0.3
 
 - **Por personaje:** los logros y Hardcore se comprueban en el personaje actual.
 - **Monturas básicas:** solo oro, respetando raza, clase, nivel, jinete y
@@ -71,6 +71,18 @@ el addon nunca puede alterar el precio ni conceder una montura.
 - El botón **Tienda** del menú Escape se crea por primera vez cuando el menú ya
   está visible, capturando su altura real; ya no se superpone a **Volver al
   juego**.
+
+## Cambios en la versión 1.0.3
+
+- La tienda se registra en `UISpecialFrames`: **ESC cierra la tienda** en lugar
+  de activar el menú de juego a escondidas detrás. Al pulsar ESC de nuevo se
+  abre el menú Escape con normalidad.
+- El `PlayerModel` ya no es hijo del panel de vista previa: se crea como hijo
+  directo del marco principal y con nivel de marco superior, para que ningún
+  fondo o borde lo tape. Se usa `SetCamera(0)` en el orden de los visores de
+  Wrath y `SetPosition(0, 0, -2)` para alejar la cámara.
+- Si el cliente no carga el modelo (`GetModel()` vacío tras 2 segundos), se
+  muestra automáticamente el icono grande y se explica en el chat.
 
 ## Créditos
 

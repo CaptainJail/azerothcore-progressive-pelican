@@ -11,6 +11,8 @@ El addon **1.0.1** corrige el scroll de la lista (solo se veía la primera fila)
 
 La versión **1.0.2** añade fondos opacos propios (sin depender de `SetBackdrop`), una interfaz renovada y llama a `PlayerModel:SetCamera(0)` para que el modelo 3D se renderice en visores creados por código. También corrige la superposición del botón Tienda con Volver al juego en el menú Escape.
 
+La versión **1.0.3** registra la tienda en `UISpecialFrames` para que ESC la cierre y el siguiente ESC vuelva a mostrar el menú del juego. El `PlayerModel` pasa a ser hijo directo del marco principal, por encima del panel de vista previa, y usa `SetCamera(0)` con `SetPosition(0, 0, -2)`; si `GetModel()` sigue vacío, muestra un icono de respaldo.
+
 ## Catálogo
 
 La versión 1.0.0 incluye **271 conjuros de montura** del catálogo WotLK (build 12340):

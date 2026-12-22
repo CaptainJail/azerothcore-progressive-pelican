@@ -38,6 +38,7 @@ local filterMode = "all"
 local selectedIndex = nil
 local lastPreviewError = nil
 local previewCameraRefreshUntil = 0
+local previewVerifyAt = 0
 
 local frame, searchBox, filterButton, scrollFrame, scrollContent
 local previewFrame, previewModel, previewFallback
@@ -399,12 +400,27 @@ UpdateVisibleList = function()
     end
 end
 
+local function ShowPreviewFallback(m, hintText, errorText)
+    previewCameraRefreshUntil = 0
+    previewVerifyAt = 0
+    if previewModel then previewModel:Hide() end
+    if previewFallback then
+        if m then previewFallback:SetTexture(getSpellTexture(m)) end
+        previewFallback:Show()
+    end
+    if previewHint then previewHint:SetText(hintText or "Vista 3D no disponible; se muestra el icono") end
+    if errorText and tostring(errorText) ~= "nil" then
+        lastPreviewError = tostring(errorText)
+        if DEFAULT_CHAT_FRAME then
+            DEFAULT_CHAT_FRAME:AddMessage("|cffff4040Tienda:|r Vista previa 3D: " .. lastPreviewError)
+        end
+    end
+end
+
 local function SetPreview(m)
     if not previewFrame then return end
     if not m or not m.preview or m.preview == 0 then
-        if previewModel then previewModel:Hide() end
-        if previewFallback then previewFallback:Show() end
-        previewCameraRefreshUntil = 0
+        ShowPreviewFallback(m, "Esta montura no tiene modelo 3D disponible.")
         return
     end
     local ok, previewError = false, nil
@@ -414,30 +430,23 @@ local function SetPreview(m)
         ok, previewError = pcall(function()
             previewModel:ClearModel()
             previewModel:SetCreature(m.preview)
-            previewModel:SetFacing(0)
+            if previewModel.SetCamera then previewModel:SetCamera(0) end
             previewModel:SetModelScale(1)
-            previewModel:SetPosition(0, 0, 0)
+            previewModel:SetPosition(0, 0, -2)
+            previewModel:SetFacing(0)
         end)
     end
     if ok then
         previewModel:Show()
         previewFallback:Hide()
         lastPreviewError = nil
+        previewVerifyAt = (GetTime and GetTime() or 0) + 2
         -- Los PlayerModel creados por código no siempre heredan cámara por defecto:
         -- SetCamera(0) es necesario en Wrath y se reaplica mientras carga el modelo.
-        if previewModel.SetCamera then pcall(previewModel.SetCamera, previewModel, 0) end
         previewCameraRefreshUntil = (GetTime and GetTime() or 0) + 3
         if previewHint then previewHint:SetText("Vista previa 3D — clic para girar") end
     else
-        previewCameraRefreshUntil = 0
-        if previewModel then previewModel:Hide() end
-        previewFallback:SetTexture(getSpellTexture(m))
-        previewFallback:Show()
-        if previewHint then previewHint:SetText("Vista 3D no disponible; se muestra el icono") end
-        lastPreviewError = tostring(previewError)
-        if lastPreviewError ~= "nil" and DEFAULT_CHAT_FRAME then
-            DEFAULT_CHAT_FRAME:AddMessage("|cffff4040Tienda:|r Vista previa 3D: " .. lastPreviewError)
-        end
+        ShowPreviewFallback(m, nil, previewError)
     end
 end
 
@@ -535,6 +544,17 @@ local function OnShopUpdate()
     if previewModel and previewModel:IsShown() and now < previewCameraRefreshUntil and previewModel.SetCamera then
         pcall(previewModel.SetCamera, previewModel, 0)
     end
+    if previewVerifyAt > 0 and now >= previewVerifyAt then
+        previewVerifyAt = 0
+        if selectedIndex and previewModel and previewModel:IsShown() and previewModel.GetModel then
+            local ok, modelFile = pcall(previewModel.GetModel, previewModel)
+            if ok and (modelFile == nil or modelFile == "") then
+                ShowPreviewFallback(CATALOG[selectedIndex],
+                    "El cliente no pudo cargar el modelo 3D; se muestra el icono.",
+                    "GetModel devolvió un valor vacío.")
+            end
+        end
+    end
 end
 
 local function EnsureFrame()
@@ -564,6 +584,17 @@ local function EnsureFrame()
     frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
     StylePanel(frame, 0.017, 0.022, 0.038, 0.985, 0.50, 0.39, 0.20)
     frame:Hide()
+    frame:SetScript("OnHide", function()
+        if searchBox and searchBox.ClearFocus then searchBox:ClearFocus() end
+    end)
+    -- ESC cierra la tienda y devuelve el control al menú del juego.
+    if UISpecialFrames then
+        local alreadyListed = false
+        for _, entryName in ipairs(UISpecialFrames) do
+            if entryName == "TiendaMonturasFrame" then alreadyListed = true; break end
+        end
+        if not alreadyListed then table.insert(UISpecialFrames, "TiendaMonturasFrame") end
+    end
 
     local headerBg = SolidTexture(frame, "BACKGROUND", 0.036, 0.047, 0.075, 1)
     headerBg:SetPoint("TOPLEFT", frame, "TOPLEFT", 2, -2)
@@ -679,9 +710,15 @@ local function EnsureFrame()
     previewTitle:SetText("VISTA PREVIA 3D")
     previewTitle:SetTextColor(0.92, 0.76, 0.38)
 
-    previewModel = CreateFrame("PlayerModel", "TiendaMonturasPreviewModel", previewFrame)
+    -- El modelo se crea como hijo directo del marco principal, por encima del
+    -- panel de vista previa. Así funciona igual que los visores nativos de
+    -- WoW 3.3.5a y no queda tapado por los fondos/bordes de previewFrame.
+    previewModel = CreateFrame("PlayerModel", "TiendaMonturasPreviewModel", frame)
     previewModel:SetSize(previewWidth - 16, bodyHeight - 64)
     previewModel:SetPoint("TOPLEFT", previewFrame, "TOPLEFT", 8, -30)
+    if previewModel.SetFrameLevel and previewFrame.GetFrameLevel then
+        previewModel:SetFrameLevel(previewFrame:GetFrameLevel() + 5)
+    end
     previewModel:EnableMouse(true)
     previewModel:SetScript("OnMouseDown", function(self, button)
         if button == "LeftButton" and self:IsShown() then
@@ -777,6 +814,7 @@ end
 
 local function OpenShop()
     EnsureFrame()
+    if GameMenuFrame and GameMenuFrame:IsShown() then GameMenuFrame:Hide() end
     frame:Show()
     UpdateFilterButton()
     UpdateVisibleList()
