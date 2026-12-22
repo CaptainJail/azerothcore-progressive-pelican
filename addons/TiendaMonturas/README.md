@@ -27,7 +27,7 @@ El botón **Comprar** solo se activa cuando el servidor confirma que la montura
 está disponible. El servidor valida de nuevo el precio, el oro y los requisitos;
 el addon nunca puede alterar el precio ni conceder una montura.
 
-## Requisitos de la versión 1.0.7
+## Requisitos de la versión 1.0.8
 
 - **Por personaje:** los logros y Hardcore se comprueban en el personaje actual.
 - **Monturas básicas:** solo oro, respetando raza, clase, nivel, jinete y
@@ -129,6 +129,33 @@ el addon nunca puede alterar el precio ni conceder una montura.
   del panel oscuro, y se configura como visor nativo: `SetLight`, `SetCamera(0)`,
   `SetModelScale(1)`, `SetPosition(0,0,-2)`, `SetFacing(0)`.
 - Se retiran los fondos planos propios y la caja de estado personalizada.
+
+## Cambios en la versión 1.0.8
+
+- Confirmado el patrón real de WoW 3.3.5a en el visor nativo de
+  `Hisha/mod-native-mounts`: `PlayerModel` hijo directo del marco con la textura
+  oscura en la capa `BACKGROUND`, `ClearModel` y `SetCreature(variant.creature)`.
+- El fondo oscuro de la vista previa ya no es un marco hijo con backdrop: es una
+  textura del marco principal. El `PlayerModel` queda como hijo directo, igual
+  que en el código nativo de referencia.
+- `SetCreature`, `SetFacing`, `SetModelScale` y `SetPosition` son el núcleo
+  protegido. `SetLight` y `SetAlpha` se aplican aparte y no pueden invalidar la
+  asignación del modelo. La cámara se reintenta durante 2,5 segundos.
+- Si `GetModel()` sigue vacío a los 2,5 segundos se muestra el icono de respaldo.
+- Se elimina la rotación por clic para no añadir scripts al widget del modelo.
+
+## Referencias verificadas (WoW 3.3.5a)
+
+- Visor nativo de monturas de Hisha: `NativeMountsFrame.lua` usa
+  `ClearModel → SetCreature → SetFacing(0) → SetModelScale(1) → SetPosition(0,0,0)`
+  y su XML declara un `PlayerModel` hijo del marco con fondo `BACKGROUND`.
+- `MethodDungeonTools` crea `PlayerModel` por código y aplica `SetCreature`,
+  `SetCamera(0)`, `SetModelScale`, `SetPosition`, `SetFacing` y `SetLight`.
+- `DalaranAH` crea `PlayerModel` dinámicamente con
+  `CreateFrame("PlayerModel", nil, botón)`, `SetCreature` y `SetCamera(0)`.
+- `wowgaming/3.3.5-interface-files` contiene el `GameMenuFrame.xml` original de
+  Wrath: botones encadenados de arriba abajo, con `GameMenuButtonContinue` como
+  último botón y una separación de 16 px respecto a `GameMenuButtonQuit`.
 
 ## Créditos
 

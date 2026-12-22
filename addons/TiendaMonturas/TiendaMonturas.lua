@@ -5,7 +5,7 @@
 
 local PREFIX = "TMSHOP"
 local ROW_HEIGHT = 28
-local ADDON_VERSION = "1.0.7"
+local ADDON_VERSION = "1.0.8"
 
 local RARITY_ORDER = { "comun", "poco_comun", "raro", "epico", "legendario" }
 local RARITY_NAMES = {
@@ -39,6 +39,7 @@ local filterMode = "all"
 local selectedIndex = nil
 local lastPreviewError = nil
 local previewVerifyAt = 0
+local previewRefreshUntil = 0
 
 local frame, searchBox, filterButton, scrollFrame, scrollContent
 local previewFrame, previewModel, previewFallback
@@ -370,6 +371,7 @@ end
 
 local function ShowPreviewFallback(m, hintText, errorText)
     previewVerifyAt = 0
+    previewRefreshUntil = 0
     if previewModel then previewModel:Hide() end
     if previewFallback then
         if m then previewFallback:SetTexture(getSpellTexture(m)) end
@@ -400,22 +402,25 @@ local function SetPreview(m)
         ok, previewError = pcall(function()
             previewModel:ClearModel()
             previewModel:SetCreature(m.preview)
-            if previewModel.SetLight then
-                previewModel:SetLight(1, 0, 0, -0.707, -0.707, 0.7, 1.0, 1.0, 1.0, 0.8, 1.0, 1.0, 0.8)
-            end
-            if previewModel.SetCamera then previewModel:SetCamera(0) end
             previewModel:SetFacing(0)
             previewModel:SetModelScale(1)
-            previewModel:SetPosition(0, 0, -2)
-            previewModel:SetAlpha(1)
+            previewModel:SetPosition(0, 0, 0)
         end)
     end
     if ok then
         if not previewModel:IsShown() then previewModel:Show() end
         previewFallback:Hide()
         lastPreviewError = nil
-        previewVerifyAt = (GetTime and GetTime() or 0) + 2
-        if previewHint then previewHint:SetText("Vista previa 3D — clic para girar") end
+        -- Luz/cámara se aplican por separado: si el cliente no soporta una de
+        -- ellas nunca invalidan el SetCreature principal.
+        if previewModel.SetLight then
+            pcall(previewModel.SetLight, previewModel, 1, 0, 0, -0.707, -0.707, 0.7, 1.0, 1.0, 1.0, 0.8, 1.0, 1.0, 0.8)
+        end
+        if previewModel.SetAlpha then pcall(previewModel.SetAlpha, previewModel, 1) end
+        local now = GetTime and GetTime() or 0
+        previewVerifyAt = now + 2.5
+        previewRefreshUntil = now + 2.5
+        if previewHint then previewHint:SetText("Vista previa 3D") end
     else
         ShowPreviewFallback(m, nil, previewError)
     end
@@ -512,7 +517,11 @@ local function OnShopUpdate()
         syncPending = nil
         SendAddon("HELLO")
     end
+    if previewRefreshUntil > 0 and now < previewRefreshUntil and previewModel and previewModel:IsShown() and previewModel.SetCamera then
+        pcall(previewModel.SetCamera, previewModel, 0)
+    end
     if previewVerifyAt > 0 and now >= previewVerifyAt then
+        previewRefreshUntil = 0
         previewVerifyAt = 0
         if selectedIndex and previewModel and previewModel:IsShown() and previewModel.GetModel then
             local ok, modelFile = pcall(previewModel.GetModel, previewModel)
@@ -676,18 +685,22 @@ local function EnsureFrame()
         rows[index] = row
     end
 
+    -- Fondo oscuro nativo como textura del marco principal (igual que el visor
+    -- nativo de monturas de Hisha); el PlayerModel queda como hijo directo del
+    -- marco, sin ningún panel intermedio que pueda taparlo.
+    local previewBg = frame:CreateTexture(nil, "BACKGROUND")
+    previewBg:SetTexture("Interface\\DialogFrame\\UI-DialogBox-Background-Dark")
+    previewBg:SetPoint("TOPLEFT", frame, "TOPLEFT", 20 + leftWidth + gap, -topOffset)
+    previewBg:SetPoint("BOTTOMRIGHT", frame, "TOPLEFT", 20 + leftWidth + gap + previewWidth, -topOffset - bodyHeight)
+
     previewFrame = CreateFrame("Frame", nil, frame)
     previewFrame:SetPoint("TOPLEFT", scrollFrame, "TOPRIGHT", gap, 0)
     previewFrame:SetSize(previewWidth, bodyHeight)
     previewFrame:SetBackdrop({
-        bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
         edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        tile = true,
-        tileSize = 16,
         edgeSize = 16,
         insets = { left = 4, right = 4, top = 4, bottom = 4 },
     })
-    previewFrame:SetBackdropColor(1, 1, 1, 1)
     local previewTitle = previewFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     previewTitle:SetPoint("TOPLEFT", 12, -10)
     previewTitle:SetText(ANDROID_MODEL_PORT and "Vista previa (icono)" or "Vista previa")
@@ -702,12 +715,6 @@ local function EnsureFrame()
     if previewModel.SetFrameLevel and previewFrame.GetFrameLevel then
         previewModel:SetFrameLevel(previewFrame:GetFrameLevel() + 1)
     end
-    previewModel:EnableMouse(true)
-    previewModel:SetScript("OnMouseDown", function(self, button)
-        if button == "LeftButton" and self:IsShown() then
-            self:SetFacing((self.GetFacing and self.GetFacing(self) or 0) + 0.35)
-        end
-    end)
 
     previewFallback = previewFrame:CreateTexture(nil, "ARTWORK")
     previewFallback:SetPoint("CENTER", 0, -8)
@@ -720,7 +727,7 @@ local function EnsureFrame()
     previewHint:SetHeight(30)
     previewHint:SetJustifyH("CENTER")
     previewHint:SetWordWrap(true)
-    previewHint:SetText(ANDROID_MODEL_PORT and "Modelo 3D no disponible en este cliente" or "Vista previa 3D — clic para girar")
+    previewHint:SetText(ANDROID_MODEL_PORT and "Modelo 3D no disponible en este cliente" or "Vista previa 3D")
     previewHint:SetTextColor(0.78, 0.78, 0.78)
 
     detailsFrame = CreateFrame("Frame", nil, frame)

@@ -21,6 +21,8 @@ La versión **1.0.6** coloca **Tienda** como último botón del menú Escape, de
 
 La versión **1.0.7** rehace la interfaz con recursos nativos de WotLK (marco y placa de diálogo, botones `GameMenuButtonTemplate`, tipografías y resaltados del juego). El `PlayerModel` se ancla directamente al marco principal y usa `SetLight` + `SetCamera(0)` + `SetPosition(0,0,-2)` para forzar una vista iluminada de la criatura.
 
+La versión **1.0.8** sigue exactamente el patrón del visor nativo de monturas de Hisha (`Hisha/mod-native-mounts`): `PlayerModel` hijo directo del marco principal y la textura `UI-DialogBox-Background-Dark` como textura independiente en la capa `BACKGROUND`. El núcleo (`ClearModel`, `SetCreature`, `SetFacing`, `SetModelScale`, `SetPosition`) va en su propio `pcall`; luz y cámara son opcionales y no pueden anular la carga del modelo. La cámara se reintenta 2,5 s y, si `GetModel()` sigue vacío, se muestra el icono de respaldo.
+
 ## Catálogo
 
 La versión 1.0.0 incluye **271 conjuros de montura** del catálogo WotLK (build 12340):
