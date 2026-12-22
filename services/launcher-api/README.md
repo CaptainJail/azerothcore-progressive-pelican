@@ -10,6 +10,12 @@ Servicio Rust/Axum que permite registrar y autenticar cuentas de AzerothCore des
 | POST | `/api/v1/accounts/register` | `{username,password,email?}` → crea la cuenta con SRP6 y devuelve `201`. |
 | POST | `/api/v1/accounts/login` | Verifica la contraseña contra salt/verifier y devuelve token de 24 h. |
 | GET | `/api/v1/characters` | Requiere `Authorization: Bearer <token>`. Lista personajes de la cuenta. |
+| GET | `/api/v1/distribution/<profile>/latest-game` | Manifiesto del último juego completo publicado. 404 si aún no hay ninguno. |
+| GET | `/api/v1/distribution/<profile>/patches` | Lista ordenada de manifiestos de parches del perfil. |
+| GET | `/api/v1/files/<sha256>` | Descarga un archivo del almacén por su SHA-256. |
+| HEAD | `/api/v1/files/<sha256>` | Comprueba si un archivo ya está almacenado. |
+| PUT | `/api/v1/admin/files/<sha256>` | Sube un archivo (solo administración). El servidor verifica su SHA-256. |
+| POST | `/api/v1/admin/releases` | Publica un manifiesto `game` o `patch` (solo administración). |
 
 ## Variables de entorno
 
@@ -17,6 +23,24 @@ Servicio Rust/Axum que permite registrar y autenticar cuentas de AzerothCore des
 - `CHARACTERS_DATABASE_URL`: DSN MySQL de `acore_characters` (opcional; si falta, `/characters` devuelve 503).
 - `LAUNCHER_API_BIND`: por defecto `0.0.0.0:8080`.
 - `REALM_NAME`: nombre visible del reino, por defecto `Progresivo`.
+- `GAME_DATA_DIR`: carpeta de almacenamiento de distribución (por defecto `/data/game` en la imagen).
+- `MAX_UPLOAD_BYTES`: tamaño máximo de un archivo subido (por defecto 8 GB).
+- `ADMIN_TOKEN`: token largo y aleatorio para las rutas `/api/v1/admin/*`. Sin él, la publicación queda deshabilitada.
+
+## Distribución del juego completo y parches
+
+- El juego completo se publica como un manifiesto `kind: "game"` con la lista completa de archivos. El último publicado se sirve en `latest-game`.
+- Un parche es `kind: "patch"` con `baseVersion` (la versión sobre la que se aplica), los archivos nuevos/reemplazados y opcionalmente `delete`.
+- Los archivos se guardan por SHA-256 en `GAME_DATA_DIR/files`; el launcher los descarga desde `/api/v1/files/<sha>` y verifica el hash antes de colocarlos.
+- El publicador es `tools/forja-publish.mjs`:
+
+```powershell
+$env:FORJA_ADMIN_TOKEN = '<token de administración>'
+node tools/forja-publish.mjs game --source "C:\Juegos\WoW 3.3.5a" --version 1.0.0 --notes "Cliente base"
+node tools/forja-publish.mjs patch --source "C:\Juegos\parche-1.0.1" --version 1.0.1 --base-version 1.0.0
+```
+
+El publicador calcula los hashes, sube una sola vez cada archivo único y publica el manifiesto. Los archivos nunca se borran al publicar un parche o una versión nueva; para limpiar almacenamiento antiguo se puede vaciar manualmente la carpeta de archivos huérfanos.
 
 ## SRP6
 

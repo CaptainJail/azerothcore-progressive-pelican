@@ -2,15 +2,16 @@ use std::{
     collections::HashMap,
     env,
     net::SocketAddr,
+    path::PathBuf,
     sync::Arc,
     time::{SystemTime, UNIX_EPOCH},
 };
 
 use axum::{
-    extract::State,
+    extract::{DefaultBodyLimit, State},
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
-    routing::{get, post},
+    routing::{get, post, put},
     Json, Router,
 };
 use num_bigint::BigUint;
@@ -22,10 +23,11 @@ use tower_http::{cors::CorsLayer, trace::TraceLayer};
 use tracing::{error, info, warn};
 use uuid::Uuid;
 use wow_srp::{
-    normalized_string::NormalizedString,
-    server::SrpVerifier,
-    GENERATOR, LARGE_SAFE_PRIME_LITTLE_ENDIAN, PASSWORD_VERIFIER_LENGTH, SALT_LENGTH,
+    normalized_string::NormalizedString, server::SrpVerifier, GENERATOR,
+    LARGE_SAFE_PRIME_LITTLE_ENDIAN, PASSWORD_VERIFIER_LENGTH, SALT_LENGTH,
 };
+
+mod distribution;
 
 const SESSION_TTL_SECONDS: u64 = 60 * 60 * 24;
 const EXPANSION_WRATH: u8 = 2;
@@ -36,6 +38,9 @@ struct AppState {
     characters_pool: Option<MySqlPool>,
     realm_name: String,
     sessions: Arc<Mutex<HashMap<String, Session>>>,
+    data_dir: PathBuf,
+    admin_token: Option<String>,
+    max_upload_bytes: u64,
 }
 
 struct Session {
@@ -50,29 +55,55 @@ struct ApiError {
 
 impl ApiError {
     fn bad_request(message: impl Into<String>) -> Self {
-        Self { status: StatusCode::BAD_REQUEST, message: message.into() }
+        Self {
+            status: StatusCode::BAD_REQUEST,
+            message: message.into(),
+        }
     }
 
     fn unauthorized(message: impl Into<String>) -> Self {
-        Self { status: StatusCode::UNAUTHORIZED, message: message.into() }
+        Self {
+            status: StatusCode::UNAUTHORIZED,
+            message: message.into(),
+        }
     }
 
     fn conflict(message: impl Into<String>) -> Self {
-        Self { status: StatusCode::CONFLICT, message: message.into() }
+        Self {
+            status: StatusCode::CONFLICT,
+            message: message.into(),
+        }
     }
 
     fn internal(message: impl Into<String>) -> Self {
-        Self { status: StatusCode::INTERNAL_SERVER_ERROR, message: message.into() }
+        Self {
+            status: StatusCode::INTERNAL_SERVER_ERROR,
+            message: message.into(),
+        }
     }
 
     fn unavailable(message: impl Into<String>) -> Self {
-        Self { status: StatusCode::SERVICE_UNAVAILABLE, message: message.into() }
+        Self {
+            status: StatusCode::SERVICE_UNAVAILABLE,
+            message: message.into(),
+        }
+    }
+
+    fn not_found(message: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::NOT_FOUND,
+            message: message.into(),
+        }
     }
 }
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        (self.status, Json(serde_json::json!({ "error": self.message }))).into_response()
+        (
+            self.status,
+            Json(serde_json::json!({ "error": self.message })),
+        )
+            .into_response()
     }
 }
 
@@ -155,17 +186,24 @@ fn now_seconds() -> u64 {
 }
 
 fn normalize_input(input: &str, label: &str) -> Result<NormalizedString, ApiError> {
-    NormalizedString::new(input.trim())
-        .map_err(|_| ApiError::bad_request(format!("{label} contiene caracteres no permitidos o es demasiado largo.")))
+    NormalizedString::new(input.trim()).map_err(|_| {
+        ApiError::bad_request(format!(
+            "{label} contiene caracteres no permitidos o es demasiado largo."
+        ))
+    })
 }
 
 fn validate_username(username: &str) -> Result<(), ApiError> {
     let len = username.len();
     if !(4..=16).contains(&len) {
-        return Err(ApiError::bad_request("El usuario debe tener entre 4 y 16 caracteres."));
+        return Err(ApiError::bad_request(
+            "El usuario debe tener entre 4 y 16 caracteres.",
+        ));
     }
     if !username.chars().all(|c| c.is_ascii_alphanumeric()) {
-        return Err(ApiError::bad_request("El usuario solo puede contener letras y números."));
+        return Err(ApiError::bad_request(
+            "El usuario solo puede contener letras y números.",
+        ));
     }
     Ok(())
 }
@@ -173,10 +211,14 @@ fn validate_username(username: &str) -> Result<(), ApiError> {
 fn validate_password(password: &str) -> Result<(), ApiError> {
     let len = password.len();
     if !(6..=16).contains(&len) {
-        return Err(ApiError::bad_request("La contraseña debe tener entre 6 y 16 caracteres."));
+        return Err(ApiError::bad_request(
+            "La contraseña debe tener entre 6 y 16 caracteres.",
+        ));
     }
     if !password.chars().all(|c| c.is_ascii_graphic()) {
-        return Err(ApiError::bad_request("La contraseña solo puede usar caracteres ASCII visibles, sin espacios."));
+        return Err(ApiError::bad_request(
+            "La contraseña solo puede usar caracteres ASCII visibles, sin espacios.",
+        ));
     }
     Ok(())
 }
@@ -185,15 +227,25 @@ fn validate_email(email: &str) -> Result<(), ApiError> {
     if email.is_empty() {
         return Ok(());
     }
-    if email.len() > 254 || !email.is_ascii() || email.chars().any(char::is_whitespace) || !email.contains('@') {
-        return Err(ApiError::bad_request("El correo electrónico no tiene un formato válido."));
+    if email.len() > 254
+        || !email.is_ascii()
+        || email.chars().any(char::is_whitespace)
+        || !email.contains('@')
+    {
+        return Err(ApiError::bad_request(
+            "El correo electrónico no tiene un formato válido.",
+        ));
     }
     Ok(())
 }
 
 /// Reproduce `SRP6::CalculateVerifier` de AzerothCore usando el mismo formato
 /// little-endian que `wow_srp`. Se usa únicamente para verificar el login del launcher.
-fn calculate_verifier(username: &str, password: &str, salt: &[u8; SALT_LENGTH as usize]) -> [u8; PASSWORD_VERIFIER_LENGTH as usize] {
+fn calculate_verifier(
+    username: &str,
+    password: &str,
+    salt: &[u8; SALT_LENGTH as usize],
+) -> [u8; PASSWORD_VERIFIER_LENGTH as usize] {
     let inner = Sha1::digest(format!("{username}:{password}").as_bytes());
     let mut outer = Sha1::new();
     outer.update(salt);
@@ -242,7 +294,11 @@ async fn register(
 ) -> Result<(StatusCode, Json<AccountPublic>), ApiError> {
     validate_username(payload.username.trim())?;
     validate_password(&payload.password)?;
-    let email_original = payload.email.unwrap_or_default().trim().to_ascii_uppercase();
+    let email_original = payload
+        .email
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_uppercase();
     validate_email(&email_original)?;
 
     let username = normalize_input(&payload.username, "El usuario")?;
@@ -258,7 +314,9 @@ async fn register(
             ApiError::internal("No se pudo comprobar el usuario en la base de datos.")
         })?;
     if existing.is_some() {
-        return Err(ApiError::conflict("Ese nombre de cuenta ya está registrado."));
+        return Err(ApiError::conflict(
+            "Ese nombre de cuenta ya está registrado.",
+        ));
     }
 
     let verifier = SrpVerifier::from_username_and_password(username, password);
@@ -282,10 +340,14 @@ async fn register(
         Err(err) => {
             let text = err.to_string().to_lowercase();
             if text.contains("duplicate") || text.contains("1062") {
-                return Err(ApiError::conflict("Ese nombre de cuenta ya está registrado."));
+                return Err(ApiError::conflict(
+                    "Ese nombre de cuenta ya está registrado.",
+                ));
             }
             error!("register insert error: {err}");
-            return Err(ApiError::internal("No se pudo crear la cuenta en el servidor."));
+            return Err(ApiError::internal(
+                "No se pudo crear la cuenta en el servidor.",
+            ));
         }
     };
 
@@ -307,7 +369,11 @@ async fn register(
             id: account_id,
             username: username_string,
             expansion: EXPANSION_WRATH,
-            email: if email_original.is_empty() { None } else { Some(email_original) },
+            email: if email_original.is_empty() {
+                None
+            } else {
+                Some(email_original)
+            },
         }),
     ))
 }
@@ -335,14 +401,26 @@ async fn login(
     .ok_or_else(generic_error)?;
 
     if row.locked != 0 {
-        return Err(ApiError::unauthorized("La cuenta está bloqueada. Contacta con la administración del reino."));
+        return Err(ApiError::unauthorized(
+            "La cuenta está bloqueada. Contacta con la administración del reino.",
+        ));
     }
-    if row.salt.len() != SALT_LENGTH as usize || row.verifier.len() != PASSWORD_VERIFIER_LENGTH as usize {
+    if row.salt.len() != SALT_LENGTH as usize
+        || row.verifier.len() != PASSWORD_VERIFIER_LENGTH as usize
+    {
         error!("corrupt SRP6 data for account {}", row.id);
         return Err(generic_error());
     }
-    let salt: [u8; SALT_LENGTH as usize] = row.salt.as_slice().try_into().map_err(|_| generic_error())?;
-    let stored_verifier: [u8; PASSWORD_VERIFIER_LENGTH as usize] = row.verifier.as_slice().try_into().map_err(|_| generic_error())?;
+    let salt: [u8; SALT_LENGTH as usize] = row
+        .salt
+        .as_slice()
+        .try_into()
+        .map_err(|_| generic_error())?;
+    let stored_verifier: [u8; PASSWORD_VERIFIER_LENGTH as usize] = row
+        .verifier
+        .as_slice()
+        .try_into()
+        .map_err(|_| generic_error())?;
     let candidate = calculate_verifier(username.as_ref(), password.as_ref(), &salt);
     if candidate != stored_verifier {
         warn!("login failed for account {}", row.id);
@@ -355,7 +433,13 @@ async fn login(
         let mut sessions = state.sessions.lock().await;
         let now = now_seconds();
         sessions.retain(|_, session| session.expires_at > now);
-        sessions.insert(token.clone(), Session { account_id: row.id, expires_at });
+        sessions.insert(
+            token.clone(),
+            Session {
+                account_id: row.id,
+                expires_at,
+            },
+        );
     }
 
     Ok(Json(AuthResponse {
@@ -365,13 +449,21 @@ async fn login(
     }))
 }
 
-async fn session_account(state: &AppState, headers: &HeaderMap) -> Result<(String, AccountRow), ApiError> {
+async fn session_account(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<(String, AccountRow), ApiError> {
     let header = headers
         .get("authorization")
         .and_then(|value| value.to_str().ok())
         .unwrap_or_default();
-    let token = header.strip_prefix("Bearer ").map(str::trim).filter(|value| !value.is_empty());
-    let token = token.ok_or_else(|| ApiError::unauthorized("Falta el token de sesión."))?.to_string();
+    let token = header
+        .strip_prefix("Bearer ")
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let token = token
+        .ok_or_else(|| ApiError::unauthorized("Falta el token de sesión."))?
+        .to_string();
     let account_id = {
         let mut sessions = state.sessions.lock().await;
         let now = now_seconds();
@@ -379,7 +471,9 @@ async fn session_account(state: &AppState, headers: &HeaderMap) -> Result<(Strin
         sessions
             .get(&token)
             .map(|session| session.account_id)
-            .ok_or_else(|| ApiError::unauthorized("La sesión ha caducado. Vuelve a iniciar sesión."))?
+            .ok_or_else(|| {
+                ApiError::unauthorized("La sesión ha caducado. Vuelve a iniciar sesión.")
+            })?
     };
     let row = sqlx::query_as::<_, AccountRow>(
         "SELECT id, username, expansion, email, salt, verifier, locked FROM account WHERE id = ? LIMIT 1",
@@ -400,10 +494,9 @@ async fn characters(
     headers: HeaderMap,
 ) -> Result<Json<Vec<CharacterResponse>>, ApiError> {
     let (_, account) = session_account(&state, &headers).await?;
-    let pool = state
-        .characters_pool
-        .as_ref()
-        .ok_or_else(|| ApiError::unavailable("La consulta de personajes no está configurada en este servidor."))?;
+    let pool = state.characters_pool.as_ref().ok_or_else(|| {
+        ApiError::unavailable("La consulta de personajes no está configurada en este servidor.")
+    })?;
     let rows = sqlx::query_as::<_, CharacterRow>(
         "SELECT guid, name, level, race, class, online FROM characters WHERE account = ? ORDER BY level DESC, name ASC",
     )
@@ -431,7 +524,10 @@ async fn characters(
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "launcher_api=info,tower_http=info".into()))
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "launcher_api=info,tower_http=info".into()),
+        )
         .init();
 
     let auth_url = env::var("AUTH_DATABASE_URL").map_err(|_| "Falta AUTH_DATABASE_URL")?;
@@ -442,7 +538,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map_err(|err| format!("No se pudo conectar a la base de cuentas: {err}"))?;
 
     let characters_pool = match env::var("CHARACTERS_DATABASE_URL") {
-        Ok(url) if !url.trim().is_empty() => match MySqlPoolOptions::new().max_connections(4).connect(&url).await {
+        Ok(url) if !url.trim().is_empty() => match MySqlPoolOptions::new()
+            .max_connections(4)
+            .connect(&url)
+            .await
+        {
             Ok(pool) => Some(pool),
             Err(err) => {
                 warn!("CHARACTERS_DATABASE_URL configurada pero sin conexión: {err}");
@@ -454,11 +554,27 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let bind = env::var("LAUNCHER_API_BIND").unwrap_or_else(|_| "0.0.0.0:8080".to_string());
     let realm_name = env::var("REALM_NAME").unwrap_or_else(|_| "Progresivo".to_string());
+    let data_dir =
+        PathBuf::from(env::var("GAME_DATA_DIR").unwrap_or_else(|_| "./data/game".to_string()));
+    tokio::fs::create_dir_all(data_dir.join("files")).await?;
+    let admin_token = env::var("ADMIN_TOKEN")
+        .ok()
+        .filter(|value| !value.trim().is_empty());
+    if admin_token.is_none() {
+        warn!("ADMIN_TOKEN no configurado: la publicación de juego y parches está deshabilitada");
+    }
+    let max_upload_bytes = env::var("MAX_UPLOAD_BYTES")
+        .ok()
+        .and_then(|value| value.parse::<u64>().ok())
+        .unwrap_or(8 * 1024 * 1024 * 1024);
     let state = AppState {
         auth_pool,
         characters_pool,
         realm_name,
         sessions: Arc::new(Mutex::new(HashMap::new())),
+        data_dir,
+        admin_token,
+        max_upload_bytes,
     };
 
     let app = Router::new()
@@ -466,6 +582,27 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/api/v1/accounts/register", post(register))
         .route("/api/v1/accounts/login", post(login))
         .route("/api/v1/characters", get(characters))
+        .route(
+            "/api/v1/distribution/{profile}/latest-game",
+            get(distribution::latest_game),
+        )
+        .route(
+            "/api/v1/distribution/{profile}/patches",
+            get(distribution::list_patches),
+        )
+        .route(
+            "/api/v1/files/{sha256}",
+            get(distribution::download_file).head(distribution::head_file),
+        )
+        .route(
+            "/api/v1/admin/files/{sha256}",
+            put(distribution::upload_file),
+        )
+        .route(
+            "/api/v1/admin/releases",
+            post(distribution::publish_release),
+        )
+        .layer(DefaultBodyLimit::disable())
         .layer(CorsLayer::permissive())
         .layer(TraceLayer::new_for_http())
         .with_state(state);
@@ -473,7 +610,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let addr: SocketAddr = bind.parse()?;
     info!("Launcher API escuchando en http://{addr}");
     let listener = tokio::net::TcpListener::bind(addr).await?;
-    axum::serve(listener, app).with_graceful_shutdown(shutdown_signal()).await?;
+    axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown_signal())
+        .await?;
     Ok(())
 }
 
@@ -491,7 +630,10 @@ mod tests {
         let password = NormalizedString::new("HUNTER2PASS").unwrap();
         let verifier = SrpVerifier::from_username_and_password(username.clone(), password.clone());
         let salt: [u8; 32] = *verifier.salt();
-        assert_eq!(calculate_verifier(username.as_ref(), password.as_ref(), &salt), *verifier.password_verifier());
+        assert_eq!(
+            calculate_verifier(username.as_ref(), password.as_ref(), &salt),
+            *verifier.password_verifier()
+        );
     }
 
     #[test]
