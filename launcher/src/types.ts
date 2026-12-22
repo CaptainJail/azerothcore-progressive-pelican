@@ -32,7 +32,6 @@ export interface CharacterSummary {
   race: number;
   class: number;
   online: boolean;
-  logoutTime: number;
 }
 
 export type AuthMode = "login" | "register";

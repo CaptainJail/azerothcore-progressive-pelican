@@ -18,7 +18,7 @@ npm run dev            # interfaz en http://127.0.0.1:1420
 npm run tauri dev      # app de escritorio
 ```
 
-La API se configura en **Ajustes** o con `VITE_API_BASE_URL` al compilar. Por defecto es `http://127.0.0.1:8090`.
+La API se configura en **Ajustes** o con `VITE_API_BASE_URL` al compilar. Por defecto usa la API desplegada en `https://coolify.weepluz.online/launcher-api`.
 
 ## Compilar
 
@@ -28,6 +28,15 @@ npm run tauri build
 ```
 
 El binario de desarrollo queda en `src-tauri/target/debug/forja-launcher.exe`.
+
+La compilación release con instalador NSIS se genera con `npx tauri build --bundles nsis`. La copia para distribuir está en `dist/ForjaDelReino-0.1.0-x64-setup.exe`.
+
+## API desplegada
+
+- URL pública: `https://coolify.weepluz.online/launcher-api`
+- Contenedor VPS: `forja-launcher-api` (imagen `ghcr.io/captainjail/forja-launcher-api:latest`, red `coolify`, proxy Traefik en `/launcher-api`).
+- Usuario MySQL `forja_api` con permisos limitados a `SELECT/INSERT` en `account` y `realmcharacters`, `SELECT` en `realmlist` y `characters`.
+- Las credenciales viven solo en `/root/.forja-launcher-api.env` del VPS; nunca se incluyen en el repo ni en el launcher.
 
 ## Registro y login
 

@@ -3,7 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import type { Account, AuthSession, CharacterSummary, Health, RealmStatus } from "./types";
 
 const env = import.meta.env;
-export const DEFAULT_API_BASE_URL = (env.VITE_API_BASE_URL || "http://127.0.0.1:8090").replace(/\/+$/, "");
+export const DEFAULT_API_BASE_URL = (env.VITE_API_BASE_URL || "https://coolify.weepluz.online/launcher-api").replace(/\/+$/, "");
 export const DEFAULT_REALM_HOST = env.VITE_REALM_HOST || "5.252.52.67";
 export const API_STORAGE_KEY = "forja.apiUrl";
 export const SESSION_STORAGE_KEY = "forja.session";
