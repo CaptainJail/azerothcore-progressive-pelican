@@ -27,7 +27,7 @@ El botón **Comprar** solo se activa cuando el servidor confirma que la montura
 está disponible. El servidor valida de nuevo el precio, el oro y los requisitos;
 el addon nunca puede alterar el precio ni conceder una montura.
 
-## Requisitos de la versión 1.0.1
+## Requisitos de la versión 1.0.2
 
 - **Por personaje:** los logros y Hardcore se comprueban en el personaje actual.
 - **Monturas básicas:** solo oro, respetando raza, clase, nivel, jinete y
@@ -57,6 +57,20 @@ el addon nunca puede alterar el precio ni conceder una montura.
 - Sincronización con reintento automático si el servidor descarta un `HELLO`
   por el límite de frecuencia de un segundo.
 - Botón del menú Escape separado correctamente del botón Salir.
+
+## Cambios en la versión 1.0.2
+
+- La ventana ya no depende de `SetBackdrop`: usa fondos opacos propios con
+  `ChatFrameBackground` y bordes dorados. Corrige la ventana transparente por la
+  que se veían el mundo y el chat del juego.
+- La vista previa 3D llama a `SetCamera(0)` tras `SetCreature` y lo reaplica
+  mientras carga el modelo, como hacen los visores de monturas de Wrath.
+- Interfaz renovada: cabecera con título y subtítulo, fondo oscuro, paneles
+  delimitados, filas alternas, selección e hover propios, marcador de búsqueda
+  y tarjeta de requisitos.
+- El botón **Tienda** del menú Escape se crea por primera vez cuando el menú ya
+  está visible, capturando su altura real; ya no se superpone a **Volver al
+  juego**.
 
 ## Créditos
 

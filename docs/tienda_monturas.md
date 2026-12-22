@@ -9,6 +9,8 @@ El cliente no obtiene monturas por sí mismo: envía `HELLO` o `BUY:<spell>` por
 
 El addon **1.0.1** corrige el scroll de la lista (solo se veía la primera fila), sustituye la API `Texture:SetShown` —inexistente en Wrath 3.3.5a—, selecciona automáticamente la primera montura para mostrar la vista previa 3D y añade el diagnóstico `/tiendadiag`. No requiere reconstruir ni reiniciar el servidor.
 
+La versión **1.0.2** añade fondos opacos propios (sin depender de `SetBackdrop`), una interfaz renovada y llama a `PlayerModel:SetCamera(0)` para que el modelo 3D se renderice en visores creados por código. También corrige la superposición del botón Tienda con Volver al juego en el menú Escape.
+
 ## Catálogo
 
 La versión 1.0.0 incluye **271 conjuros de montura** del catálogo WotLK (build 12340):
