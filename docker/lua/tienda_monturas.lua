@@ -25,7 +25,7 @@ for i, m in ipairs(mounts) do
     bySpell[m.spell] = { index = i, data = m }
 end
 
-local cfg = { prices = {}, overrides = {} }
+local cfg = { prices = {}, overrides = {}, discountPercent = 0 }
 for _, rarity in ipairs(RARITY_ORDER) do
     cfg.prices[rarity] = (TM_DATA.defaultPrices and TM_DATA.defaultPrices[rarity]) or 0
 end
@@ -53,6 +53,7 @@ end
 local function LoadConfig()
     cfg.prices = {}
     cfg.overrides = {}
+    cfg.discountPercent = 0
     for _, rarity in ipairs(RARITY_ORDER) do
         cfg.prices[rarity] = (TM_DATA.defaultPrices and TM_DATA.defaultPrices[rarity]) or 0
     end
@@ -92,6 +93,15 @@ local function LoadConfig()
                                 log("Sobrescritura inválida para la montura " .. tostring(spell))
                             end
                         end
+                    elseif section == "descuento" then
+                        if key == "porcentaje" then
+                            local pct = tonumber(value)
+                            if pct and pct >= 0 and pct <= 100 then
+                                cfg.discountPercent = math.floor(pct + 0.5)
+                            else
+                                log("Descuento inválido (0-100): " .. value)
+                            end
+                        end
                     end
                 end
             end
@@ -101,12 +111,18 @@ local function LoadConfig()
 
     local count = 0
     for _ in pairs(cfg.overrides) do count = count + 1 end
-    log(string.format("Config cargada: %d monturas, %d precios por rareza, %d sobrescrituras",
-        #mounts, #RARITY_ORDER, count))
+    log(string.format("Config cargada: %d monturas, %d precios por rareza, %d sobrescrituras, descuento global %d%%",
+        #mounts, #RARITY_ORDER, count, cfg.discountPercent))
+end
+
+local function BasePriceFor(m)
+    return cfg.overrides[m.spell] or cfg.prices[m.rarity] or 0
 end
 
 local function PriceFor(m)
-    return cfg.overrides[m.spell] or cfg.prices[m.rarity] or 0
+    local base = BasePriceFor(m)
+    if cfg.discountPercent <= 0 then return base end
+    return math.max(0, math.floor(base * (100 - cfg.discountPercent) / 100 + 0.5))
 end
 
 local function EnsureTables()
@@ -215,6 +231,7 @@ local function SendSync(player, channel)
         tierParts[#tierParts + 1] = rarity .. "=" .. tostring(cfg.prices[rarity] or 0)
     end
     send("TIERS:" .. table.concat(tierParts, ","))
+    send("DISCOUNT:" .. tostring(cfg.discountPercent))
 
     local overrides = {}
     for i, m in ipairs(mounts) do

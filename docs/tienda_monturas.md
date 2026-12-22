@@ -23,6 +23,8 @@ La versión **1.0.7** rehace la interfaz con recursos nativos de WotLK (marco y 
 
 La versión **1.0.8** sigue exactamente el patrón del visor nativo de monturas de Hisha (`Hisha/mod-native-mounts`): `PlayerModel` hijo directo del marco principal y la textura `UI-DialogBox-Background-Dark` como textura independiente en la capa `BACKGROUND`. El núcleo (`ClearModel`, `SetCreature`, `SetFacing`, `SetModelScale`, `SetPosition`) va en su propio `pcall`; luz y cámara son opcionales y no pueden anular la carga del modelo. La cámara se reintenta 2,5 s y, si `GetModel()` sigue vacío, se muestra el icono de respaldo.
 
+La versión **1.1.0** añade favoritas persistentes en el cliente, filtros por rareza y tipo, contador de resultados, botón Actualizar, búsqueda por spell ID, descuento global y estado de oro en tiempo real. El servidor envía `DISCOUNT:<porcentaje>` durante la sincronización y aplica ese mismo descuento al cobrar.
+
 ## Catálogo
 
 La versión 1.0.0 incluye **271 conjuros de montura** del catálogo WotLK (build 12340):
@@ -54,9 +56,15 @@ legendario = 25000
 # Opcional: sobrescribir una montura concreta (spell ID)
 [montura.42777]
 precio = 30000
+
+# Descuento global temporal: 0 = sin descuento, 100 = gratis
+[descuento]
+porcentaje = 0
 ```
 
 Los importes están en oro. El servidor los convierte a cobre y los envía al addon cada vez que la tienda se abre, así que un cambio de precios no requiere modificar Lua ni reconstruir el addon. Para aplicarlo, reinicia el servidor (o recarga la configuración/ALE si tu instalación lo permite).
+
+El descuento se aplica después del precio base u override: el servidor cobra el cobre ya rebajado y el addon muestra la rebaja y el precio anterior. `DISCOUNT` viaja en el mensaje de sincronización; si el servidor antiguo no lo envía, el addon usa 0 %.
 
 `shop_mount_unlocks` queda preparada para requisitos de eventos personalizados (`reqKind = "event"` con `reqKey`), aunque la versión 1.0.0 no asigna ninguno: los eventos de `mod-era-events` no registran por sí solos la finalización por personaje.
 

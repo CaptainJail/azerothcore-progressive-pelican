@@ -13,6 +13,11 @@ raro = 2000
 epico = 8000
 legendario = 25000
 
+# Descuento global temporal en porcentaje (0 = sin descuento, 100 = gratis).
+# El servidor cobra el precio con descuento y el addon lo muestra al abrir la tienda.
+[descuento]
+porcentaje = 0
+
 # Ejemplos de sobrescritura (descomenta y usa el spell ID de la montura):
 # [montura.42777]
 # precio = 25000

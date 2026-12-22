@@ -5,7 +5,7 @@
 
 local PREFIX = "TMSHOP"
 local ROW_HEIGHT = 28
-local ADDON_VERSION = "1.0.8"
+local ADDON_VERSION = "1.1.0"
 
 local RARITY_ORDER = { "comun", "poco_comun", "raro", "epico", "legendario" }
 local RARITY_NAMES = {
@@ -22,30 +22,49 @@ local RARITY_COLORS = {
     epico = { 0.70, 0.35, 1.00 },
     legendario = { 1.00, 0.50, 0.00 },
 }
+local RARITY_FILTERS = { "all", "comun", "poco_comun", "raro", "epico", "legendario" }
+local TYPE_FILTERS = { "all", "ground", "flying", "profession" }
+local FILTER_LABELS = {
+    state = {
+        all = "Todas las monturas",
+        buyable = "Solo comprables",
+        unlocked = "Comprables y aprendidas",
+        favorites = "Favoritas",
+    },
+    rarity = { all = "Todas", comun = "Común", poco_comun = "Poco común", raro = "Raro", epico = "Épico", legendario = "Legendario" },
+    type = { all = "Todos", ground = "Terrestres", flying = "Voladores", profession = "Profesión" },
+}
 
 local DEFAULTS = TM_DEFAULT_PRICES or {}
 local CATALOG = TM_CATALOG or {}
 local tierPrices = {}
 for k, v in pairs(DEFAULTS) do tierPrices[k] = v end
+local FAVORITES = TiendaMonturasFavoritos or {}
+TiendaMonturasFavoritos = FAVORITES
 
 local stateString = nil
 local overrides = {}
+local discountPercent = 0
 local syncPending = nil
 local pendingBuy = nil
 local pendingBuySince = 0
 local lastSyncRequest = 0
 local awaitingSync = false
 local filterMode = "all"
+local rarityFilter = "all"
+local typeFilter = "all"
 local selectedIndex = nil
 local lastPreviewError = nil
 local previewVerifyAt = 0
 local previewRefreshUntil = 0
 
-local frame, searchBox, filterButton, scrollFrame, scrollContent
+local frame, searchBox, filterButton, rarityButton, typeButton, scrollFrame, scrollContent
+local listCountLabel
 local previewFrame, previewModel, previewFallback
 local searchHint
 local detailsFrame, detailsName, detailsRarity, detailsMeta, detailsPrice
 local detailsReqTitle, detailsReqText, detailsStatus, buyButton
+local refreshButton, favButton
 local previewHint
 -- El port Android de WoW 3.3.5a dibuja en PlayerModel modelos de unidades,
 -- pero implementa SetCreature/SetDisplayInfo como funciones vacías.
@@ -54,7 +73,7 @@ local ANDROID_MODEL_PORT = (type(__AndroidModelSetUnit) == "function")
     or (type(__AndroidPortraitRequest) == "function")
 local rows = {}
 local visibleIndices = {}
-local UpdateVisibleList, UpdateDetails, SelectMount, UpdateFilterButton
+local UpdateVisibleList, UpdateDetails, SelectMount, UpdateFilterButton, UpdateRarityFilterButton, UpdateTypeFilterButton
 
 -- ---------------------------------------------------------------------------
 -- Utilidades
@@ -100,11 +119,17 @@ local function MoneyString(copper)
     return table.concat(parts, " ")
 end
 
-local function GetPrice(m)
+local function GetBasePrice(m)
     if overrides[m.spell] ~= nil then return overrides[m.spell] end
     if tierPrices[m.rarity] ~= nil then return tierPrices[m.rarity] end
     if DEFAULTS[m.rarity] ~= nil then return DEFAULTS[m.rarity] end
     return 0
+end
+
+local function GetPrice(m)
+    local base = GetBasePrice(m)
+    if discountPercent <= 0 then return base end
+    return math.max(0, math.floor(base * (100 - discountPercent) / 100 + 0.5))
 end
 
 local function GetState(index)
@@ -201,12 +226,15 @@ local function OnServerMessage(message)
     if cmd == "SYNC_BEGIN" then
         local count, version = rest:match("^(%d+):(.+)$")
         if count then
-            syncPending = { count = tonumber(count), version = version, parts = {}, overrideText = "", tiers = {} }
+            syncPending = { count = tonumber(count), version = version, parts = {}, overrideText = "", tiers = {}, discount = 0 }
         end
     elseif cmd == "TIERS" and syncPending then
         for key, value in rest:gmatch("([%w_]+)=(%d+)") do
             syncPending.tiers[key] = tonumber(value)
         end
+    elseif cmd == "DISCOUNT" and syncPending then
+        local pct = tonumber(rest)
+        if pct and pct >= 0 and pct <= 100 then syncPending.discount = math.floor(pct + 0.5) end
     elseif cmd == "OVR" and syncPending then
         syncPending.overrideText = syncPending.overrideText .. rest
     elseif cmd == "STATE" and syncPending then
@@ -231,6 +259,7 @@ local function OnServerMessage(message)
             for spell, price in syncPending.overrideText:gmatch("(%d+):(%d+);") do
                 overrides[tonumber(spell)] = tonumber(price)
             end
+            discountPercent = syncPending.discount or 0
             stateString = complete
             syncPending = nil
             awaitingSync = false
@@ -277,6 +306,7 @@ end
 local events = CreateFrame("Frame")
 events:RegisterEvent("CHAT_MSG_ADDON")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
+events:RegisterEvent("PLAYER_MONEY")
 events:SetScript("OnEvent", function(_, event, prefix, msg, channel, sender)
     if event == "CHAT_MSG_ADDON" then
         if prefix == PREFIX and sender == UnitName("player") then
@@ -284,6 +314,8 @@ events:SetScript("OnEvent", function(_, event, prefix, msg, channel, sender)
         end
     elseif event == "PLAYER_ENTERING_WORLD" then
         RequestSync(true)
+    elseif event == "PLAYER_MONEY" then
+        if frame and frame:IsShown() and selectedIndex then UpdateDetails() end
     end
 end)
 
@@ -297,19 +329,47 @@ end
 
 UpdateFilterButton = function()
     if not filterButton then return end
-    local label
-    if filterMode == "all" then label = "Todas las monturas"
-    elseif filterMode == "buyable" then label = "Solo comprables"
-    elseif filterMode == "unlocked" then label = "Comprables y aprendidas"
-    else label = "Todas las monturas" end
-    filterButton:SetText(label)
+    filterButton:SetText(FILTER_LABELS.state[filterMode] or FILTER_LABELS.state.all)
+end
+
+UpdateRarityFilterButton = function()
+    if not rarityButton then return end
+    rarityButton:SetText("Rar: " .. (FILTER_LABELS.rarity[rarityFilter] or FILTER_LABELS.rarity.all))
+end
+
+UpdateTypeFilterButton = function()
+    if not typeButton then return end
+    typeButton:SetText("Tipo: " .. (FILTER_LABELS.type[typeFilter] or FILTER_LABELS.type.all))
 end
 
 local function CycleFilter()
     if filterMode == "all" then filterMode = "buyable"
     elseif filterMode == "buyable" then filterMode = "unlocked"
+    elseif filterMode == "unlocked" then filterMode = "favorites"
     else filterMode = "all" end
     UpdateFilterButton()
+    UpdateVisibleList()
+end
+
+local function CycleRarityFilter()
+    for i, value in ipairs(RARITY_FILTERS) do
+        if value == rarityFilter then
+            rarityFilter = RARITY_FILTERS[(i % #RARITY_FILTERS) + 1]
+            break
+        end
+    end
+    UpdateRarityFilterButton()
+    UpdateVisibleList()
+end
+
+local function CycleTypeFilter()
+    for i, value in ipairs(TYPE_FILTERS) do
+        if value == typeFilter then
+            typeFilter = TYPE_FILTERS[(i % #TYPE_FILTERS) + 1]
+            break
+        end
+    end
+    UpdateTypeFilterButton()
     UpdateVisibleList()
 end
 
@@ -343,14 +403,23 @@ UpdateVisibleList = function()
     for index, m in ipairs(CATALOG) do
         local state = GetState(index)
         local name = string.lower(getEntryName(m))
-        if query == "" or string.find(name, query, 1, true) then
+        if query == "" or string.find(name, query, 1, true) or string.find(tostring(m.spell), query, 1, true) then
             local pass = true
             if filterMode == "buyable" then pass = state == 0
-            elseif filterMode == "unlocked" then pass = state == 0 or state == 1 end
+            elseif filterMode == "unlocked" then pass = state == 0 or state == 1
+            elseif filterMode == "favorites" then pass = FAVORITES[m.spell] == true end
+            if pass and rarityFilter ~= "all" then pass = m.rarity == rarityFilter end
+            if pass and typeFilter ~= "all" then
+                if typeFilter == "flying" then pass = (m.riding or 0) >= 225
+                elseif typeFilter == "ground" then pass = (m.riding or 0) < 225
+                elseif typeFilter == "profession" then pass = (m.profSkill or 0) > 0
+                end
+            end
             if pass then shown[#shown + 1] = index end
         end
     end
     visibleIndices = shown
+    if listCountLabel then listCountLabel:SetText(string.format("%d de %d", #shown, #CATALOG)) end
     for rowIndex, row in ipairs(rows) do
         local index = shown[rowIndex]
         if index then
@@ -444,7 +513,14 @@ UpdateDetails = function()
     if m.profSkill and m.profSkill > 0 then metaParts[#metaParts + 1] = "Profesión " .. m.profSkill .. "/" .. (m.profRank or 0) end
     detailsMeta:SetText(table.concat(metaParts, "  •  "))
 
-    detailsPrice:SetText("|cffffd700Precio:|r " .. MoneyString(GetPrice(m)) .. "|r")
+    local effectivePrice = GetPrice(m)
+    local basePrice = GetBasePrice(m)
+    if discountPercent > 0 and effectivePrice < basePrice then
+        detailsPrice:SetText("|cffffd700Precio:|r " .. MoneyString(effectivePrice) ..
+            "  |cffff6060(-" .. discountPercent .. "%)|r  |cff909090" .. MoneyString(basePrice) .. "|r")
+    else
+        detailsPrice:SetText("|cffffd700Precio:|r " .. MoneyString(effectivePrice) .. "|r")
+    end
     detailsReqTitle:SetText("Cómo desbloquearla")
     detailsReqText:SetText(RequirementText(m))
 
@@ -459,8 +535,13 @@ UpdateDetails = function()
     elseif state == 2 then
         detailsStatus:SetText("|cffff4040Bloqueada: " .. RequirementText(m) .. "|r")
     elseif state == 0 then
-        detailsStatus:SetText("|cff00ff00Disponible para comprar.|r")
-        canBuy = true
+        local money = GetMoney and GetMoney() or 0
+        if money < effectivePrice then
+            detailsStatus:SetText("|cffff8080Sin oro suficiente.|r\n|cffccccccTe faltan " .. MoneyString(effectivePrice - money) .. "|r")
+        else
+            canBuy = true
+            detailsStatus:SetText("|cff00ff00Disponible para comprar.|r\n|cffccccccTu oro: " .. MoneyString(money) .. "|r")
+        end
     else
         detailsStatus:SetText("|cffff4040Estado desconocido.|r")
     end
@@ -477,6 +558,7 @@ UpdateDetails = function()
     else
         buyButton:Disable()
     end
+    if favButton then favButton:SetText(FAVORITES[m.spell] and "Quitar favorita" or "Añadir favorita") end
 
     -- El modelo también se actualiza al cambiar la selección.
     SetPreview(m)
@@ -509,8 +591,8 @@ local function OnShopUpdate()
     local now = GetTime and GetTime() or 0
     if pendingBuy and now - pendingBuySince > 6 then
         pendingBuy = nil
-        if detailsStatus then detailsStatus:SetText("|cffff4040No se recibió respuesta del servidor. Inténtalo de nuevo.|r") end
         if selectedIndex then UpdateDetails() end
+        if detailsStatus then detailsStatus:SetText("|cffff4040No se recibió respuesta del servidor. Inténtalo de nuevo.|r") end
     end
     if frame and frame:IsShown() and awaitingSync and now - lastSyncRequest > 2 then
         lastSyncRequest = now
@@ -546,7 +628,7 @@ local function EnsureFrame()
     local previewWidth = math.max(190, math.floor(width * 0.265))
     local detailsWidth = width - margin * 2 - leftWidth - previewWidth - gap * 2
     if detailsWidth < 190 then detailsWidth = 190 end
-    local topOffset = 148
+    local topOffset = 174
     local bodyHeight = height - topOffset - 18
     local innerWidth = detailsWidth - 32
 
@@ -604,6 +686,11 @@ local function EnsureFrame()
     catalogLabel:SetPoint("TOPLEFT", 22, -69)
     catalogLabel:SetText("Catálogo")
     catalogLabel:SetTextColor(1.00, 0.82, 0.20)
+    listCountLabel = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    listCountLabel:SetPoint("TOPRIGHT", frame, "TOPLEFT", 20 + leftWidth, -71)
+    listCountLabel:SetJustifyH("RIGHT")
+    listCountLabel:SetText("")
+    listCountLabel:SetTextColor(0.72, 0.72, 0.72)
 
     searchBox = CreateFrame("EditBox", nil, frame, "InputBoxTemplate")
     searchBox:SetSize(leftWidth - 2, 26)
@@ -627,6 +714,19 @@ local function EnsureFrame()
     filterButton:SetPoint("TOPLEFT", 20, -116)
     filterButton:SetScript("OnClick", CycleFilter)
     UpdateFilterButton()
+
+    local smallButtonWidth = math.floor((leftWidth - 6) / 2)
+    rarityButton = CreateFrame("Button", nil, frame, "GameMenuButtonTemplate")
+    rarityButton:SetSize(smallButtonWidth, 22)
+    rarityButton:SetPoint("TOPLEFT", 20, -143)
+    rarityButton:SetScript("OnClick", CycleRarityFilter)
+    UpdateRarityFilterButton()
+
+    typeButton = CreateFrame("Button", nil, frame, "GameMenuButtonTemplate")
+    typeButton:SetSize(smallButtonWidth, 22)
+    typeButton:SetPoint("TOPLEFT", rarityButton, "TOPRIGHT", 4, 0)
+    typeButton:SetScript("OnClick", CycleTypeFilter)
+    UpdateTypeFilterButton()
 
     scrollFrame = CreateFrame("ScrollFrame", "TiendaMonturasScroll", frame, "UIPanelScrollFrameTemplate")
     scrollFrame:SetPoint("TOPLEFT", 20, -topOffset)
@@ -745,11 +845,38 @@ local function EnsureFrame()
 
     detailsName = detailsFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     detailsName:SetPoint("TOPLEFT", 16, -14)
-    detailsName:SetWidth(innerWidth)
+    detailsName:SetWidth(innerWidth - 128)
     detailsName:SetHeight(44)
     detailsName:SetJustifyH("LEFT")
     detailsName:SetWordWrap(true)
     detailsName:SetText("Selecciona una montura")
+
+    refreshButton = CreateFrame("Button", nil, detailsFrame, "UIPanelButtonTemplate")
+    refreshButton:SetSize(84, 22)
+    refreshButton:SetPoint("TOPRIGHT", detailsFrame, "TOPRIGHT", -16, -12)
+    refreshButton:SetText("Actualizar")
+    refreshButton:SetScript("OnClick", function()
+        lastSyncRequest = 0
+        RequestSync(true)
+        if detailsStatus then detailsStatus:SetText("|cffffd700Actualizando tienda...|r") end
+    end)
+
+    favButton = CreateFrame("Button", nil, detailsFrame, "UIPanelButtonTemplate")
+    favButton:SetSize(118, 22)
+    favButton:SetPoint("TOPRIGHT", detailsFrame, "TOPRIGHT", -16, -42)
+    favButton:SetText("Añadir favorita")
+    favButton:SetScript("OnClick", function()
+        if not selectedIndex then return end
+        local m = CATALOG[selectedIndex]
+        if not m then return end
+        if FAVORITES[m.spell] then
+            FAVORITES[m.spell] = nil
+        else
+            FAVORITES[m.spell] = true
+        end
+        UpdateVisibleList()
+        UpdateDetails()
+    end)
 
     detailsRarity = detailsFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     detailsRarity:SetPoint("TOPLEFT", 16, -63)

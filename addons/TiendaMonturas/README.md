@@ -27,7 +27,7 @@ El botón **Comprar** solo se activa cuando el servidor confirma que la montura
 está disponible. El servidor valida de nuevo el precio, el oro y los requisitos;
 el addon nunca puede alterar el precio ni conceder una montura.
 
-## Requisitos de la versión 1.0.8
+## Requisitos de la versión 1.1.0
 
 - **Por personaje:** los logros y Hardcore se comprueban en el personaje actual.
 - **Monturas básicas:** solo oro, respetando raza, clase, nivel, jinete y
@@ -143,6 +143,25 @@ el addon nunca puede alterar el precio ni conceder una montura.
   asignación del modelo. La cámara se reintenta durante 2,5 segundos.
 - Si `GetModel()` sigue vacío a los 2,5 segundos se muestra el icono de respaldo.
 - Se elimina la rotación por clic para no añadir scripts al widget del modelo.
+
+## Cambios en la versión 1.1.0
+
+- **Favoritas:** botón para marcar/desmarcar la montura seleccionada y filtro
+  «Favoritas». Se guardan por cuenta/cliente en `TiendaMonturasFavoritos`.
+- **Filtros nuevos:** rareza (Común…Legendario) y tipo (Terrestres, Voladores,
+  Profesión), combinables con búsqueda, estado y favoritas.
+- **Contador de resultados** en la cabecera del catálogo.
+- **Actualizar tienda:** botón que vuelve a pedir al servidor precios, descuento
+  y estados sin cerrar la ventana.
+- **Búsqueda por ID de conjuro**, además de por nombre.
+- **Descuento global:** muestra el precio rebajado, el porcentaje y el precio
+  anterior cuando el servidor envía `DISCOUNT`.
+- **Estado de oro:** indica «Tu oro» o cuánto falta, y se actualiza con el evento
+  `PLAYER_MONEY`. El servidor sigue siendo quien valida y cobra.
+- Corregido el mensaje de timeout de compra, que se sobrescribía al refrescar
+  los detalles.
+- La vista previa usa ahora el fondo oscuro como textura del marco principal y
+  el `PlayerModel` como hijo directo, siguiendo el código nativo de Hisha.
 
 ## Referencias verificadas (WoW 3.3.5a)
 
