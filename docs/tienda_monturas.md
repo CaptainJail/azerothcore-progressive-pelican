@@ -1,0 +1,62 @@
+# Tienda de monturas
+
+La tienda tiene dos partes:
+
+- **Addon `TiendaMonturas`**: añade el botón **Tienda** al menú Escape y abre la ventana con lista, buscador, vista previa 3D, precios, rareza y candados. También se abre con `/tienda` o `/shop`.
+- **Script ALE**: `docker/lua/tienda_monturas.lua` con su tabla generada `docker/lua/00_tienda_monturas_datos.lua`. Valida requisitos, precio y oro, enseña el conjuro de montura y registra la compra.
+
+El cliente no obtiene monturas por sí mismo: envía `HELLO` o `BUY:<spell>` por el canal addon con prefijo `TMSHOP`, y el servidor responde con el estado, precios y resultado de la compra.
+
+## Catálogo
+
+La versión 1.0.0 incluye **271 conjuros de montura** del catálogo WotLK (build 12340):
+
+- **Monturas básicas:** se compran solo con oro. Se respetan los requisitos base de nivel, jinete, raza, clase y profesión.
+- **Monturas especiales:** 21 monturas con logro nativo obligatorio. El jugador debe haber completado el logro en ese personaje.
+- **Exclusivas de Hardcore:** `Tigre Espectral Veloz` (spell 42777) e `Invencible` (spell 72286) solo se desbloquean con un personaje que tenga Hardcore **finalizado** (`mod_challenges_character.challenge = 1` y `state = 2`). Después se pagan con oro como cualquier otra compra.
+
+La lista de requisitos especiales está en `tools/tienda_monturas/classification.json`. El catálogo se regenera con:
+
+```bash
+node tools/tienda_monturas/build_tienda_monturas.mjs
+```
+
+El catálogo fuente y los datos de modelo proceden de `Hisha/mod-native-mounts` (MIT); sus avisos están en `tools/tienda_monturas/NATIVE_MOUNTS_LICENSE.txt` y `addons/TiendaMonturas/THIRD_PARTY_NOTICES.txt`.
+
+## Precios sin tocar el script
+
+El servidor lee `/home/container/etc/tienda_monturas.conf`. El archivo se crea una sola vez a partir de la plantilla; las ediciones posteriores desde Pelican se conservan.
+
+```ini
+[precios]
+comun = 100
+poco_comun = 500
+raro = 2000
+epico = 8000
+legendario = 25000
+
+# Opcional: sobrescribir una montura concreta (spell ID)
+[montura.42777]
+precio = 30000
+```
+
+Los importes están en oro. El servidor los convierte a cobre y los envía al addon cada vez que la tienda se abre, así que un cambio de precios no requiere modificar Lua ni reconstruir el addon. Para aplicarlo, reinicia el servidor (o recarga la configuración/ALE si tu instalación lo permite).
+
+`shop_mount_unlocks` queda preparada para requisitos de eventos personalizados (`reqKind = "event"` con `reqKey`), aunque la versión 1.0.0 no asigna ninguno: los eventos de `mod-era-events` no registran por sí solos la finalización por personaje.
+
+## Datos y auditoría
+
+El script crea en `acore_characters`:
+
+- `shop_mount_purchases`: `id`, `guid`, `spell`, `price`, `purchased_at`.
+- `shop_mount_unlocks`: `guid`, `unlock_key`, `unlocked_at`, `source` (para futuros requisitos de evento).
+
+Los logros nativos se consultan en `character_achievement`; Hardcore en `mod_challenges_character`. No se concede ni retira ningún requisito al comprar.
+
+## Instalación del addon
+
+1. Copia la carpeta `addons/TiendaMonturas` (o descomprime el ZIP liberado) en `Interface/AddOns/`.
+2. Ejecuta `/reload`.
+3. Pulsa **Tienda** en el menú Escape o usa `/tienda`.
+
+El servidor precompilado incluye los dos Lua y la plantilla de configuración. Los scripts se copian a `/home/container/lua_scripts` en cada arranque; el archivo de precios solo se crea si no existe.

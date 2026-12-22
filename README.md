@@ -47,6 +47,10 @@ No incluidos: `mod-ollama-chat` (retirado por petición), `mod-lfg-progression` 
 - Los objetos de heirloom están bloqueados por el script ALE `/home/container/lua_scripts/no_heirlooms.lua`.
 - Se mantiene el aviso de atribución de Playerbots; el chat de los bots no se toca.
 
+## Tienda de monturas
+
+El addon [`addons/TiendaMonturas`](addons/TiendaMonturas) añade **Tienda** al menú Escape y abre una tienda con vista previa 3D, precios por rareza y candados. Usa ALE para validar por personaje el oro, los requisitos base, los logros nativos y las dos exclusivas de Hardcore (`Invencible` y `Tigre Espectral Veloz`). Los precios se editan en `/home/container/etc/tienda_monturas.conf` sin tocar Lua. Detalle e instalación en [docs/tienda_monturas.md](docs/tienda_monturas.md).
+
 ## Cómo funciona el modo autocompilado
 
 ```text

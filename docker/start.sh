@@ -520,6 +520,22 @@ end
 RegisterPlayerEvent(31, OnCanUseItem)
 LUA
 
+# --- Tienda de monturas (ALE) ---------------------------------------------
+for tienda_lua in 00_tienda_monturas_datos.lua tienda_monturas.lua; do
+    if [[ -f "/opt/azerothcore/lua/${tienda_lua}" ]]; then
+        cp -f "/opt/azerothcore/lua/${tienda_lua}" "${LUA_DIR}/${tienda_lua}" \
+            || warn "No se pudo copiar el script de la tienda: ${tienda_lua}"
+    else
+        warn "No se encontró /opt/azerothcore/lua/${tienda_lua}; la tienda de monturas no estará disponible"
+    fi
+done
+
+TIENDA_CONF="${CONFIG_DIR}/tienda_monturas.conf"
+if [[ ! -f "$TIENDA_CONF" && -f "/opt/azerothcore/tienda_monturas.conf.dist" ]]; then
+    cp -f /opt/azerothcore/tienda_monturas.conf.dist "$TIENDA_CONF" \
+        || warn "No se pudo crear ${TIENDA_CONF}; se usarán los precios por defecto"
+fi
+
 # --- Auction House Bot ----------------------------------------------------
 AHBOT_CONF="${MODULE_CONFIG_DIR}/mod_ahbot.conf"
 if [[ -f "$AHBOT_CONF" ]]; then
