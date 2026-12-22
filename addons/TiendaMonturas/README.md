@@ -27,7 +27,7 @@ El botón **Comprar** solo se activa cuando el servidor confirma que la montura
 está disponible. El servidor valida de nuevo el precio, el oro y los requisitos;
 el addon nunca puede alterar el precio ni conceder una montura.
 
-## Requisitos de la versión 1.0.5
+## Requisitos de la versión 1.0.6
 
 - **Por personaje:** los logros y Hardcore se comprueban en el personaje actual.
 - **Monturas básicas:** solo oro, respetando raza, clase, nivel, jinete y
@@ -105,6 +105,18 @@ el addon nunca puede alterar el precio ni conceder una montura.
   protegida con `pcall`; si fallara, lo indica en el chat y el addon sigue
   cargando para funcionar con `/tienda`.
 - La cabecera muestra **v1.0.5** para confirmar la versión instalada.
+
+## Cambios en la versión 1.0.6
+
+- El botón **Tienda** se coloca al final del menú Escape, debajo de **Volver al
+  juego**, con el mismo ancho, alto y alineación que los botones nativos.
+  La ventana se amplía sólo lo necesario y no se mueve ningún botón nativo.
+  El botón se crea de forma diferida en `OnShow` y protegido con `pcall`.
+- La vista previa de PC vuelve al camino estándar de Wrath que usa el visor
+  nativo: `PlayerModel` hijo directo del marco principal, visible por defecto,
+  `ClearModel`, `SetCreature`, `SetFacing(0)`, `SetModelScale(1)` y
+  `SetPosition(0,0,0)`, sin forzar cámara ni ocultarlo antes de asignarlo.
+- La detección Android y el respaldo de icono se mantienen.
 
 ## Créditos
 

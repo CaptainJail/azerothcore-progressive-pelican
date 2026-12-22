@@ -17,6 +17,8 @@ La versión **1.0.4** detecta los clientes Android basados en el port de WoW 3.3
 
 La versión **1.0.5** simplifica el botón del menú: es hijo directo de `GameMenuFrame`, acoplado como pestaña lateral derecha, y se muestra/oculta con el menú sin hooks ni cambios de tamaño. Su creación está protegida con `pcall`; si falla, el addon sigue cargando y `/tienda` sigue disponible.
 
+La versión **1.0.6** coloca **Tienda** como último botón del menú Escape, debajo de **Volver al juego**, alineado con los botones nativos; el marco se amplía lo justo para que quepa. En PC la vista previa usa de nuevo el camino estándar de Wrath para `PlayerModel` (`ClearModel` → `SetCreature` → `SetFacing(0)` → `SetModelScale(1)` → `SetPosition(0,0,0)`), sin ocultar ni forzar cámara.
+
 ## Catálogo
 
 La versión 1.0.0 incluye **271 conjuros de montura** del catálogo WotLK (build 12340):

@@ -5,7 +5,7 @@
 
 local PREFIX = "TMSHOP"
 local ROW_HEIGHT = 28
-local ADDON_VERSION = "1.0.5"
+local ADDON_VERSION = "1.0.6"
 
 local RARITY_ORDER = { "comun", "poco_comun", "raro", "epico", "legendario" }
 local RARITY_NAMES = {
@@ -38,7 +38,6 @@ local awaitingSync = false
 local filterMode = "all"
 local selectedIndex = nil
 local lastPreviewError = nil
-local previewCameraRefreshUntil = 0
 local previewVerifyAt = 0
 
 local frame, searchBox, filterButton, scrollFrame, scrollContent
@@ -407,7 +406,6 @@ UpdateVisibleList = function()
 end
 
 local function ShowPreviewFallback(m, hintText, errorText)
-    previewCameraRefreshUntil = 0
     previewVerifyAt = 0
     if previewModel then previewModel:Hide() end
     if previewFallback then
@@ -435,25 +433,20 @@ local function SetPreview(m)
     end
     local ok, previewError = false, nil
     if previewModel then
-        previewModel:Show()
         if previewFallback then previewFallback:Hide() end
         ok, previewError = pcall(function()
             previewModel:ClearModel()
             previewModel:SetCreature(m.preview)
-            if previewModel.SetCamera then previewModel:SetCamera(0) end
-            previewModel:SetModelScale(1)
-            previewModel:SetPosition(0, 0, -2)
             previewModel:SetFacing(0)
+            previewModel:SetModelScale(1)
+            previewModel:SetPosition(0, 0, 0)
         end)
     end
     if ok then
-        previewModel:Show()
+        if not previewModel:IsShown() then previewModel:Show() end
         previewFallback:Hide()
         lastPreviewError = nil
         previewVerifyAt = (GetTime and GetTime() or 0) + 2
-        -- Los PlayerModel creados por código no siempre heredan cámara por defecto:
-        -- SetCamera(0) es necesario en Wrath y se reaplica mientras carga el modelo.
-        previewCameraRefreshUntil = (GetTime and GetTime() or 0) + 3
         if previewHint then previewHint:SetText("Vista previa 3D — clic para girar") end
     else
         ShowPreviewFallback(m, nil, previewError)
@@ -550,9 +543,6 @@ local function OnShopUpdate()
         lastSyncRequest = now
         syncPending = nil
         SendAddon("HELLO")
-    end
-    if previewModel and previewModel:IsShown() and now < previewCameraRefreshUntil and previewModel.SetCamera then
-        pcall(previewModel.SetCamera, previewModel, 0)
     end
     if previewVerifyAt > 0 and now >= previewVerifyAt then
         previewVerifyAt = 0
@@ -729,9 +719,6 @@ local function EnsureFrame()
     previewModel = CreateFrame("PlayerModel", "TiendaMonturasPreviewModel", frame)
     previewModel:SetSize(previewWidth - 16, bodyHeight - 64)
     previewModel:SetPoint("TOPLEFT", previewFrame, "TOPLEFT", 8, -30)
-    if previewModel.SetFrameLevel and previewFrame.GetFrameLevel then
-        previewModel:SetFrameLevel(previewFrame:GetFrameLevel() + 5)
-    end
     previewModel:EnableMouse(true)
     previewModel:SetScript("OnMouseDown", function(self, button)
         if button == "LeftButton" and self:IsShown() then
@@ -840,20 +827,39 @@ local function OpenShop()
     RequestSync(true)
 end
 
--- Botón "Tienda" como pestaña lateral del menú Escape. Es hijo de GameMenuFrame
--- para mostrarse/ocultarse automáticamente con él, pero no modificamos su
--- tamaño, sus anclajes, sus botones nativos ni su estado de visibilidad.
+-- Botón "Tienda" al final del menú Escape. En Wrath los botones nativos están
+-- encadenados de arriba abajo y el último es GameMenuButtonContinue; colocamos
+-- Tienda justo debajo con el mismo ancho, alto y separación que los demás y
+-- ampliamos el marco lo justo para que quepa. No se mueve ningún botón nativo.
 if GameMenuFrame then
-    local ok, menuError = pcall(function()
-        local menuButton = CreateFrame("Button", "GameMenuButtonTienda", GameMenuFrame, "GameMenuButtonTemplate")
-        menuButton:SetText("Tienda")
-        menuButton:SetSize(150, 24)
-        menuButton:SetPoint("LEFT", GameMenuFrame, "RIGHT", 8, 0)
-        menuButton:SetScript("OnClick", function() OpenShop() end)
-    end)
-    if not ok and DEFAULT_CHAT_FRAME then
-        DEFAULT_CHAT_FRAME:AddMessage("|cffff4040TiendaMonturas:|r no se pudo crear el botón del menú: " .. tostring(menuError))
+    local menuButton, menuBaseHeight
+    local MENU_GAP = 16
+    local function LayoutGameMenu()
+        if not menuButton then
+            local ok, menuError = pcall(function()
+                menuButton = CreateFrame("Button", "GameMenuButtonTienda", GameMenuFrame, "GameMenuButtonTemplate")
+                menuButton:SetText("Tienda")
+                menuButton:SetScript("OnClick", function() OpenShop() end)
+            end)
+            if not ok then
+                if DEFAULT_CHAT_FRAME then
+                    DEFAULT_CHAT_FRAME:AddMessage("|cffff4040TiendaMonturas:|r no se pudo crear el botón del menú: " .. tostring(menuError))
+                end
+                return
+            end
+        end
+        local continueButton = GameMenuButtonContinue
+        if not continueButton then return end
+        menuButton:SetSize(continueButton:GetWidth(), continueButton:GetHeight())
+        menuButton:ClearAllPoints()
+        menuButton:SetPoint("TOPLEFT", continueButton, "BOTTOMLEFT", 0, -MENU_GAP)
+        if not menuBaseHeight then
+            menuBaseHeight = GameMenuFrame:GetHeight()
+        end
+        GameMenuFrame:SetHeight(menuBaseHeight + MENU_GAP + menuButton:GetHeight())
     end
+    GameMenuFrame:HookScript("OnShow", LayoutGameMenu)
+    if GameMenuFrame:IsShown() then LayoutGameMenu() end
 end
 
 SLASH_TIENDAMONTURAS1 = "/tienda"
