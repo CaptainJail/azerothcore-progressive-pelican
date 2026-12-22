@@ -42,7 +42,8 @@ local function trim(s)
 end
 
 local function goldToCopper(text)
-    local value = tonumber((text or ""):gsub(",", "."))
+    local normalized = (text or ""):gsub(",", ".")
+    local value = tonumber(normalized)
     if not value or value < 0 then return nil end
     local copper = math.floor(value * 10000 + 0.5)
     if copper > MAX_PRICE_COPPER then return nil end
