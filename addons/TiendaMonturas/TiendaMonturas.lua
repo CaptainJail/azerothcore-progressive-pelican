@@ -33,13 +33,16 @@ local syncPending = nil
 local pendingBuy = nil
 local pendingBuySince = 0
 local lastSyncRequest = 0
+local awaitingSync = false
 local filterMode = "all"
 local selectedIndex = nil
+local lastPreviewError = nil
 
 local frame, searchBox, filterButton, scrollFrame, scrollContent
 local previewFrame, previewModel, previewFallback
 local detailsFrame, detailsName, detailsRarity, detailsMeta, detailsPrice
 local detailsReqTitle, detailsReqText, detailsStatus, buyButton
+local previewHint
 local rows = {}
 local visibleIndices = {}
 local UpdateVisibleList, UpdateDetails, SelectMount, UpdateFilterButton
@@ -59,12 +62,11 @@ local function getEntryName(m)
 end
 
 local function getSpellTexture(m)
-    local icon
-    if GetSpellTexture then icon = GetSpellTexture(m.spell) end
-    if (not icon or icon == "") and GetSpellInfo then
-        icon = select(3, GetSpellInfo(m.spell))
+    if GetSpellInfo then
+        local _, _, icon = GetSpellInfo(m.spell)
+        if icon and icon ~= "" then return icon end
     end
-    return icon or "Interface\\Icons\\Ability_Mount_RidingHorse"
+    return "Interface\\Icons\\Ability_Mount_RidingHorse"
 end
 
 local function RarityText(rarity)
@@ -171,6 +173,7 @@ local function RequestSync(force)
     local now = GetTime and GetTime() or 0
     if not force and now - lastSyncRequest < 1.5 then return end
     lastSyncRequest = now
+    awaitingSync = true
     SendAddon("HELLO")
 end
 
@@ -221,12 +224,14 @@ local function OnServerMessage(message)
             end
             stateString = complete
             syncPending = nil
+            awaitingSync = false
             if frame and frame:IsShown() then
                 if UpdateVisibleList then UpdateVisibleList() end
                 if selectedIndex and UpdateDetails then UpdateDetails() end
             end
         else
             syncPending = nil
+            awaitingSync = true
             if detailsStatus then
                 detailsStatus:SetText("|cffff4040No se pudo completar la sincronización con el servidor.|r")
             end
@@ -325,8 +330,12 @@ local function UpdateRow(row, index)
     else
         row.name:SetTextColor(r, g, b)
     end
-    if row.lock then row.lock:SetShown(IsLockedState(state)) end
-    if row.owned then row.owned:SetShown(state == 1) end
+    if row.lock then
+        if IsLockedState(state) then row.lock:Show() else row.lock:Hide() end
+    end
+    if row.owned then
+        if state == 1 then row.owned:Show() else row.owned:Hide() end
+    end
 end
 
 UpdateVisibleList = function()
@@ -357,7 +366,10 @@ UpdateVisibleList = function()
         end
     end
     scrollContent:SetHeight(math.max(#shown * ROW_HEIGHT, 1))
-    if scrollFrame then scrollFrame:SetVerticalScroll(0) end
+    if scrollFrame then
+        if scrollFrame.UpdateScrollChildRect then scrollFrame:UpdateScrollChildRect() end
+        scrollFrame:SetVerticalScroll(0)
+    end
 end
 
 local function SetPreview(m)
@@ -367,23 +379,32 @@ local function SetPreview(m)
         if previewFallback then previewFallback:Show() end
         return
     end
-    local ok = false
+    local ok, previewError = false, nil
     if previewModel then
-        ok = pcall(function()
+        previewModel:Show()
+        if previewFallback then previewFallback:Hide() end
+        ok, previewError = pcall(function()
             previewModel:ClearModel()
             previewModel:SetCreature(m.preview)
-            previewModel:SetFacing(0.55)
+            previewModel:SetFacing(0)
             previewModel:SetModelScale(1)
-            previewModel:SetPosition(0, 0, 0.15)
+            previewModel:SetPosition(0, 0, 0)
         end)
     end
     if ok then
         previewModel:Show()
         previewFallback:Hide()
+        lastPreviewError = nil
+        if previewHint then previewHint:SetText("Vista previa 3D — pulsa para girar") end
     else
         if previewModel then previewModel:Hide() end
         previewFallback:SetTexture(getSpellTexture(m))
         previewFallback:Show()
+        if previewHint then previewHint:SetText("Vista 3D no disponible; se muestra el icono") end
+        lastPreviewError = tostring(previewError)
+        if lastPreviewError ~= "nil" and DEFAULT_CHAT_FRAME then
+            DEFAULT_CHAT_FRAME:AddMessage("|cffff4040Tienda:|r Vista previa 3D: " .. lastPreviewError)
+        end
     end
 end
 
@@ -462,10 +483,16 @@ local function BuySelected()
 end
 
 local function OnShopUpdate()
-    if pendingBuy and (GetTime and GetTime() or 0) - pendingBuySince > 6 then
+    local now = GetTime and GetTime() or 0
+    if pendingBuy and now - pendingBuySince > 6 then
         pendingBuy = nil
         if detailsStatus then detailsStatus:SetText("|cffff4040No se recibió respuesta del servidor. Inténtalo de nuevo.|r") end
         if selectedIndex then UpdateDetails() end
+    end
+    if frame and frame:IsShown() and awaitingSync and now - lastSyncRequest > 2 then
+        lastSyncRequest = now
+        syncPending = nil
+        SendAddon("HELLO")
     end
 end
 
@@ -520,10 +547,20 @@ local function EnsureFrame()
     scrollFrame = CreateFrame("ScrollFrame", "TiendaMonturasScroll", frame, "UIPanelScrollFrameTemplate")
     scrollFrame:SetPoint("TOPLEFT", 18, -topOffset)
     scrollFrame:SetSize(leftWidth, bodyHeight)
+    scrollFrame:EnableMouseWheel(true)
+    scrollFrame:SetScript("OnMouseWheel", function(self, delta)
+        local current = self:GetVerticalScroll() or 0
+        local maximum = (scrollContent:GetHeight() or 0) - (self:GetHeight() or 0)
+        if maximum < 0 then maximum = 0 end
+        local target = current - (delta or 0) * ROW_HEIGHT * 3
+        if target < 0 then target = 0 elseif target > maximum then target = maximum end
+        self:SetVerticalScroll(target)
+    end)
 
     scrollContent = CreateFrame("Frame", nil, scrollFrame)
-    scrollContent:SetSize(leftWidth - 26, 10)
+    scrollContent:SetSize(leftWidth - 26, math.max(#CATALOG * ROW_HEIGHT, 1))
     scrollFrame:SetScrollChild(scrollContent)
+    if scrollFrame.UpdateScrollChildRect then scrollFrame:UpdateScrollChildRect() end
 
     for index, m in ipairs(CATALOG) do
         local row = CreateFrame("Button", nil, scrollContent)
@@ -568,13 +605,13 @@ local function EnsureFrame()
     })
     previewFrame:SetBackdropColor(0.01, 0.01, 0.025, 0.95)
 
-    previewModel = CreateFrame("PlayerModel", nil, previewFrame)
-    previewModel:SetPoint("TOPLEFT", 4, -4)
-    previewModel:SetPoint("BOTTOMRIGHT", -4, 22)
+    previewModel = CreateFrame("PlayerModel", "TiendaMonturasPreviewModel", previewFrame)
+    previewModel:SetSize(previewWidth - 8, bodyHeight - 30)
+    previewModel:SetPoint("TOPLEFT", previewFrame, "TOPLEFT", 4, -4)
     previewModel:EnableMouse(true)
     previewModel:SetScript("OnMouseDown", function(self, button)
         if button == "LeftButton" and self:IsShown() then
-            self:SetFacing((self.GetFacing and self.GetFacing(self) or 0.55) + 0.35)
+            self:SetFacing((self.GetFacing and self.GetFacing(self) or 0) + 0.35)
         end
     end)
     previewModel:Hide()
@@ -584,9 +621,9 @@ local function EnsureFrame()
     previewFallback:SetSize(128, 128)
     previewFallback:Hide()
 
-    local previewHint = previewFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    previewHint = previewFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     previewHint:SetPoint("BOTTOM", 0, 6)
-    previewHint:SetText("Vista previa 3D — arrastra para girar")
+    previewHint:SetText("Vista previa 3D — pulsa para girar")
 
     detailsFrame = CreateFrame("Frame", nil, frame)
     detailsFrame:SetPoint("TOPLEFT", previewFrame, "TOPRIGHT", 14, 0)
@@ -652,6 +689,9 @@ local function OpenShop()
     frame:Show()
     UpdateFilterButton()
     UpdateVisibleList()
+    if not selectedIndex and visibleIndices[1] then
+        SelectMount(visibleIndices[1])
+    end
     if selectedIndex then UpdateDetails() end
     RequestSync(true)
 end
@@ -665,7 +705,7 @@ local function EnsureGameMenuButton()
     local button = CreateFrame("Button", "GameMenuButtonTienda", GameMenuFrame, "GameMenuButtonTemplate")
     button:SetText("Tienda")
     button:SetSize(quit:GetWidth(), quit:GetHeight())
-    button:SetPoint("TOPLEFT", quit, "BOTTOMLEFT", 0, 4)
+    button:SetPoint("TOPLEFT", quit, "BOTTOMLEFT", 0, -4)
     button:SetScript("OnClick", function()
         if GameMenuFrame then GameMenuFrame:Hide() end
         OpenShop()
@@ -690,4 +730,17 @@ SLASH_TIENDAMONTURAS1 = "/tienda"
 SLASH_TIENDAMONTURAS2 = "/shop"
 SlashCmdList["TIENDAMONTURAS"] = function()
     OpenShop()
+end
+
+SLASH_TIENDADIAG1 = "/tiendadiag"
+SlashCmdList["TIENDADIAG"] = function()
+    local frameHeight = frame and frame:GetHeight() or 0
+    local scrollHeight = scrollFrame and scrollFrame:GetHeight() or 0
+    local contentHeight = scrollContent and scrollContent:GetHeight() or 0
+    DEFAULT_CHAT_FRAME:AddMessage(string.format(
+        "|cffffd700Tienda diag:|r catalogo=%d filas=%d visibles=%d estado=%d marco=%d scroll=%d contenido=%d modelo=%s error3D=%s",
+        #CATALOG, #rows, #visibleIndices, stateString and #stateString or 0,
+        frameHeight, scrollHeight, contentHeight,
+        previewModel and previewModel:IsShown() and "visible" or "oculto",
+        lastPreviewError or "ninguno"))
 end

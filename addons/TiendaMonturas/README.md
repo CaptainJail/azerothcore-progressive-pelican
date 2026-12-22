@@ -27,7 +27,7 @@ El botón **Comprar** solo se activa cuando el servidor confirma que la montura
 está disponible. El servidor valida de nuevo el precio, el oro y los requisitos;
 el addon nunca puede alterar el precio ni conceder una montura.
 
-## Requisitos de la versión 1.0.0
+## Requisitos de la versión 1.0.1
 
 - **Por personaje:** los logros y Hardcore se comprueban en el personaje actual.
 - **Monturas básicas:** solo oro, respetando raza, clase, nivel, jinete y
@@ -39,6 +39,24 @@ el addon nunca puede alterar el precio ni conceder una montura.
   `mod-challenges`). No se pueden comprar sin ese requisito.
 - Los precios se muestran en oro del juego y se leen del servidor; el archivo de
   configuración del servidor permite cambiarlos sin recompilar el addon.
+
+## Cambios en la versión 1.0.1
+
+- Corregido el error de compatibilidad con WoW 3.3.5a que usaba
+  `Texture:SetShown` (inexistente en Wrath) al actualizar las filas; ahora se
+  usan `Show()`/`Hide()`.
+- Forzada la actualización del ScrollFrame al cambiar la altura de la lista y
+  añadida la rueda del ratón; el contenido completo ya no queda recortado a la
+  primera fila.
+- La primera montura se selecciona y se muestra en 3D automáticamente al abrir.
+  La vista previa usa la configuración estándar de Wrath (`SetCreature`,
+  `SetFacing(0)`, `SetPosition(0,0,0)`).
+- Si la vista 3D falla, se muestra un icono y el error concreto aparece en el
+  chat. El comando `/tiendadiag` muestra el número de filas, estado de
+  sincronización y estado del modelo.
+- Sincronización con reintento automático si el servidor descarta un `HELLO`
+  por el límite de frecuencia de un segundo.
+- Botón del menú Escape separado correctamente del botón Salir.
 
 ## Créditos
 
