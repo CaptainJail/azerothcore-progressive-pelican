@@ -27,7 +27,7 @@ El botón **Comprar** solo se activa cuando el servidor confirma que la montura
 está disponible. El servidor valida de nuevo el precio, el oro y los requisitos;
 el addon nunca puede alterar el precio ni conceder una montura.
 
-## Requisitos de la versión 1.0.4
+## Requisitos de la versión 1.0.5
 
 - **Por personaje:** los logros y Hardcore se comprueban en el personaje actual.
 - **Monturas básicas:** solo oro, respetando raza, clase, nivel, jinete y
@@ -96,6 +96,15 @@ el addon nunca puede alterar el precio ni conceder una montura.
   Escape. Ya no se redimensiona ni se modifica `GameMenuFrame`, y el menú
   permanece abierto debajo de la tienda: al cerrar la tienda con ESC o con la X
   vuelve a verse el menú inmediatamente.
+
+## Cambios en la versión 1.0.5
+
+- El botón **Tienda** vuelve a ser hijo de `GameMenuFrame`, ahora como pestaña
+  lateral derecha (`LEFT` respecto a `RIGHT` del menú). Se muestra y oculta con
+  el menú de forma automática, sin hooks ni cambios de tamaño. La creación va
+  protegida con `pcall`; si fallara, lo indica en el chat y el addon sigue
+  cargando para funcionar con `/tienda`.
+- La cabecera muestra **v1.0.5** para confirmar la versión instalada.
 
 ## Créditos
 

@@ -15,6 +15,8 @@ La versión **1.0.3** registra la tienda en `UISpecialFrames` para que ESC la ci
 
 La versión **1.0.4** detecta los clientes Android basados en el port de WoW 3.3.5a (`__AndroidModelSetUnit`): en ellos `PlayerModel:SetCreature` es una función vacía, por lo que no es posible mostrar una montura arbitraria en 3D desde un addon. Se muestra un icono grande y se avisa en el panel; en PC 3.3.5a el modelo 3D sigue activo. Además, el botón Tienda ya no modifica `GameMenuFrame`: se acopla encima del menú y el menú permanece abierto debajo de la tienda.
 
+La versión **1.0.5** simplifica el botón del menú: es hijo directo de `GameMenuFrame`, acoplado como pestaña lateral derecha, y se muestra/oculta con el menú sin hooks ni cambios de tamaño. Su creación está protegida con `pcall`; si falla, el addon sigue cargando y `/tienda` sigue disponible.
+
 ## Catálogo
 
 La versión 1.0.0 incluye **271 conjuros de montura** del catálogo WotLK (build 12340):

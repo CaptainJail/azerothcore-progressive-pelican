@@ -5,7 +5,7 @@
 
 local PREFIX = "TMSHOP"
 local ROW_HEIGHT = 28
-local ADDON_VERSION = "1.0.4"
+local ADDON_VERSION = "1.0.5"
 
 local RARITY_ORDER = { "comun", "poco_comun", "raro", "epico", "legendario" }
 local RARITY_NAMES = {
@@ -840,23 +840,20 @@ local function OpenShop()
     RequestSync(true)
 end
 
--- Botón "Tienda" acoplado encima del menú Escape. No modificamos el tamaño,
--- los anclajes ni los botones nativos de GameMenuFrame; así el menú conserva
--- su comportamiento original de apertura/cierre y nunca queda oculto por error.
+-- Botón "Tienda" como pestaña lateral del menú Escape. Es hijo de GameMenuFrame
+-- para mostrarse/ocultarse automáticamente con él, pero no modificamos su
+-- tamaño, sus anclajes, sus botones nativos ni su estado de visibilidad.
 if GameMenuFrame then
-    local menuButton = CreateFrame("Button", "GameMenuButtonTienda", UIParent, "GameMenuButtonTemplate")
-    menuButton:SetText("Tienda")
-    menuButton:SetSize(156, 24)
-    menuButton:SetPoint("BOTTOM", GameMenuFrame, "TOP", 0, 3)
-    menuButton:SetFrameStrata("DIALOG")
-    if menuButton.SetFrameLevel and GameMenuFrame.GetFrameLevel then
-        menuButton:SetFrameLevel(GameMenuFrame:GetFrameLevel() + 5)
+    local ok, menuError = pcall(function()
+        local menuButton = CreateFrame("Button", "GameMenuButtonTienda", GameMenuFrame, "GameMenuButtonTemplate")
+        menuButton:SetText("Tienda")
+        menuButton:SetSize(150, 24)
+        menuButton:SetPoint("LEFT", GameMenuFrame, "RIGHT", 8, 0)
+        menuButton:SetScript("OnClick", function() OpenShop() end)
+    end)
+    if not ok and DEFAULT_CHAT_FRAME then
+        DEFAULT_CHAT_FRAME:AddMessage("|cffff4040TiendaMonturas:|r no se pudo crear el botón del menú: " .. tostring(menuError))
     end
-    menuButton:SetScript("OnClick", function() OpenShop() end)
-    menuButton:Hide()
-    GameMenuFrame:HookScript("OnShow", function() menuButton:Show() end)
-    GameMenuFrame:HookScript("OnHide", function() menuButton:Hide() end)
-    if GameMenuFrame:IsShown() then menuButton:Show() end
 end
 
 SLASH_TIENDAMONTURAS1 = "/tienda"
