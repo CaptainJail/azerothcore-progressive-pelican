@@ -5,7 +5,7 @@
 
 local PREFIX = "TMSHOP"
 local ROW_HEIGHT = 28
-local ADDON_VERSION = "1.0.6"
+local ADDON_VERSION = "1.0.7"
 
 local RARITY_ORDER = { "comun", "poco_comun", "raro", "epico", "legendario" }
 local RARITY_NAMES = {
@@ -294,43 +294,6 @@ end
 -- Interfaz
 -- ---------------------------------------------------------------------------
 
-local WHITE_TEXTURE = "Interface\\ChatFrame\\ChatFrameBackground"
-
-local function SolidTexture(parent, layer, r, g, b, a)
-    local texture = parent:CreateTexture(nil, layer or "BACKGROUND")
-    texture:SetTexture(WHITE_TEXTURE)
-    texture:SetVertexColor(r, g, b, a or 1)
-    return texture
-end
-
--- Fondo y borde opacos propios: no depende de SetBackdrop ni de plantillas.
-local function StylePanel(parent, r, g, b, a, br, bg, bb)
-    local fill = SolidTexture(parent, "BACKGROUND", r, g, b, a)
-    fill:SetAllPoints(parent)
-
-    local top = SolidTexture(parent, "BORDER", br, bg, bb, 0.95)
-    top:SetPoint("TOPLEFT", parent, "TOPLEFT", 1, -1)
-    top:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -1, -1)
-    top:SetHeight(1)
-
-    local bottom = SolidTexture(parent, "BORDER", br, bg, bb, 0.95)
-    bottom:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 1, 1)
-    bottom:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -1, 1)
-    bottom:SetHeight(1)
-
-    local left = SolidTexture(parent, "BORDER", br, bg, bb, 0.95)
-    left:SetPoint("TOPLEFT", parent, "TOPLEFT", 1, -1)
-    left:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 1, 1)
-    left:SetWidth(1)
-
-    local right = SolidTexture(parent, "BORDER", br, bg, bb, 0.95)
-    right:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -1, -1)
-    right:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -1, 1)
-    right:SetWidth(1)
-
-    return fill
-end
-
 UpdateFilterButton = function()
     if not filterButton then return end
     local label
@@ -437,9 +400,14 @@ local function SetPreview(m)
         ok, previewError = pcall(function()
             previewModel:ClearModel()
             previewModel:SetCreature(m.preview)
+            if previewModel.SetLight then
+                previewModel:SetLight(1, 0, 0, -0.707, -0.707, 0.7, 1.0, 1.0, 1.0, 0.8, 1.0, 1.0, 0.8)
+            end
+            if previewModel.SetCamera then previewModel:SetCamera(0) end
             previewModel:SetFacing(0)
             previewModel:SetModelScale(1)
-            previewModel:SetPosition(0, 0, 0)
+            previewModel:SetPosition(0, 0, -2)
+            previewModel:SetAlpha(1)
         end)
     end
     if ok then
@@ -585,7 +553,14 @@ local function EnsureFrame()
     frame:RegisterForDrag("LeftButton")
     frame:SetScript("OnDragStart", frame.StartMoving)
     frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
-    StylePanel(frame, 0.017, 0.022, 0.038, 0.985, 0.50, 0.39, 0.20)
+    frame:SetBackdrop({
+        bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+        edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+        tile = true,
+        tileSize = 32,
+        edgeSize = 32,
+        insets = { left = 11, right = 12, top = 12, bottom = 11 },
+    })
     frame:Hide()
     frame:SetScript("OnHide", function()
         if searchBox and searchBox.ClearFocus then searchBox:ClearFocus() end
@@ -599,31 +574,27 @@ local function EnsureFrame()
         if not alreadyListed then table.insert(UISpecialFrames, "TiendaMonturasFrame") end
     end
 
-    local headerBg = SolidTexture(frame, "BACKGROUND", 0.036, 0.047, 0.075, 1)
-    headerBg:SetPoint("TOPLEFT", frame, "TOPLEFT", 2, -2)
-    headerBg:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -2, -2)
-    headerBg:SetHeight(56)
-    local headerLine = SolidTexture(frame, "BORDER", 0.55, 0.42, 0.21, 0.9)
-    headerLine:SetPoint("TOPLEFT", frame, "TOPLEFT", 2, -58)
-    headerLine:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -2, -58)
-    headerLine:SetHeight(1)
+    local header = frame:CreateTexture("TiendaMonturasHeader", "ARTWORK")
+    header:SetTexture("Interface\\DialogFrame\\UI-DialogBox-Header")
+    header:SetSize(280, 64)
+    header:SetPoint("TOP", frame, "TOP", 0, 12)
 
-    local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", 24, -11)
+    local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    title:SetPoint("TOP", header, "TOP", 0, -14)
     title:SetText("Tienda de monturas")
-    title:SetTextColor(1.00, 0.82, 0.35)
-    local subtitle = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    subtitle:SetPoint("TOPLEFT", 24, -37)
-    subtitle:SetText("v" .. ADDON_VERSION .. "  •  Compra con oro  •  Requisitos por personaje")
-    subtitle:SetTextColor(0.62, 0.67, 0.79)
 
     local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
-    close:SetPoint("TOPRIGHT", -8, -8)
+    close:SetPoint("TOPRIGHT", -6, -6)
 
-    local catalogLabel = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    catalogLabel:SetPoint("TOPLEFT", 22, -67)
-    catalogLabel:SetText("CATÁLOGO")
-    catalogLabel:SetTextColor(0.92, 0.76, 0.38)
+    local versionText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    versionText:SetPoint("TOP", frame, "TOP", 0, -56)
+    versionText:SetText("v" .. ADDON_VERSION)
+    versionText:SetTextColor(0.62, 0.62, 0.62)
+
+    local catalogLabel = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    catalogLabel:SetPoint("TOPLEFT", 22, -69)
+    catalogLabel:SetText("Catálogo")
+    catalogLabel:SetTextColor(1.00, 0.82, 0.20)
 
     searchBox = CreateFrame("EditBox", nil, frame, "InputBoxTemplate")
     searchBox:SetSize(leftWidth - 2, 26)
@@ -642,9 +613,9 @@ local function EnsureFrame()
         UpdateVisibleList()
     end)
 
-    filterButton = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-    filterButton:SetSize(leftWidth - 2, 22)
-    filterButton:SetPoint("TOPLEFT", 20, -117)
+    filterButton = CreateFrame("Button", nil, frame, "GameMenuButtonTemplate")
+    filterButton:SetSize(leftWidth - 2, 24)
+    filterButton:SetPoint("TOPLEFT", 20, -116)
     filterButton:SetScript("OnClick", CycleFilter)
     UpdateFilterButton()
 
@@ -671,20 +642,21 @@ local function EnsureFrame()
         row:SetSize(leftWidth - 26, ROW_HEIGHT - 2)
         row:RegisterForClicks("LeftButtonUp")
 
-        local odd = (index % 2 == 1)
-        row.bg = SolidTexture(row, "BACKGROUND", odd and 0.090 or 0.070, odd and 0.105 or 0.085, odd and 0.155 or 0.125, 0.72)
-        row.bg:SetAllPoints(row)
-        row.selected = SolidTexture(row, "BORDER", 0.52, 0.38, 0.15, 0.58)
+        row.selected = row:CreateTexture(nil, "BORDER")
+        row.selected:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
+        row.selected:SetBlendMode("ADD")
         row.selected:SetAllPoints(row)
         row.selected:SetAlpha(0)
-        row.hover = SolidTexture(row, "BORDER", 0.22, 0.31, 0.47, 0.38)
+        row.hover = row:CreateTexture(nil, "BORDER")
+        row.hover:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
+        row.hover:SetBlendMode("ADD")
         row.hover:SetAllPoints(row)
         row.hover:SetAlpha(0)
 
         row.icon = row:CreateTexture(nil, "ARTWORK")
         row.icon:SetSize(20, 20)
         row.icon:SetPoint("LEFT", 8, 0)
-        row.name = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        row.name = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         row.name:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
         row.name:SetWidth(leftWidth - 92)
         row.name:SetJustifyH("LEFT")
@@ -697,7 +669,7 @@ local function EnsureFrame()
         row.owned:SetSize(14, 14)
         row.owned:SetPoint("RIGHT", -8, 0)
         row.owned:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
-        row:SetScript("OnEnter", function(self) if self.hover then self.hover:SetAlpha(1) end end)
+        row:SetScript("OnEnter", function(self) if self.hover then self.hover:SetAlpha(0.55) end end)
         row:SetScript("OnLeave", function(self) if self.hover then self.hover:SetAlpha(0) end end)
         local i = index
         row:SetScript("OnClick", function() SelectMount(i) end)
@@ -707,18 +679,29 @@ local function EnsureFrame()
     previewFrame = CreateFrame("Frame", nil, frame)
     previewFrame:SetPoint("TOPLEFT", scrollFrame, "TOPRIGHT", gap, 0)
     previewFrame:SetSize(previewWidth, bodyHeight)
-    StylePanel(previewFrame, 0.018, 0.027, 0.050, 1, 0.37, 0.31, 0.18)
-    local previewTitle = previewFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    previewFrame:SetBackdrop({
+        bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
+        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        tile = true,
+        tileSize = 16,
+        edgeSize = 16,
+        insets = { left = 4, right = 4, top = 4, bottom = 4 },
+    })
+    previewFrame:SetBackdropColor(1, 1, 1, 1)
+    local previewTitle = previewFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     previewTitle:SetPoint("TOPLEFT", 12, -10)
-    previewTitle:SetText(ANDROID_MODEL_PORT and "VISTA PREVIA (ICONO)" or "VISTA PREVIA 3D")
-    previewTitle:SetTextColor(0.92, 0.76, 0.38)
+    previewTitle:SetText(ANDROID_MODEL_PORT and "Vista previa (icono)" or "Vista previa")
+    previewTitle:SetTextColor(1.00, 0.82, 0.20)
 
     -- El modelo se crea como hijo directo del marco principal, por encima del
     -- panel de vista previa. Así funciona igual que los visores nativos de
     -- WoW 3.3.5a y no queda tapado por los fondos/bordes de previewFrame.
     previewModel = CreateFrame("PlayerModel", "TiendaMonturasPreviewModel", frame)
     previewModel:SetSize(previewWidth - 16, bodyHeight - 64)
-    previewModel:SetPoint("TOPLEFT", previewFrame, "TOPLEFT", 8, -30)
+    previewModel:SetPoint("TOPLEFT", frame, "TOPLEFT", 20 + leftWidth + gap + 8, -topOffset - 30)
+    if previewModel.SetFrameLevel and previewFrame.GetFrameLevel then
+        previewModel:SetFrameLevel(previewFrame:GetFrameLevel() + 1)
+    end
     previewModel:EnableMouse(true)
     previewModel:SetScript("OnMouseDown", function(self, button)
         if button == "LeftButton" and self:IsShown() then
@@ -738,12 +721,20 @@ local function EnsureFrame()
     previewHint:SetJustifyH("CENTER")
     previewHint:SetWordWrap(true)
     previewHint:SetText(ANDROID_MODEL_PORT and "Modelo 3D no disponible en este cliente" or "Vista previa 3D — clic para girar")
-    previewHint:SetTextColor(0.60, 0.65, 0.76)
+    previewHint:SetTextColor(0.78, 0.78, 0.78)
 
     detailsFrame = CreateFrame("Frame", nil, frame)
     detailsFrame:SetPoint("TOPLEFT", previewFrame, "TOPRIGHT", gap, 0)
     detailsFrame:SetSize(detailsWidth, bodyHeight)
-    StylePanel(detailsFrame, 0.031, 0.040, 0.068, 0.99, 0.37, 0.31, 0.18)
+    detailsFrame:SetBackdrop({
+        bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
+        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        tile = true,
+        tileSize = 16,
+        edgeSize = 16,
+        insets = { left = 4, right = 4, top = 4, bottom = 4 },
+    })
+    detailsFrame:SetBackdropColor(1, 1, 1, 1)
 
     detailsName = detailsFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     detailsName:SetPoint("TOPLEFT", 16, -14)
@@ -751,7 +742,6 @@ local function EnsureFrame()
     detailsName:SetHeight(44)
     detailsName:SetJustifyH("LEFT")
     detailsName:SetWordWrap(true)
-    detailsName:SetTextColor(0.98, 0.94, 0.82)
     detailsName:SetText("Selecciona una montura")
 
     detailsRarity = detailsFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -763,7 +753,7 @@ local function EnsureFrame()
     detailsMeta:SetHeight(38)
     detailsMeta:SetJustifyH("LEFT")
     detailsMeta:SetWordWrap(true)
-    detailsMeta:SetTextColor(0.70, 0.74, 0.84)
+    detailsMeta:SetTextColor(0.82, 0.82, 0.82)
 
     detailsPrice = detailsFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     detailsPrice:SetPoint("TOPLEFT", 16, -130)
@@ -771,41 +761,30 @@ local function EnsureFrame()
     detailsPrice:SetJustifyH("LEFT")
 
     detailsReqTitle = detailsFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    detailsReqTitle:SetPoint("TOPLEFT", 16, -162)
-    detailsReqTitle:SetText("CÓMO DESBLOQUEARLA")
-    detailsReqTitle:SetTextColor(0.92, 0.76, 0.38)
+    detailsReqTitle:SetPoint("TOPLEFT", 16, -158)
+    detailsReqTitle:SetText("Cómo desbloquearla")
+    detailsReqTitle:SetTextColor(1.00, 0.82, 0.20)
 
     detailsReqText = detailsFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    detailsReqText:SetPoint("TOPLEFT", 16, -188)
+    detailsReqText:SetPoint("TOPLEFT", 16, -182)
     detailsReqText:SetWidth(innerWidth)
-    detailsReqText:SetHeight(120)
+    detailsReqText:SetHeight(125)
     detailsReqText:SetJustifyH("LEFT")
     detailsReqText:SetJustifyV("TOP")
     detailsReqText:SetWordWrap(true)
-    detailsReqText:SetTextColor(0.82, 0.85, 0.92)
+    detailsReqText:SetTextColor(0.90, 0.90, 0.90)
     detailsReqText:SetText("Pulsa una montura de la lista para ver su modelo y sus requisitos.")
 
-    local statusBg = detailsFrame:CreateTexture(nil, "BORDER")
-    statusBg:SetTexture(WHITE_TEXTURE)
-    statusBg:SetVertexColor(0.095, 0.115, 0.16, 0.86)
-    statusBg:SetSize(innerWidth, 64)
-    statusBg:SetPoint("BOTTOMLEFT", detailsFrame, "BOTTOMLEFT", 16, 50)
-    local statusAccent = detailsFrame:CreateTexture(nil, "BORDER")
-    statusAccent:SetTexture(WHITE_TEXTURE)
-    statusAccent:SetVertexColor(0.90, 0.72, 0.32, 0.9)
-    statusAccent:SetSize(3, 64)
-    statusAccent:SetPoint("BOTTOMLEFT", statusBg, "BOTTOMLEFT", 0, 0)
-
     detailsStatus = detailsFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    detailsStatus:SetPoint("TOPLEFT", statusBg, "TOPLEFT", 9, -7)
-    detailsStatus:SetWidth(innerWidth - 20)
-    detailsStatus:SetHeight(52)
+    detailsStatus:SetPoint("BOTTOMLEFT", detailsFrame, "BOTTOMLEFT", 16, 48)
+    detailsStatus:SetWidth(innerWidth)
+    detailsStatus:SetHeight(54)
     detailsStatus:SetJustifyH("LEFT")
-    detailsStatus:SetJustifyV("TOP")
+    detailsStatus:SetJustifyV("BOTTOM")
     detailsStatus:SetWordWrap(true)
 
-    buyButton = CreateFrame("Button", nil, detailsFrame, "UIPanelButtonTemplate")
-    buyButton:SetSize(154, 26)
+    buyButton = CreateFrame("Button", nil, detailsFrame, "GameMenuButtonTemplate")
+    buyButton:SetSize(160, 24)
     buyButton:SetPoint("BOTTOMRIGHT", detailsFrame, "BOTTOMRIGHT", -16, 14)
     buyButton:SetText("Comprar")
     buyButton:SetScript("OnClick", BuySelected)

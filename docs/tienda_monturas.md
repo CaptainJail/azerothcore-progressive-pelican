@@ -19,6 +19,8 @@ La versión **1.0.5** simplifica el botón del menú: es hijo directo de `GameMe
 
 La versión **1.0.6** coloca **Tienda** como último botón del menú Escape, debajo de **Volver al juego**, alineado con los botones nativos; el marco se amplía lo justo para que quepa. En PC la vista previa usa de nuevo el camino estándar de Wrath para `PlayerModel` (`ClearModel` → `SetCreature` → `SetFacing(0)` → `SetModelScale(1)` → `SetPosition(0,0,0)`), sin ocultar ni forzar cámara.
 
+La versión **1.0.7** rehace la interfaz con recursos nativos de WotLK (marco y placa de diálogo, botones `GameMenuButtonTemplate`, tipografías y resaltados del juego). El `PlayerModel` se ancla directamente al marco principal y usa `SetLight` + `SetCamera(0)` + `SetPosition(0,0,-2)` para forzar una vista iluminada de la criatura.
+
 ## Catálogo
 
 La versión 1.0.0 incluye **271 conjuros de montura** del catálogo WotLK (build 12340):

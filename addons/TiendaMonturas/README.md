@@ -27,7 +27,7 @@ El botón **Comprar** solo se activa cuando el servidor confirma que la montura
 está disponible. El servidor valida de nuevo el precio, el oro y los requisitos;
 el addon nunca puede alterar el precio ni conceder una montura.
 
-## Requisitos de la versión 1.0.6
+## Requisitos de la versión 1.0.7
 
 - **Por personaje:** los logros y Hardcore se comprueban en el personaje actual.
 - **Monturas básicas:** solo oro, respetando raza, clase, nivel, jinete y
@@ -117,6 +117,18 @@ el addon nunca puede alterar el precio ni conceder una montura.
   `ClearModel`, `SetCreature`, `SetFacing(0)`, `SetModelScale(1)` y
   `SetPosition(0,0,0)`, sin forzar cámara ni ocultarlo antes de asignarlo.
 - La detección Android y el respaldo de icono se mantienen.
+
+## Cambios en la versión 1.0.7
+
+- Interfaz reconstruida con el aspecto nativo de WotLK: marco
+  `UI-DialogBox-Border`/`UI-DialogBox-Background`, placa de título
+  `UI-DialogBox-Header`, botones `GameMenuButtonTemplate`, scroll y editores
+  nativos, resaltado dorado de lista `UI-QuestTitleHighlight`, paneles oscuros
+  nativos para vista previa y detalles y tipografías del juego.
+- El `PlayerModel` de PC se ancla directamente al marco principal, justo encima
+  del panel oscuro, y se configura como visor nativo: `SetLight`, `SetCamera(0)`,
+  `SetModelScale(1)`, `SetPosition(0,0,-2)`, `SetFacing(0)`.
+- Se retiran los fondos planos propios y la caja de estado personalizada.
 
 ## Créditos
 
