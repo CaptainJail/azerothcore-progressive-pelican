@@ -10,6 +10,8 @@ use reqwest::Method;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::Value;
 
+mod distribution;
+
 #[derive(Serialize, Deserialize)]
 struct Health {
     ok: bool,
@@ -157,6 +159,41 @@ async fn check_realm(host: String) -> Result<RealmStatus, String> {
     .map_err(|error| format!("No se pudo comprobar el reino: {error}"))
 }
 
+#[tauri::command]
+async fn game_latest(base_url: String, profile: String) -> Result<Option<distribution::ReleaseManifest>, String> {
+    distribution::latest_manifest(&base_url, &profile).await
+}
+
+#[tauri::command]
+async fn game_patches(base_url: String, profile: String) -> Result<Vec<distribution::ReleaseManifest>, String> {
+    distribution::patches_list(&base_url, &profile).await
+}
+
+#[tauri::command]
+async fn game_state(target_dir: String) -> Result<Option<distribution::LocalState>, String> {
+    distribution::local_state(&target_dir).await
+}
+
+#[tauri::command]
+async fn install_game(
+    app: tauri::AppHandle,
+    base_url: String,
+    profile: String,
+    target_dir: String,
+) -> Result<distribution::SyncReport, String> {
+    distribution::install_game(&app, &base_url, &profile, &target_dir).await
+}
+
+#[tauri::command]
+async fn update_game(
+    app: tauri::AppHandle,
+    base_url: String,
+    profile: String,
+    target_dir: String,
+) -> Result<distribution::SyncReport, String> {
+    distribution::update_game(&app, &base_url, &profile, &target_dir).await
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -166,7 +203,12 @@ fn main() {
             register_account,
             login_account,
             list_characters,
-            check_realm
+            check_realm,
+            game_latest,
+            game_patches,
+            game_state,
+            install_game,
+            update_game
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar Forja del Reino");

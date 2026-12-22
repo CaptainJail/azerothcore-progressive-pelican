@@ -34,5 +34,51 @@ export interface CharacterSummary {
   online: boolean;
 }
 
+export interface ReleaseFile {
+  path: string;
+  sha256: string;
+  size: number;
+}
+
+export interface ReleaseManifest {
+  schemaVersion: number;
+  kind: "game" | "patch";
+  profile: string;
+  version: string;
+  baseVersion?: string | null;
+  createdAt?: string | null;
+  notes?: string | null;
+  files: ReleaseFile[];
+  delete: string[];
+}
+
+export interface LocalState {
+  profile: string;
+  version: string;
+  installedAt: number;
+  files: Record<string, string>;
+}
+
+export interface SyncReport {
+  version: string;
+  downloadedFiles: number;
+  networkBytes: number;
+  skippedFiles: number;
+  patchesApplied: string[];
+  upToDate: boolean;
+}
+
+export interface DistributionProgress {
+  phase: "downloading" | "verifying" | "applying" | "done" | "error" | string;
+  message: string;
+  version: string;
+  currentFile?: string | null;
+  fileIndex: number;
+  fileTotal: number;
+  bytesDone: number;
+  totalBytes: number;
+  percent: number;
+}
+
 export type AuthMode = "login" | "register";
 export type Section = "home" | "patches" | "shop" | "account" | "settings";

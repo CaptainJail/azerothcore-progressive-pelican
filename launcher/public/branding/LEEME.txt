@@ -1,0 +1,39 @@
+PERSONALIZAR LA MARCA — Forja del Reino
+========================================
+
+Todo se edita en `src/branding.ts`.
+
+LOGO
+----
+Opción A (por defecto): deja `logo.src: null` y se dibuja el sello vectorial incluido.
+Opción B: copia tu logo aquí como `logo.png` (PNG con fondo transparente, cuadrado)
+y en `src/branding.ts` cambia:
+    logo: { src: "/branding/logo.png", alt: "Logo de mi reino" }
+
+FONDOS
+------
+Copia tus imágenes en esta carpeta, por ejemplo `fondo-auth.jpg`, `fondo-app.jpg`,
+`fondo-hero.jpg`. Después, en `src/branding.ts`:
+    backgrounds: {
+      auth: { image: "/branding/fondo-auth.jpg", overlay: "...", color: "#080c14" },
+      ...
+    }
+El `overlay` son capas CSS (degradados) que se dibujan encima de la imagen para que
+el texto siga leyéndose. Si la imagen ya es oscura, puedes vaciar `overlay: ""`.
+Las rutas empiezan por `/branding/` porque los archivos están en `public/branding/`.
+
+COLORES
+-------
+En `BRANDING.colors` cambia los valores hexadecimales:
+- background / surface / surfaceRaised: fondos.
+- accent / accentBright: dorados, bordes, títulos e iconos.
+- primary / primaryHover: botones principales y pestaña activa.
+- text / muted: textos.
+- success / danger: estados.
+Los derivados (paneles, inputs, hover, líneas) se calculan automáticamente.
+
+TEXTOS
+------
+En el mismo archivo: appName, realmName, gameLabel, eyebrow, headline, tagline.
+
+Al terminar: `npm run build` o `npx tauri build --bundles nsis`.

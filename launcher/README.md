@@ -1,57 +1,46 @@
-# Forja del Reino — Launcher
+# Forja del Reino — Launcher 0.3.0
 
-Launcher de escritorio del reino progresivo: crea y usa tu cuenta del servidor, prepara el cliente para los parches y sirve de base para la tienda de monturas.
+Launcher de escritorio del reino: crea y usa tu cuenta del servidor, descarga el juego completo y los parches alojados en la VPS, y servirá como acceso a la tienda de monturas.
 
 ## Stack
 
-- **Tauri 2** + **Rust** (`src-tauri`): comandos de red, comprobación de puertos del reino y diálogo nativo de carpeta.
-- **React + TypeScript + Vite** (`src`): interfaz.
-- **API Rust/Axum** en `services/launcher-api`: registro y login contra `acore_auth`, más listado de personajes.
-- Sin `PlayerModel` ni código de addon: el diseño visual es propio del launcher.
+- **Tauri 2 + Rust** (`src-tauri`): API de cuentas, comprobación de puertos, descarga y verificación SHA-256 del juego, aplicación atómica de parches con rollback y diálogo nativo de carpeta.
+- **React + TypeScript + Vite** (`src`): interfaz completamente modular en componentes editables.
+- **API Rust/Axum** (`../services/launcher-api`): registro/login SRP6, personajes y distribución del juego/parches.
+- **Publicador** (`../tools/forja-publish.mjs`): sube el juego completo o un parche a la VPS.
 
-## Ejecutar en desarrollo
+## Marca editable
+
+Todo el aspecto externo se ajusta desde **`src/branding.ts`**: logo, 11 colores base, fondos de acceso/marca/aplicación/hero, textos y titulares. Coloca logo e imágenes propias en `public/branding/`; instrucciones en `public/branding/LEEME.txt`.
+
+Los componentes están separados por dominio en `src/components/` (`auth`, `brand`, `layout`, `home`, `game`, `shop`, `account`, `settings`, `ui`), los estados en `src/hooks/` y los estilos por bloques en `src/styles/`.
+
+## Ejecutar / compilar
 
 ```powershell
 cd launcher
 npm install
 npm run dev            # interfaz en http://127.0.0.1:1420
 npm run tauri dev      # app de escritorio
-```
-
-La API se configura en **Ajustes** o con `VITE_API_BASE_URL` al compilar. Por defecto usa la API desplegada en `https://coolify.weepluz.online/launcher-api`.
-
-## Compilar
-
-```powershell
 npm run build
-npm run tauri build
+npx tauri build --bundles nsis
 ```
 
-El binario de desarrollo queda en `src-tauri/target/debug/forja-launcher.exe`.
+- Ejecutable release: `src-tauri/target/release/forja-launcher.exe`.
+- Instalador NSIS: `src-tauri/target/release/bundle/nsis/Forja del Reino_0.3.0_x64-setup.exe`.
+- Copia versionada para distribuir: `../dist/ForjaDelReino-0.3.0-x64-setup.exe`.
 
-La compilación release con instalador NSIS se genera con `npx tauri build --bundles nsis`. La copia para distribuir está en `dist/ForjaDelReino-0.1.0-x64-setup.exe`.
+La API se configura en **Ajustes** o con `VITE_API_BASE_URL` al compilar. Por defecto usa `https://coolify.weepluz.online/launcher-api`.
 
-## API desplegada
+## API y publicación
 
-- URL pública: `https://coolify.weepluz.online/launcher-api`
-- Contenedor VPS: `forja-launcher-api` (imagen `ghcr.io/captainjail/forja-launcher-api:latest`, red `coolify`, proxy Traefik en `/launcher-api`).
-- Usuario MySQL `forja_api` con permisos limitados a `SELECT/INSERT` en `account` y `realmcharacters`, `SELECT` en `realmlist` y `characters`.
-- Las credenciales viven solo en `/root/.forja-launcher-api.env` del VPS; nunca se incluyen en el repo ni en el launcher.
+- Endpoints de cuenta: `/api/v1/health`, `/api/v1/accounts/register`, `/api/v1/accounts/login`, `/api/v1/characters`.
+- Endpoints de distribución: `/api/v1/distribution/{perfil}/latest-game`, `/api/v1/distribution/{perfil}/patches`, `/api/v1/files/{sha256}`.
+- Para publicar el juego real desde tu PC: `node tools/forja-publish.mjs game --source "C:\Juegos\WoW 3.3.5a" --version 1.0.0` con `FORJA_ADMIN_TOKEN` definido. Para parches: `patch --version 1.0.1 --base-version 1.0.0`.
+- El cliente del reino aún no está subido a la VPS; hasta que lo publiques con el publicador, el launcher mostrará «Todavía no hay juego publicado». La infraestructura de descarga ya fue probada de extremo a extremo con un release temporal.
 
-## Registro y login
-
-- El launcher llama a la API del VPS; nunca habla directo con MySQL ni guarda la contraseña.
-- `POST /api/v1/accounts/register` valida, normaliza y crea la cuenta en `acore_auth.account` con **SRP6** (salt/verifier compatibles con AzerothCore 3.3.5a), expansión WotLK y filas iniciales de `realmcharacters`.
-- `POST /api/v1/accounts/login` verifica el verifier SRP6 y devuelve un token de sesión de 24 h en memoria.
-- `GET /api/v1/characters` usa el token para consultar `acore_characters.characters`.
-- El token se guarda en `localStorage`; al cambiar la URL de la API se cierra la sesión.
-
-## Estados actuales
-
-- **Registro, login, consulta de cuenta y personajes:** implementados.
-- **Selección de carpeta del cliente:** implementada con diálogo nativo.
-- **Parches y tienda:** pantallas preparadas; la descarga/aplicación de parches y el catálogo de monturas se conectan en la siguiente fase.
+Detalles completos en [docs/launcher.md](../docs/launcher.md).
 
 ## Créditos de skills
 
-La dirección de interfaz siguió las skills OpenCode instaladas en el equipo: `ponytail` (soluciones mínimas), `frontend-design` (lenguaje visual y revisión renderizada), `token-efficiency` y `verification-before-completion`.
+La dirección de interfaz siguió las skills OpenCode instaladas en el equipo: `ponytail`, `frontend-design`, `token-efficiency` y `verification-before-completion`.

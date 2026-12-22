@@ -1,10 +1,22 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
-import type { Account, AuthSession, CharacterSummary, Health, RealmStatus } from "./types";
+import type {
+  Account,
+  AuthSession,
+  CharacterSummary,
+  DistributionProgress,
+  Health,
+  LocalState,
+  RealmStatus,
+  ReleaseManifest,
+  SyncReport,
+} from "./types";
 
 const env = import.meta.env;
 export const DEFAULT_API_BASE_URL = (env.VITE_API_BASE_URL || "https://coolify.weepluz.online/launcher-api").replace(/\/+$/, "");
 export const DEFAULT_REALM_HOST = env.VITE_REALM_HOST || "5.252.52.67";
+export const DEFAULT_GAME_PROFILE = "wow-wotlk-3.3.5a";
 export const API_STORAGE_KEY = "forja.apiUrl";
 export const SESSION_STORAGE_KEY = "forja.session";
 export const GAME_PATH_STORAGE_KEY = "forja.gamePath";
@@ -113,6 +125,44 @@ export async function listCharacters(baseUrl: string, token: string): Promise<Ch
   return browserRequest<CharacterSummary[]>(baseUrl, "/api/v1/characters", {
     headers: { Authorization: `Bearer ${token}` },
   });
+}
+
+/* ------------------------------ Distribución ------------------------------ */
+
+export async function getLatestGame(baseUrl: string, profile: string): Promise<ReleaseManifest | null> {
+  if (isTauri()) return tauriCall<ReleaseManifest | null>("game_latest", { baseUrl, profile });
+  try {
+    const response = await fetch(`${baseUrl}/api/v1/distribution/${encodeURIComponent(profile)}/latest-game`);
+    if (response.status === 404) return null;
+    return parseResponse<ReleaseManifest>(response);
+  } catch (error) {
+    throw new Error(error instanceof Error ? error.message : "No se pudo consultar el juego publicado.");
+  }
+}
+
+export async function getGamePatches(baseUrl: string, profile: string): Promise<ReleaseManifest[]> {
+  if (isTauri()) return tauriCall<ReleaseManifest[]>("game_patches", { baseUrl, profile });
+  return browserRequest<ReleaseManifest[]>(baseUrl, `/api/v1/distribution/${encodeURIComponent(profile)}/patches`);
+}
+
+export async function getGameState(targetDir: string): Promise<LocalState | null> {
+  if (!isTauri() || !targetDir) return null;
+  return tauriCall<LocalState | null>("game_state", { targetDir });
+}
+
+export async function installGame(baseUrl: string, profile: string, targetDir: string): Promise<SyncReport> {
+  if (!isTauri()) throw new Error("La descarga del juego solo está disponible en la aplicación de escritorio.");
+  return tauriCall<SyncReport>("install_game", { baseUrl, profile, targetDir });
+}
+
+export async function updateGame(baseUrl: string, profile: string, targetDir: string): Promise<SyncReport> {
+  if (!isTauri()) throw new Error("La actualización del juego solo está disponible en la aplicación de escritorio.");
+  return tauriCall<SyncReport>("update_game", { baseUrl, profile, targetDir });
+}
+
+export async function subscribeDistributionProgress(handler: (progress: DistributionProgress) => void): Promise<() => void> {
+  if (!isTauri()) return () => undefined;
+  return listen<DistributionProgress>("distribution-progress", (event) => handler(event.payload));
 }
 
 export async function chooseGameDirectory(): Promise<string | null> {

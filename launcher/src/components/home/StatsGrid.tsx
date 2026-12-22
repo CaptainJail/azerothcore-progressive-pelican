@@ -1,0 +1,60 @@
+import { HardDrive, Server, ShieldCheck, Swords } from "lucide-react";
+import type { Health, RealmStatus } from "../../types";
+import { folderNameFromPath } from "../../utils/format";
+
+interface StatsGridProps {
+  health: Health | null;
+  healthError: string | null;
+  realm: RealmStatus | null;
+  gamePath: string;
+}
+
+/** Cuatro tarjetas de estado: API, autenticación, mundo y cliente local. */
+export function StatsGrid({ health, healthError, realm, gamePath }: StatsGridProps) {
+  const apiKind = health?.ok ? "online" : healthError ? "offline" : "pending";
+  const authKind = realm?.auth === true ? "online" : realm?.auth === false ? "offline" : "unknown";
+  const worldKind = realm?.world === true ? "online" : realm?.world === false ? "offline" : "unknown";
+  const clientKind = gamePath ? "online" : "unknown";
+  const folderName = folderNameFromPath(gamePath);
+
+  return (
+    <div className="stat-grid">
+      <article className="stat-tile panel">
+        <div className="stat-icon"><Server size={20} aria-hidden="true" /></div>
+        <div className="stat-copy">
+          <p className="stat-label">API del launcher</p>
+          <p className="stat-value">{health?.ok ? "Conectada" : healthError ? "Sin conexión" : "Comprobando"}</p>
+          <p className="stat-note">{health ? `${health.service} v${health.version}` : healthError ?? "Esperando respuesta del VPS"}</p>
+        </div>
+        <span className={`signal signal-${apiKind}`} aria-label={`API ${apiKind}`} />
+      </article>
+      <article className="stat-tile panel">
+        <div className="stat-icon"><ShieldCheck size={20} aria-hidden="true" /></div>
+        <div className="stat-copy">
+          <p className="stat-label">Autenticación</p>
+          <p className="stat-value">{authKind === "online" ? "En línea" : authKind === "offline" ? "Offline" : "Sin datos"}</p>
+          <p className="stat-note">{realm ? `${realm.host}:3724` : "Disponible en la app de escritorio"}</p>
+        </div>
+        <span className={`signal signal-${authKind}`} aria-label={`Autenticación ${authKind}`} />
+      </article>
+      <article className="stat-tile panel">
+        <div className="stat-icon"><Swords size={20} aria-hidden="true" /></div>
+        <div className="stat-copy">
+          <p className="stat-label">Mundo</p>
+          <p className="stat-value">{worldKind === "online" ? "En línea" : worldKind === "offline" ? "Offline" : "Sin datos"}</p>
+          <p className="stat-note">{realm ? `${realm.host}:8085` : "Disponible en la app de escritorio"}</p>
+        </div>
+        <span className={`signal signal-${worldKind}`} aria-label={`Mundo ${worldKind}`} />
+      </article>
+      <article className="stat-tile panel">
+        <div className="stat-icon"><HardDrive size={20} aria-hidden="true" /></div>
+        <div className="stat-copy">
+          <p className="stat-label">Cliente</p>
+          <p className="stat-value">{folderName ? "Localizado" : "Sin configurar"}</p>
+          <p className="stat-note">{folderName || "Elige la carpeta de tu World of Warcraft"}</p>
+        </div>
+        <span className={`signal signal-${clientKind}`} aria-label="Cliente" />
+      </article>
+    </div>
+  );
+}

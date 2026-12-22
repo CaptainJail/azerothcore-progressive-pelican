@@ -1,0 +1,65 @@
+import type { Section } from "../../types";
+import { useGameDistribution } from "../../hooks/useGameDistribution";
+import { SectionIntro } from "../ui/SectionIntro";
+import { InstallFolderCard } from "../game/InstallFolderCard";
+import { GameReleaseCard } from "../game/GameReleaseCard";
+import { DownloadProgressPanel } from "../game/DownloadProgressPanel";
+import { PatchesCard } from "../game/PatchesCard";
+
+interface GameSectionProps {
+  gamePath: string;
+  apiUrl: string;
+  onChooseFolder: () => void;
+  onNavigate: (section: Section) => void;
+}
+
+/** Sección de juego y parches: orquesta las tarjetas de descarga y actualización. */
+export function GameSection({ gamePath, apiUrl, onChooseFolder, onNavigate }: GameSectionProps) {
+  const distribution = useGameDistribution(apiUrl, gamePath);
+  const { latest, patches, localState, loading, error, operation, progress, notice, operationError, desktop, totalGameBytes, applicablePatches, refresh, install, update } = distribution;
+
+  return (
+    <div className="section-stack">
+      <SectionIntro
+        eyebrow="Cliente de juego"
+        title="Juego y parches"
+        description="Descarga el cliente completo desde la VPS o actualiza solo lo que cambie. El launcher verifica el SHA-256 de cada archivo, omite los que ya están correctos y aplica los parches con copia de seguridad para poder volver atrás."
+      />
+      <div className="two-column-grid distribution-grid">
+        <InstallFolderCard
+          gamePath={gamePath}
+          localState={localState}
+          latest={latest}
+          desktop={desktop}
+          operation={operation}
+          notice={notice}
+          operationError={operationError}
+          onChooseFolder={onChooseFolder}
+          onNavigate={onNavigate}
+        />
+        <GameReleaseCard
+          latest={latest}
+          loading={loading}
+          error={error}
+          totalGameBytes={totalGameBytes}
+          gamePath={gamePath}
+          operation={operation}
+          desktop={desktop}
+          onInstall={() => void install()}
+          onRetry={() => void refresh()}
+        />
+      </div>
+      {(operation || progress) && <DownloadProgressPanel progress={progress} operation={operation} />}
+      <PatchesCard
+        patches={patches}
+        localState={localState}
+        applicablePatches={applicablePatches}
+        loading={loading}
+        operation={operation}
+        desktop={desktop}
+        onRefresh={() => void refresh()}
+        onUpdate={() => void update()}
+      />
+    </div>
+  );
+}

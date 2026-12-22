@@ -1,0 +1,414 @@
+/* --------------------------------------------------------------------------
+   Pantalla de acceso: marca a la izquierda, tarjeta de cuenta a la derecha.
+   -------------------------------------------------------------------------- */
+
+.auth-shell {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+  align-items: stretch;
+  gap: clamp(1rem, 2.8vw, 3rem);
+  min-height: 100vh;
+  padding: clamp(0.75rem, 1.6vw, 1.5rem);
+  overflow: hidden;
+  background-color: var(--bg-auth-color);
+  background-image: var(--bg-auth);
+  background-position: center;
+  background-size: cover;
+}
+
+.auth-grid-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--gold) 5%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--gold) 5%, transparent) 1px, transparent 1px);
+  background-size: 62px 62px;
+  mask-image: radial-gradient(ellipse 90% 90% at 35% 45%, #000 15%, transparent 78%);
+  pointer-events: none;
+}
+
+.auth-brand {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
+  min-height: calc(100vh - clamp(1.5rem, 3.2vw, 3rem));
+  padding: clamp(1.45rem, 3.4vw, 3.4rem);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xl);
+  background-color: var(--bg-brand-color);
+  background-image: var(--bg-brand);
+  background-position: center;
+  background-size: cover;
+  box-shadow: var(--shadow-card);
+}
+
+.auth-brand::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background:
+    radial-gradient(ellipse 60% 55% at 85% 92%, color-mix(in srgb, var(--stone-2) 65%, transparent), transparent 72%),
+    linear-gradient(180deg, color-mix(in srgb, var(--ink) 15%, transparent), color-mix(in srgb, var(--ink) 45%, transparent));
+  pointer-events: none;
+}
+
+.auth-brand::after {
+  content: "";
+  position: absolute;
+  top: 18%;
+  right: -170px;
+  width: 470px;
+  height: 470px;
+  border: 1px solid color-mix(in srgb, var(--gold) 15%, transparent);
+  border-radius: 50%;
+  box-shadow: 0 0 0 42px color-mix(in srgb, var(--gold) 3%, transparent), 0 0 0 112px color-mix(in srgb, var(--gold) 2%, transparent);
+  pointer-events: none;
+}
+
+.brand-aurora {
+  position: absolute;
+  top: 12%;
+  left: 20%;
+  z-index: 0;
+  width: min(46vw, 580px);
+  height: min(46vw, 580px);
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--ember-bright) 26%, transparent), transparent 66%);
+  filter: blur(70px);
+  opacity: 0.8;
+  animation: drift-slow 18s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.brand-topline,
+.brand-copy,
+.brand-status {
+  position: relative;
+  z-index: 1;
+}
+
+.brand-topline {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.brand-crest {
+  flex: none;
+  width: 68px;
+  height: 68px;
+  filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.42));
+}
+
+.brand-name {
+  margin: 0.22rem 0 0;
+  color: var(--gold-bright);
+  font-family: var(--font-display);
+  font-size: 1.04rem;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  line-height: 1.15;
+  text-transform: uppercase;
+}
+
+.brand-edition {
+  margin-left: auto;
+  padding: 0.34rem 0.72rem;
+  border: 1px solid var(--line-soft);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 42%, transparent);
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  white-space: nowrap;
+}
+
+.brand-copy {
+  max-width: 780px;
+  margin: auto 0;
+  padding: clamp(2rem, 4vw, 4rem) 0;
+}
+
+.brand-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0 0 1.2rem;
+  padding: 0.38rem 0.8rem;
+  border: 1px solid var(--line-soft);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 32%, transparent);
+  color: var(--gold);
+  font-family: var(--font-display);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.brand-copy h1 {
+  max-width: 13ch;
+  margin: 0;
+  color: var(--text);
+  font-size: clamp(2.9rem, 5.1vw, 5.4rem);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 0.99;
+  text-shadow: 0 10px 32px rgba(0, 0, 0, 0.35);
+  text-wrap: balance;
+}
+
+.brand-copy h1 span {
+  display: block;
+  margin-top: 0.05em;
+  color: var(--muted);
+  font-size: 0.67em;
+  letter-spacing: -0.01em;
+  line-height: 1.12;
+}
+
+.brand-copy h1 em {
+  display: block;
+  margin-top: 0.05em;
+  background: linear-gradient(100deg, var(--gold-bright) 10%, var(--gold) 52%, var(--ember-light) 104%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.brand-lead {
+  max-width: 54ch;
+  margin: 1.65rem 0 1.55rem;
+  color: var(--muted);
+  font-size: clamp(1.02rem, 1.3vw, 1.18rem);
+  line-height: 1.65;
+}
+
+.brand-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  max-width: 720px;
+}
+
+.brand-actions span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.48rem;
+  padding: 0.58rem 0.8rem;
+  border: 1px solid var(--line-soft);
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--ink) 32%, transparent);
+  color: var(--text);
+  font-size: 0.87rem;
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.brand-actions svg {
+  flex: none;
+  color: var(--gold);
+}
+
+.brand-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.48rem 0.65rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--line-soft);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--ink) 46%, transparent);
+  backdrop-filter: blur(14px);
+}
+
+.status-refresh {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 29px;
+  height: 29px;
+  padding: 0;
+  border: 1px solid var(--line-soft);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--stone) 35%, transparent);
+  color: var(--gold);
+  transition: border-color 160ms ease, background 160ms ease, color 160ms ease;
+}
+
+.status-refresh:hover {
+  border-color: var(--line-strong);
+  background: var(--gold-wash);
+  color: var(--gold-bright);
+}
+
+.api-url {
+  flex: 1 1 120px;
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--muted-2);
+  font-size: 0.72rem;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.auth-panel {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: clamp(0.5rem, 2vw, 1.5rem);
+}
+
+.auth-panel-inner {
+  width: min(100%, 505px);
+  margin: 0 auto;
+}
+
+.auth-card {
+  position: relative;
+  padding: clamp(1.35rem, 2.6vw, 2.5rem);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xl);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--stone) 70%, transparent), color-mix(in srgb, var(--ink) 86%, transparent));
+  box-shadow: var(--shadow-card);
+  backdrop-filter: blur(22px) saturate(1.1);
+  animation: rise 520ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.auth-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 16%;
+  left: 16%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--gold-bright) 55%, transparent), transparent);
+}
+
+.auth-card-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  margin-bottom: 1.45rem;
+}
+
+.auth-card-heading h2 {
+  margin-top: 0.28rem;
+  font-size: clamp(1.7rem, 2.6vw, 2.25rem);
+  line-height: 1.08;
+}
+
+.auth-subtitle {
+  margin: 0.45rem 0 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.seal-mini {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--ember) 48%, var(--stone-2)), color-mix(in srgb, var(--ink) 74%, transparent));
+  box-shadow: inset 0 1px rgba(255, 236, 200, 0.16), 0 10px 22px rgba(0, 0, 0, 0.25);
+  color: var(--gold-bright);
+}
+
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin-bottom: 1.25rem;
+  padding: 4px;
+  border: 1px solid var(--line-soft);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--ink) 58%, transparent);
+}
+
+.auth-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 42px;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 600;
+  transition: background 160ms ease, color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.auth-tabs button:hover {
+  color: var(--gold-bright);
+}
+
+.auth-tabs button.active {
+  border-color: var(--line-strong);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--ember) 62%, transparent), color-mix(in srgb, var(--ember) 28%, transparent));
+  box-shadow: inset 0 1px rgba(255, 232, 194, 0.16);
+  color: #fff3dd;
+}
+
+.auth-form {
+  display: grid;
+  gap: 1rem;
+}
+
+.auth-form .btn-wide {
+  margin-top: 0.2rem;
+}
+
+.auth-switch {
+  margin-top: 1.4rem;
+  text-align: center;
+}
+
+.auth-switch button {
+  padding: 0.25rem;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.auth-switch span {
+  color: var(--gold-bright);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--gold) 42%, transparent);
+  text-underline-offset: 4px;
+}
+
+.auth-switch button:hover span {
+  color: #fff2d6;
+  text-decoration-color: var(--gold-bright);
+}
+
+.auth-footnote {
+  margin: 1.1rem auto 0;
+  color: var(--muted-2);
+  font-size: 0.72rem;
+  text-align: center;
+}

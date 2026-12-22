@@ -1,73 +1,108 @@
-# Launcher — Forja del Reino
+# Launcher — Forja del Reino 0.3.0
 
-Launcher de escritorio en Tauri 2 + Rust que crea cuentas reales en el servidor y servirá los parches y la tienda del reino. Sustituye al addon visual `TiendaMonturas` en la parte de interfaz.
+Launcher de escritorio en **Tauri 2 + Rust** con interfaz **React + TypeScript**. Crea cuentas reales en el servidor, descarga el **juego completo** y los **parches** alojados en la VPS, y prepara la tienda de monturas. Sustituye al addon visual anterior.
 
-## Componentes
+## Estructura React (cada pieza es un componente)
 
-| Ruta | Qué hace |
-|---|---|
-| `launcher/` | App Tauri 2 + React/TypeScript. Navegación, registro, login, cuenta/personajes, carpeta del cliente y pantallas base de parches/tienda. |
-| `launcher/src-tauri/src/main.rs` | Comandos Rust: `api_health`, `register_account`, `login_account`, `list_characters`, `check_realm`. |
-| `services/launcher-api/` | API Rust/Axum para registro y login SRP6 contra `acore_auth`, y listado de personajes. |
-| `.github/workflows/launcher-api.yml` | Construye y publica la imagen de la API en GHCR. |
+```
+launcher/src/
+  App.tsx                         ─ sesión, API configurada, carpeta del juego y toast
+  branding.ts                     ─ ★ MARCA: logo, colores, fondos y textos
+  constants.ts / types.ts / api.ts
+  hooks/
+    useServerStatus.ts            ─ salud de la API y puertos del reino
+    useGameDistribution.ts        ─ descarga del juego, parches, estado local y progreso
+    useCharacters.ts              ─ personajes de la cuenta
+  components/
+    BrandLogo.tsx  Crest.tsx
+    brand/BrandIntro.tsx          ─ columna visual de bienvenida
+    auth/AuthScreen.tsx           ─ composición de acceso/registro
+    auth/AuthTabs.tsx  LoginForm.tsx  RegisterForm.tsx
+    layout/AppShell.tsx           ─ contenedor autenticado
+    layout/Sidebar.tsx  Topbar.tsx  AppBackdrop.tsx
+    sections/HomeSection.tsx      ─ inicio
+    sections/GameSection.tsx      ─ juego y parches
+    sections/ShopSection.tsx      ─ tienda
+    sections/AccountSection.tsx   ─ cuenta y personajes
+    sections/SettingsSection.tsx  ─ ajustes
+    home/HeroPanel.tsx  StatsGrid.tsx  NextSteps.tsx  AccountSummaryCard.tsx
+    game/InstallFolderCard.tsx  GameReleaseCard.tsx  DownloadProgressPanel.tsx  PatchesCard.tsx
+    shop/ShopFeatureCard.tsx
+    account/AccountFactsCard.tsx  CharacterListCard.tsx
+    settings/ApiSettingsCard.tsx  ClientSettingsCard.tsx
+    ui/Button.tsx  Panel.tsx  FormField.tsx  StatusBadge.tsx  SectionIntro.tsx  Toast.tsx
+  styles/                         ─ tokens, ui, auth, shell, sections y responsive
+```
 
-## Flujo de cuenta
+Cada tarjeta, formulario y sección se edita en su propio archivo. El estado compartido está en los hooks; la composición en `sections/*`.
 
-1. El launcher envía usuario, contraseña y correo opcional a la API por HTTPS (o por `http://127.0.0.1:8090` en desarrollo).
-2. La API valida, normaliza según AzerothCore y genera `salt`/`verifier` SRP6 con `wow_srp`.
-3. Inserta la cuenta en `acore_auth.account` con `expansion=2` (WotLK) y crea su fila en `realmcharacters`.
-4. El login verifica el verifier; la API devuelve un token de 24 h guardado en memoria.
-5. `GET /api/v1/characters` lista los personajes de esa cuenta.
-6. El launcher guarda el token en `localStorage`; la contraseña no se guarda.
+## Personalizar marca (logo, colores y fondos)
 
-## Despliegue actual
+Todo está en **`launcher/src/branding.ts`**:
+
+- `appName`, `realmName`, `gameLabel`, `eyebrow`, `headline`, `tagline`: textos.
+- `logo.src`: `null` usa el sello vectorial incluido; para tu logo copia `logo.png` en `launcher/public/branding/` y pon `logo.src: "/branding/logo.png"`.
+- `colors`: `background`, `surface`, `surfaceRaised`, `accent`, `accentBright`, `primary`, `primaryHover`, `text`, `muted`, `success`, `danger`. Botones, paneles, bordes, iconos, estados y derivados usan esos tokens mediante variables CSS (`applyBranding` en `src/branding.ts`).
+- `backgrounds`: `auth`, `brand`, `app` y `hero`, cada uno con `image` (ruta pública), `overlay` (capas CSS para mantener contraste) y `color` base. Copia tus imágenes en `launcher/public/branding/` y usa por ejemplo `image: "/branding/fondo-app.jpg"`.
+
+Instrucciones rápidas también en `launcher/public/branding/LEEME.txt`. Después de editar: `npm run build` o `npx tauri build --bundles nsis`.
+
+## API desplegada
 
 - URL pública: `https://coolify.weepluz.online/launcher-api`
-- Contenedor: `forja-launcher-api` en la VPS, red Docker `coolify`, imagen `ghcr.io/captainjail/forja-launcher-api:latest`.
-- Traefik enruta `Host(coolify.weepluz.online) && PathPrefix(/launcher-api)`, quita el prefijo y pasa al puerto 8080 del contenedor.
-- Variables de conexión en `/root/.forja-launcher-api.env` (modo 600). No están en Git ni en el launcher.
-- Usuario MySQL `forja_api` con permisos mínimos: `SELECT/INSERT` en `acore_auth.account` y `acore_auth.realmcharacters`; `SELECT` en `acore_auth.realmlist` y `acore_characters.characters`.
-- MySQL y la API comparten la red `coolify`; la API se conecta al contenedor `3glcqjgxe3zmsmptct59calh:3306`.
+- Contenedor VPS: `forja-launcher-api`, imagen `ghcr.io/captainjail/forja-launcher-api:latest`, red Docker `coolify`.
+- Traefik enruta `Host(coolify.weepluz.online) && PathPrefix(/launcher-api)`, quita el prefijo y pasa al puerto 8080.
+- Almacén de distribución persistente: volumen host `/srv/forja-launcher-data` montado en `/data/game` del contenedor.
+- Variables privadas en `/root/.forja-launcher-api.env` (modo 600, fuera de Git): DSNs de MySQL, `GAME_DATA_DIR=/data/game`, `MAX_UPLOAD_BYTES` y `ADMIN_TOKEN`.
+- MySQL y la API comparten la red `coolify`; la API usa un usuario MySQL con permisos mínimos (`SELECT/INSERT` en `account` y `realmcharacters`; `SELECT` en `realmlist` y `characters`).
 
-Actualizar la API:
+Endpoints de cuenta: `GET /api/v1/health`, `POST /api/v1/accounts/register`, `POST /api/v1/accounts/login`, `GET /api/v1/characters`.
 
-```bash
-docker pull ghcr.io/captainjail/forja-launcher-api:latest
-docker rm -f forja-launcher-api
-# repite el docker run con las mismas etiquetas Traefik y --env-file /root/.forja-launcher-api.env
-```
+Endpoints de distribución: `GET /api/v1/distribution/{perfil}/latest-game`, `GET /api/v1/distribution/{perfil}/patches`, `GET|HEAD /api/v1/files/{sha256}`, y las rutas de administración `PUT /api/v1/admin/files/{sha256}` y `POST /api/v1/admin/releases`.
 
-Las sesiones viven en memoria de la API: al recrear el contenedor hay que volver a iniciar sesión en el launcher.
+## Subir el juego y los parches a la VPS
 
-## Compilar el launcher
-
-Requisitos de desarrollo: Node 20+, Rust estable con toolchain MSVC y Visual Studio Build Tools (C++).
+El cliente real no está incluido en el repositorio: lo publicas tú desde tu PC con el publicador incluido. Requiere Node.js y el token de administración (está en la VPS; no lo compartas con los jugadores):
 
 ```powershell
-cd launcher
-npm install
-npm run build
-npx tauri build --bundles nsis
+$env:FORJA_ADMIN_TOKEN = '<token de administración de /root/.forja-launcher-api.env>'
+
+# Juego completo (primera vez que publicas el cliente)
+cd C:\GitHub\azerothcore-progressive-pelican
+node tools/forja-publish.mjs game --source "C:\Juegos\World of Warcraft 3.3.5a" --version 1.0.0 --notes "Cliente base del reino"
+
+# Parche incremental sobre la 1.0.0
+node tools/forja-publish.mjs patch --source "C:\Juegos\parche-1.0.1" --version 1.0.1 --base-version 1.0.0 --delete "Interface/AddOns/ViejoArchivo"
 ```
 
-Artefactos:
+- `game`: escanea todos los archivos, calcula SHA-256, sube cada archivo único y publica un manifiesto `game`. Aparece en el launcher como **juego completo**.
+- `patch`: publica archivos nuevos/reemplazados y borrados opcionales; necesita `--base-version`. Se aplica en cadena sobre la versión instalada.
+- El publicador omite archivos que ya están en la VPS y no vuelve a subirlos.
+- Por defecto el perfil es `wow-wotlk-3.3.5a` y la API `https://coolify.weepluz.online/launcher-api` (se cambian con `--profile` / `--api`).
+- El launcher descarga desde `/api/v1/files/<sha>` y comprueba el SHA-256 local antes de colocar cada archivo.
+- Para **actualizar la API** tras un cambio: `docker pull ghcr.io/captainjail/forja-launcher-api:latest`, `docker rm -f forja-launcher-api` y repetir el `docker run` con `--network coolify`, `--env-file /root/.forja-launcher-api.env`, `-v /srv/forja-launcher-data:/data/game` y las etiquetas Traefik del contenedor actual.
 
-- Ejecutable release: `launcher/src-tauri/target/release/forja-launcher.exe`
-- Instalador NSIS: `launcher/src-tauri/target/release/bundle/nsis/Forja del Reino_0.1.0_x64-setup.exe`
-- Copia versionada: `dist/ForjaDelReino-0.1.0-x64-setup.exe`
+## Flujo del jugador
 
-El instalador no está firmado con certificado de código; Windows puede mostrar SmartScreen. La app no incluye una clave privada ni credenciales de la base de datos.
+1. Crea la cuenta en el launcher (la API la inserta en `acore_auth.account` con SRP6 y `expansion=2`; también crea `realmcharacters`).
+2. Inicia sesión con esa cuenta.
+3. En **Juego y parches** elige una carpeta vacía o su carpeta existente de WoW.
+4. Pulsa **Instalar / reparar juego**: se descarga el juego completo, se omiten los archivos ya idénticos y se verifica cada hash.
+5. Los parches publicados aparecen en la sección; pulsar **Aplicar parche(s)** descarga los cambios, los verifica y los aplica atómicamente con respaldo y rollback si algo falla.
+6. El estado del cliente se guarda en `.forja-state.json` dentro de la carpeta seleccionada.
 
-## Comprobaciones realizadas
+La tienda de monturas está presentada en la interfaz, pero el catálogo y las compras con oro se conectan en una fase posterior.
 
-- `cargo test` en `services/launcher-api`: 2 tests, incluido el verifier SRP6 equivalente a `wow_srp`.
-- Flujo real contra la API desplegada: registro, login, acceso a personajes, contraseña incorrecta (401), usuario duplicado (409), validaciones (400).
-- Fila real en `acore_auth.account`: salt 32 bytes, verifier 32 bytes, expansión 2, fila `realmcharacters` creada. Cuenta de prueba eliminada después.
-- Interfaz: 11 capturas de 1440 px y 390 px sin errores de consola ni desbordamiento horizontal; se corrigió el padding del panel de cuenta y el ajuste de tarjetas de estado a 1240 px.
-- Launcher nativo: compilaciones debug y release, instalador NSIS y arranque real contra la API; el WebView mostró API conectada, autenticación en línea y mundo en línea.
+## Verificación realizada
 
-## Pendiente de próximas fases
+- `cargo test` en `services/launcher-api`: 4 tests (SRP6, validaciones y rutas seguras de distribución).
+- Registro/login real contra MySQL del servidor: cuenta de prueba creada, login correcto, contraseña incorrecta 401, duplicado 409, validaciones 400; salt/verifier de 32 bytes y expansión 2 verificados en base de datos; cuenta eliminada al terminar.
+- Distribución real: publicados releases de prueba `0.0.1-qa` (juego completo) y `0.0.2-qa` (parche); el launcher nativo descargó los 3 archivos, verificó SHA-256, aplicó el parche, corrigió un archivo, creó otro y borró el indicado; estado local actualizado a `0.0.2-qa`. Después se eliminó el release de prueba y se rotó `ADMIN_TOKEN`.
+- `cargo test` en `launcher/src-tauri`: 2 tests de rutas y progreso; compilación debug/release.
+- Revisión visual: 1440 px y 390 px sin errores de consola ni desbordamiento horizontal; revisión adicional en la app Tauri nativa.
 
-- Descarga, verificación SHA-256, aplicación atómica y rollback de parches (la pantalla y la carpeta del cliente ya existen).
-- Catálogo de monturas, compra con oro, requisitos y auditoría en el launcher.
-- Auto-actualización del launcher, firma del instalador y sesiones persistentes de la API.
+## Notas
+
+- El instalador no está firmado con certificado de código; Windows puede mostrar SmartScreen.
+- Las sesiones de la API viven en memoria: al recrear el contenedor hay que volver a iniciar sesión.
+- El servidor es privado para un grupo de amigos, pero el token de administración y los DSNs de MySQL no se guardan en el launcher ni en el repositorio.
