@@ -27,7 +27,7 @@ El botón **Comprar** solo se activa cuando el servidor confirma que la montura
 está disponible. El servidor valida de nuevo el precio, el oro y los requisitos;
 el addon nunca puede alterar el precio ni conceder una montura.
 
-## Requisitos de la versión 1.1.0
+## Requisitos de la versión 1.1.1
 
 - **Por personaje:** los logros y Hardcore se comprueban en el personaje actual.
 - **Monturas básicas:** solo oro, respetando raza, clase, nivel, jinete y
@@ -162,6 +162,19 @@ el addon nunca puede alterar el precio ni conceder una montura.
   los detalles.
 - La vista previa usa ahora el fondo oscuro como textura del marco principal y
   el `PlayerModel` como hijo directo, siguiendo el código nativo de Hisha.
+
+## Cambios en la versión 1.1.1
+
+- **Compatibilidad con API moderna:** los marcos con `SetBackdrop` se crean con
+  la plantilla `BackdropTemplate` cuando existe. En clientes modernos,
+  `SetBackdrop` no dibuja nada en un marco creado sin esa plantilla; eso
+  explicaba la ventana transparente y la falta de fondo del visor.
+- **Diagnóstico de cliente:** `/tiendadiag` muestra `api`, `backdropTemplate`,
+  `build`, `archivo3D` (con su tipo) y `displayInfo`. `GetModel()` devolviendo
+  una tabla ya no se interpreta como éxito.
+- En API moderna el modelo se comprueba con `GetDisplayInfo()`; si devuelve 0 se
+  muestra el icono de respaldo. Se aplica `SetPortraitZoom(0)` y se omite la luz
+  con firma antigua y la cámara repetida.
 
 ## Referencias verificadas (WoW 3.3.5a)
 

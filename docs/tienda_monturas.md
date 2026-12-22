@@ -25,6 +25,8 @@ La versión **1.0.8** sigue exactamente el patrón del visor nativo de monturas 
 
 La versión **1.1.0** añade favoritas persistentes en el cliente, filtros por rareza y tipo, contador de resultados, botón Actualizar, búsqueda por spell ID, descuento global y estado de oro en tiempo real. El servidor envía `DISCOUNT:<porcentaje>` durante la sincronización y aplica ese mismo descuento al cobrar.
 
+La versión **1.1.1** detecta clientes con API moderna y crea los marcos con `BackdropTemplate`, imprescindible para que `SetBackdrop` dibuje el fondo y los bordes. El diagnóstico `/tiendadiag` incluye ahora `api`, `backdropTemplate`, `build`, `archivo3D` y `displayInfo`; en API moderna la carga del modelo se verifica con `GetDisplayInfo()`.
+
 ## Catálogo
 
 La versión 1.0.0 incluye **271 conjuros de montura** del catálogo WotLK (build 12340):

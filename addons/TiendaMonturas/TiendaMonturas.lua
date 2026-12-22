@@ -5,7 +5,17 @@
 
 local PREFIX = "TMSHOP"
 local ROW_HEIGHT = 28
-local ADDON_VERSION = "1.1.0"
+local ADDON_VERSION = "1.1.1"
+-- Los clientes con API moderna (BackdropTemplate) no dibujan SetBackdrop en
+-- marcos creados sin esa plantilla; WotLK 3.3.5a clásico no la tiene.
+local MODERN_BACKDROP = (BackdropTemplateMixin ~= nil) or (C_AddOns ~= nil)
+local MODERN_MODEL_API = MODERN_BACKDROP
+
+local function CreateBackdropFrame(name, parent)
+    local ok, created = pcall(CreateFrame, "Frame", name, parent, "BackdropTemplate")
+    if ok and created then return created end
+    return CreateFrame("Frame", name, parent)
+end
 
 local RARITY_ORDER = { "comun", "poco_comun", "raro", "epico", "legendario" }
 local RARITY_NAMES = {
@@ -482,13 +492,14 @@ local function SetPreview(m)
         lastPreviewError = nil
         -- Luz/cámara se aplican por separado: si el cliente no soporta una de
         -- ellas nunca invalidan el SetCreature principal.
-        if previewModel.SetLight then
+        if not MODERN_MODEL_API and previewModel.SetLight then
             pcall(previewModel.SetLight, previewModel, 1, 0, 0, -0.707, -0.707, 0.7, 1.0, 1.0, 1.0, 0.8, 1.0, 1.0, 0.8)
         end
         if previewModel.SetAlpha then pcall(previewModel.SetAlpha, previewModel, 1) end
+        if previewModel.SetPortraitZoom then pcall(previewModel.SetPortraitZoom, previewModel, 0) end
         local now = GetTime and GetTime() or 0
         previewVerifyAt = now + 2.5
-        previewRefreshUntil = now + 2.5
+        previewRefreshUntil = MODERN_MODEL_API and 0 or (now + 2.5)
         if previewHint then previewHint:SetText("Vista previa 3D") end
     else
         ShowPreviewFallback(m, nil, previewError)
@@ -605,12 +616,32 @@ local function OnShopUpdate()
     if previewVerifyAt > 0 and now >= previewVerifyAt then
         previewRefreshUntil = 0
         previewVerifyAt = 0
-        if selectedIndex and previewModel and previewModel:IsShown() and previewModel.GetModel then
-            local ok, modelFile = pcall(previewModel.GetModel, previewModel)
-            if ok and (modelFile == nil or modelFile == "") then
+        if selectedIndex and previewModel and previewModel:IsShown() then
+            local loaded = true
+            local probed = false
+            if MODERN_MODEL_API and previewModel.GetDisplayInfo then
+                probed = true
+                local ok, displayInfo = pcall(previewModel.GetDisplayInfo, previewModel)
+                if ok then loaded = (tonumber(displayInfo) or 0) > 0 end
+            elseif previewModel.GetModel then
+                probed = true
+                local ok, modelFile = pcall(previewModel.GetModel, previewModel)
+                if ok then
+                    if modelFile == nil then
+                        loaded = false
+                    elseif type(modelFile) == "string" then
+                        loaded = modelFile ~= ""
+                    elseif type(modelFile) == "number" then
+                        loaded = modelFile ~= 0
+                    else
+                        loaded = false
+                    end
+                end
+            end
+            if probed and not loaded then
                 ShowPreviewFallback(CATALOG[selectedIndex],
                     "El cliente no pudo cargar el modelo 3D; se muestra el icono.",
-                    "GetModel devolvió un valor vacío.")
+                    "El modelo 3D no está cargado en el visor.")
             end
         end
     end
@@ -632,7 +663,7 @@ local function EnsureFrame()
     local bodyHeight = height - topOffset - 18
     local innerWidth = detailsWidth - 32
 
-    frame = CreateFrame("Frame", "TiendaMonturasFrame", UIParent)
+    frame = CreateBackdropFrame("TiendaMonturasFrame", UIParent)
     frame:SetSize(width, height)
     frame:SetPoint("CENTER")
     frame:SetFrameStrata("DIALOG")
@@ -793,7 +824,7 @@ local function EnsureFrame()
     previewBg:SetPoint("TOPLEFT", frame, "TOPLEFT", 20 + leftWidth + gap, -topOffset)
     previewBg:SetPoint("BOTTOMRIGHT", frame, "TOPLEFT", 20 + leftWidth + gap + previewWidth, -topOffset - bodyHeight)
 
-    previewFrame = CreateFrame("Frame", nil, frame)
+    previewFrame = CreateBackdropFrame(nil, frame)
     previewFrame:SetPoint("TOPLEFT", scrollFrame, "TOPRIGHT", gap, 0)
     previewFrame:SetSize(previewWidth, bodyHeight)
     previewFrame:SetBackdrop({
@@ -830,7 +861,7 @@ local function EnsureFrame()
     previewHint:SetText(ANDROID_MODEL_PORT and "Modelo 3D no disponible en este cliente" or "Vista previa 3D")
     previewHint:SetTextColor(0.78, 0.78, 0.78)
 
-    detailsFrame = CreateFrame("Frame", nil, frame)
+    detailsFrame = CreateBackdropFrame(nil, frame)
     detailsFrame:SetPoint("TOPLEFT", previewFrame, "TOPRIGHT", gap, 0)
     detailsFrame:SetSize(detailsWidth, bodyHeight)
     detailsFrame:SetBackdrop({
@@ -989,15 +1020,30 @@ SlashCmdList["TIENDADIAG"] = function()
     local modelFile = "n/d"
     if previewModel and previewModel.GetModel then
         local ok, value = pcall(previewModel.GetModel, previewModel)
-        if ok then modelFile = tostring(value) end
+        if ok then modelFile = type(value) .. ":" .. tostring(value) end
     end
+    local displayInfo = "n/d"
+    if previewModel and previewModel.GetDisplayInfo then
+        local ok, value = pcall(previewModel.GetDisplayInfo, previewModel)
+        if ok then displayInfo = tostring(value) end
+    end
+    local build = "n/d"
+    if GetBuildInfo then
+        local ok, value = pcall(GetBuildInfo)
+        if ok then build = tostring(value) end
+    end
+    local apiKind = MODERN_MODEL_API and "moderna" or "clasica"
     DEFAULT_CHAT_FRAME:AddMessage(string.format(
-        "|cffffd700Tienda diag:|r v%s catalogo=%d filas=%d visibles=%d estado=%d marco=%d scroll=%d contenido=%d modelo=%s clienteAndroid=%s archivo3D=%s error3D=%s",
+        "|cffffd700Tienda diag:|r v%s api=%s backdropTemplate=%s build=%s catalogo=%d filas=%d visibles=%d estado=%d marco=%d scroll=%d contenido=%d modelo=%s clienteAndroid=%s archivo3D=%s displayInfo=%s error3D=%s",
         ADDON_VERSION,
+        apiKind,
+        tostring(BackdropTemplateMixin ~= nil),
+        build,
         #CATALOG, #rows, #visibleIndices, stateString and #stateString or 0,
         frameHeight, scrollHeight, contentHeight,
         previewModel and previewModel:IsShown() and "visible" or "oculto",
         ANDROID_MODEL_PORT and "si" or "no",
         modelFile,
+        displayInfo,
         lastPreviewError or "ninguno"))
 end

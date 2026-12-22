@@ -2,7 +2,7 @@
 ## Title: TiendaMonturas
 ## Notes: Tienda de monturas con modelo 3D, precios por rareza y requisitos de logro/Hardcore.
 ## Author: AzerothCore Progresivo
-## Version: 1.1.0
+## Version: 1.1.1
 ## SavedVariables: TiendaMonturasFavoritos
 ## X-Category: Interface Enhancements
 Catalogo.lua
