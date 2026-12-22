@@ -13,6 +13,8 @@ La versión **1.0.2** añade fondos opacos propios (sin depender de `SetBackdrop
 
 La versión **1.0.3** registra la tienda en `UISpecialFrames` para que ESC la cierre y el siguiente ESC vuelva a mostrar el menú del juego. El `PlayerModel` pasa a ser hijo directo del marco principal, por encima del panel de vista previa, y usa `SetCamera(0)` con `SetPosition(0, 0, -2)`; si `GetModel()` sigue vacío, muestra un icono de respaldo.
 
+La versión **1.0.4** detecta los clientes Android basados en el port de WoW 3.3.5a (`__AndroidModelSetUnit`): en ellos `PlayerModel:SetCreature` es una función vacía, por lo que no es posible mostrar una montura arbitraria en 3D desde un addon. Se muestra un icono grande y se avisa en el panel; en PC 3.3.5a el modelo 3D sigue activo. Además, el botón Tienda ya no modifica `GameMenuFrame`: se acopla encima del menú y el menú permanece abierto debajo de la tienda.
+
 ## Catálogo
 
 La versión 1.0.0 incluye **271 conjuros de montura** del catálogo WotLK (build 12340):

@@ -27,7 +27,7 @@ El botón **Comprar** solo se activa cuando el servidor confirma que la montura
 está disponible. El servidor valida de nuevo el precio, el oro y los requisitos;
 el addon nunca puede alterar el precio ni conceder una montura.
 
-## Requisitos de la versión 1.0.3
+## Requisitos de la versión 1.0.4
 
 - **Por personaje:** los logros y Hardcore se comprueban en el personaje actual.
 - **Monturas básicas:** solo oro, respetando raza, clase, nivel, jinete y
@@ -83,6 +83,19 @@ el addon nunca puede alterar el precio ni conceder una montura.
   Wrath y `SetPosition(0, 0, -2)` para alejar la cámara.
 - Si el cliente no carga el modelo (`GetModel()` vacío tras 2 segundos), se
   muestra automáticamente el icono grande y se explica en el chat.
+
+## Cambios en la versión 1.0.4
+
+- **Compatibilidad con WoW-Imito/Android:** esos clientes implementan
+  `PlayerModel:SetCreature` como una función vacía y solo dibujan modelos de
+  unidades. El addon lo detecta (`__AndroidModelSetUnit`);
+  en Android muestra una vista previa grande con el icono de la montura y lo
+  explica en el panel, en lugar de dejar un recuadro vacío. En el cliente PC
+  3.3.5a se sigue usando el modelo 3D.
+- El botón **Tienda** ahora es un botón independiente acoplado encima del menú
+  Escape. Ya no se redimensiona ni se modifica `GameMenuFrame`, y el menú
+  permanece abierto debajo de la tienda: al cerrar la tienda con ESC o con la X
+  vuelve a verse el menú inmediatamente.
 
 ## Créditos
 

@@ -5,6 +5,7 @@
 
 local PREFIX = "TMSHOP"
 local ROW_HEIGHT = 28
+local ADDON_VERSION = "1.0.4"
 
 local RARITY_ORDER = { "comun", "poco_comun", "raro", "epico", "legendario" }
 local RARITY_NAMES = {
@@ -46,6 +47,11 @@ local searchHint
 local detailsFrame, detailsName, detailsRarity, detailsMeta, detailsPrice
 local detailsReqTitle, detailsReqText, detailsStatus, buyButton
 local previewHint
+-- El port Android de WoW 3.3.5a dibuja en PlayerModel modelos de unidades,
+-- pero implementa SetCreature/SetDisplayInfo como funciones vacías.
+local ANDROID_MODEL_PORT = (type(__AndroidModelSetUnit) == "function")
+    or (type(__AndroidModelSetRotation) == "function")
+    or (type(__AndroidPortraitRequest) == "function")
 local rows = {}
 local visibleIndices = {}
 local UpdateVisibleList, UpdateDetails, SelectMount, UpdateFilterButton
@@ -423,6 +429,10 @@ local function SetPreview(m)
         ShowPreviewFallback(m, "Esta montura no tiene modelo 3D disponible.")
         return
     end
+    if ANDROID_MODEL_PORT then
+        ShowPreviewFallback(m, "Modelo 3D no disponible en este cliente; se muestra el icono.")
+        return
+    end
     local ok, previewError = false, nil
     if previewModel then
         previewModel:Show()
@@ -577,6 +587,9 @@ local function EnsureFrame()
     frame:SetSize(width, height)
     frame:SetPoint("CENTER")
     frame:SetFrameStrata("DIALOG")
+    if frame.SetFrameLevel and GameMenuFrame and GameMenuFrame.GetFrameLevel then
+        frame:SetFrameLevel(GameMenuFrame:GetFrameLevel() + 20)
+    end
     frame:SetMovable(true)
     frame:EnableMouse(true)
     frame:RegisterForDrag("LeftButton")
@@ -611,7 +624,7 @@ local function EnsureFrame()
     title:SetTextColor(1.00, 0.82, 0.35)
     local subtitle = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     subtitle:SetPoint("TOPLEFT", 24, -37)
-    subtitle:SetText("Compra con oro  •  Requisitos por personaje")
+    subtitle:SetText("v" .. ADDON_VERSION .. "  •  Compra con oro  •  Requisitos por personaje")
     subtitle:SetTextColor(0.62, 0.67, 0.79)
 
     local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
@@ -707,7 +720,7 @@ local function EnsureFrame()
     StylePanel(previewFrame, 0.018, 0.027, 0.050, 1, 0.37, 0.31, 0.18)
     local previewTitle = previewFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     previewTitle:SetPoint("TOPLEFT", 12, -10)
-    previewTitle:SetText("VISTA PREVIA 3D")
+    previewTitle:SetText(ANDROID_MODEL_PORT and "VISTA PREVIA (ICONO)" or "VISTA PREVIA 3D")
     previewTitle:SetTextColor(0.92, 0.76, 0.38)
 
     -- El modelo se crea como hijo directo del marco principal, por encima del
@@ -725,16 +738,19 @@ local function EnsureFrame()
             self:SetFacing((self.GetFacing and self.GetFacing(self) or 0) + 0.35)
         end
     end)
-    previewModel:Hide()
 
     previewFallback = previewFrame:CreateTexture(nil, "ARTWORK")
     previewFallback:SetPoint("CENTER", 0, -8)
-    previewFallback:SetSize(120, 120)
+    previewFallback:SetSize(160, 160)
     previewFallback:Hide()
 
     previewHint = previewFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     previewHint:SetPoint("BOTTOM", 0, 8)
-    previewHint:SetText("Vista previa 3D — clic para girar")
+    previewHint:SetWidth(previewWidth - 24)
+    previewHint:SetHeight(30)
+    previewHint:SetJustifyH("CENTER")
+    previewHint:SetWordWrap(true)
+    previewHint:SetText(ANDROID_MODEL_PORT and "Modelo 3D no disponible en este cliente" or "Vista previa 3D — clic para girar")
     previewHint:SetTextColor(0.60, 0.65, 0.76)
 
     detailsFrame = CreateFrame("Frame", nil, frame)
@@ -814,7 +830,6 @@ end
 
 local function OpenShop()
     EnsureFrame()
-    if GameMenuFrame and GameMenuFrame:IsShown() then GameMenuFrame:Hide() end
     frame:Show()
     UpdateFilterButton()
     UpdateVisibleList()
@@ -825,34 +840,23 @@ local function OpenShop()
     RequestSync(true)
 end
 
--- Botón en el menú Escape.
-local function EnsureGameMenuButton()
-    if GameMenuButtonTienda or not GameMenuFrame then return end
-    local quit = GameMenuButtonQuit
-    if not quit then return end
-
-    local button = CreateFrame("Button", "GameMenuButtonTienda", GameMenuFrame, "GameMenuButtonTemplate")
-    button:SetText("Tienda")
-    button:SetSize(quit:GetWidth(), quit:GetHeight())
-    button:SetPoint("TOPLEFT", quit, "BOTTOMLEFT", 0, -4)
-    button:SetScript("OnClick", function()
-        if GameMenuFrame then GameMenuFrame:Hide() end
-        OpenShop()
-    end)
-
-    local baseHeight = GameMenuFrame:GetHeight()
-    local function ResizeGameMenu()
-        if GameMenuFrame and GameMenuButtonTienda then
-            GameMenuFrame:SetHeight(baseHeight + button:GetHeight() + 8)
-        end
-    end
-    GameMenuFrame:HookScript("OnShow", ResizeGameMenu)
-    if GameMenuFrame:IsShown() then ResizeGameMenu() end
-end
-
+-- Botón "Tienda" acoplado encima del menú Escape. No modificamos el tamaño,
+-- los anclajes ni los botones nativos de GameMenuFrame; así el menú conserva
+-- su comportamiento original de apertura/cierre y nunca queda oculto por error.
 if GameMenuFrame then
-    GameMenuFrame:HookScript("OnShow", EnsureGameMenuButton)
-    if GameMenuFrame:IsShown() then EnsureGameMenuButton() end
+    local menuButton = CreateFrame("Button", "GameMenuButtonTienda", UIParent, "GameMenuButtonTemplate")
+    menuButton:SetText("Tienda")
+    menuButton:SetSize(156, 24)
+    menuButton:SetPoint("BOTTOM", GameMenuFrame, "TOP", 0, 3)
+    menuButton:SetFrameStrata("DIALOG")
+    if menuButton.SetFrameLevel and GameMenuFrame.GetFrameLevel then
+        menuButton:SetFrameLevel(GameMenuFrame:GetFrameLevel() + 5)
+    end
+    menuButton:SetScript("OnClick", function() OpenShop() end)
+    menuButton:Hide()
+    GameMenuFrame:HookScript("OnShow", function() menuButton:Show() end)
+    GameMenuFrame:HookScript("OnHide", function() menuButton:Hide() end)
+    if GameMenuFrame:IsShown() then menuButton:Show() end
 end
 
 SLASH_TIENDAMONTURAS1 = "/tienda"
@@ -872,10 +876,12 @@ SlashCmdList["TIENDADIAG"] = function()
         if ok then modelFile = tostring(value) end
     end
     DEFAULT_CHAT_FRAME:AddMessage(string.format(
-        "|cffffd700Tienda diag:|r catalogo=%d filas=%d visibles=%d estado=%d marco=%d scroll=%d contenido=%d modelo=%s archivo3D=%s error3D=%s",
+        "|cffffd700Tienda diag:|r v%s catalogo=%d filas=%d visibles=%d estado=%d marco=%d scroll=%d contenido=%d modelo=%s clienteAndroid=%s archivo3D=%s error3D=%s",
+        ADDON_VERSION,
         #CATALOG, #rows, #visibleIndices, stateString and #stateString or 0,
         frameHeight, scrollHeight, contentHeight,
         previewModel and previewModel:IsShown() and "visible" or "oculto",
+        ANDROID_MODEL_PORT and "si" or "no",
         modelFile,
         lastPreviewError or "ninguno"))
 end
