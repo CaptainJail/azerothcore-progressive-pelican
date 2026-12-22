@@ -314,27 +314,8 @@ local function OnConfigLoad(event, reload)
     LoadConfig()
 end
 
-local function ValidateAchievementIds()
-    local seen = {}
-    for _, m in ipairs(mounts) do
-        if m.reqKind == "achievement" then
-            for _, id in ipairs(m.reqIds or {}) do
-                if not seen[id] then
-                    seen[id] = true
-                    local ok, result = pcall(WorldDBQuery,
-                        string.format("SELECT 1 FROM `achievement` WHERE `ID` = %d LIMIT 1", id))
-                    if ok and not result then
-                        log("Aviso: el logro nativo " .. tostring(id) .. " no existe en la base world.")
-                    end
-                end
-            end
-        end
-    end
-end
-
 LoadConfig()
 EnsureTables()
-ValidateAchievementIds()
 RegisterServerEvent(30, OnAddonMessage)
 RegisterServerEvent(9, OnConfigLoad)
 
