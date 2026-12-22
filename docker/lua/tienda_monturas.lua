@@ -32,6 +32,7 @@ end
 
 local lastSync = {}
 local lastBuy = {}
+local previewDisplayBySpell = {}
 
 local function log(msg)
     print("[TiendaMonturas] " .. tostring(msg))
@@ -135,6 +136,26 @@ local function EnsureTables()
         "`spell` INT UNSIGNED NOT NULL, `price` INT UNSIGNED NOT NULL, " ..
         "`purchased_at` INT UNSIGNED NOT NULL, PRIMARY KEY (`id`), KEY `idx_guid` (`guid`)) " ..
         "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4")
+end
+
+local function LoadPreviewDisplayIds()
+    previewDisplayBySpell = {}
+    local found = 0
+    for _, m in ipairs(mounts) do
+        if m.preview and m.preview > 0 then
+            local ok, result = pcall(WorldDBQuery, string.format(
+                "SELECT `modelid1` FROM `creature_template` WHERE `entry` = %d LIMIT 1", m.preview))
+            if ok and result then
+                local okValue, displayId = pcall(result.GetUInt32, result, 0)
+                if okValue and displayId and displayId > 0 then
+                    previewDisplayBySpell[m.spell] = displayId
+                    found = found + 1
+                end
+            end
+        end
+    end
+    log(string.format("Vista previa: %d de %d monturas con display ID resuelto desde creature_template",
+        found, #mounts))
 end
 
 local function QueryExists(sql)
@@ -247,6 +268,18 @@ local function SendSync(player, channel)
         end
     end
 
+    local displayParts = {}
+    for _, m in ipairs(mounts) do
+        local displayId = previewDisplayBySpell[m.spell]
+        if displayId then displayParts[#displayParts + 1] = m.spell .. ":" .. displayId .. ";" end
+    end
+    local displayText = table.concat(displayParts)
+    if displayText ~= "" then
+        for start = 1, #displayText, 180 do
+            send("DISPLAY:" .. displayText:sub(start, start + 179))
+        end
+    end
+
     local stateParts = {}
     for i, m in ipairs(mounts) do
         stateParts[i] = tostring(StateFor(player, m))
@@ -333,6 +366,7 @@ end
 
 LoadConfig()
 EnsureTables()
+LoadPreviewDisplayIds()
 RegisterServerEvent(30, OnAddonMessage)
 RegisterServerEvent(9, OnConfigLoad)
 

@@ -65,7 +65,7 @@ for (const m of mounts) {
     `${indent}{ spell=${m.spell}, name=${luaString(m.name)}, preview=${m.previewCreature}, icon=${m.icon}, sourceItem=${m.sourceItem}, level=${m.minimumLevel}, riding=${m.minimumRiding}, raceMask=${m.allowedRaceMask}, classMask=${m.allowedClassMask}, profSkill=${m.professionSkill}, profRank=${m.professionRank}, rarity=${luaString(rarity)}, reqKind=${luaString(req.reqKind)}, reqIds=${luaArray(req.reqIds)}, reqLabel=${luaString(req.reqLabel)} },`
   );
   serverRows.push(
-    `${indent}{ spell=${m.spell}, name=${luaString(m.name)}, level=${m.minimumLevel}, riding=${m.minimumRiding}, raceMask=${m.allowedRaceMask}, classMask=${m.allowedClassMask}, profSkill=${m.professionSkill}, profRank=${m.professionRank}, rarity=${luaString(rarity)}, reqKind=${luaString(req.reqKind)}, reqIds=${luaArray(req.reqIds)}, reqLabel=${luaString(req.reqLabel)} },`
+    `${indent}{ spell=${m.spell}, name=${luaString(m.name)}, preview=${m.previewCreature}, level=${m.minimumLevel}, riding=${m.minimumRiding}, raceMask=${m.allowedRaceMask}, classMask=${m.allowedClassMask}, profSkill=${m.professionSkill}, profRank=${m.professionRank}, rarity=${luaString(rarity)}, reqKind=${luaString(req.reqKind)}, reqIds=${luaArray(req.reqIds)}, reqLabel=${luaString(req.reqLabel)} },`
   );
 }
 

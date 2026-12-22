@@ -27,7 +27,7 @@ El botón **Comprar** solo se activa cuando el servidor confirma que la montura
 está disponible. El servidor valida de nuevo el precio, el oro y los requisitos;
 el addon nunca puede alterar el precio ni conceder una montura.
 
-## Requisitos de la versión 1.1.1
+## Requisitos de la versión 1.1.2
 
 - **Por personaje:** los logros y Hardcore se comprueban en el personaje actual.
 - **Monturas básicas:** solo oro, respetando raza, clase, nivel, jinete y
@@ -175,6 +175,20 @@ el addon nunca puede alterar el precio ni conceder una montura.
 - En API moderna el modelo se comprueba con `GetDisplayInfo()`; si devuelve 0 se
   muestra el icono de respaldo. Se aplica `SetPortraitZoom(0)` y se omite la luz
   con firma antigua y la cámara repetida.
+
+## Cambios en la versión 1.1.2
+
+- El servidor resuelve el **display ID real** de cada criatura de vista previa
+  consultando `acore_world.creature_template.modelid1` y lo envía al addon en
+  mensajes `DISPLAY:<spell>:<displayId>;`.
+- El addon sigue llamando a `SetCreature` y, si conoce el display ID, aplica
+  `SetDisplayInfo(displayID)` como vía alternativa para que el cliente cargue
+  la criatura desde su DBC.
+- En 3.3.5a clásico, una tabla devuelta por `GetModel()` vuelve a contarse como
+  modelo cargado (antes se ocultaba erróneamente tras 2,5 s).
+- `SetBackdropColor`/`SetBackdropBorderColor(1,1,1,1)` se aplican explícitamente
+  a todos los marcos con backdrop.
+- `/tiendadiag` añade `displayEnviado` para ver qué display ID recibió el addon.
 
 ## Referencias verificadas (WoW 3.3.5a)
 

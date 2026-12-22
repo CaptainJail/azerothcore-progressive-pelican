@@ -5,7 +5,7 @@
 
 local PREFIX = "TMSHOP"
 local ROW_HEIGHT = 28
-local ADDON_VERSION = "1.1.1"
+local ADDON_VERSION = "1.1.2"
 -- Los clientes con API moderna (BackdropTemplate) no dibujan SetBackdrop en
 -- marcos creados sin esa plantilla; WotLK 3.3.5a clásico no la tiene.
 local MODERN_BACKDROP = (BackdropTemplateMixin ~= nil) or (C_AddOns ~= nil)
@@ -55,6 +55,7 @@ TiendaMonturasFavoritos = FAVORITES
 local stateString = nil
 local overrides = {}
 local discountPercent = 0
+local displayIds = {}
 local syncPending = nil
 local pendingBuy = nil
 local pendingBuySince = 0
@@ -236,7 +237,7 @@ local function OnServerMessage(message)
     if cmd == "SYNC_BEGIN" then
         local count, version = rest:match("^(%d+):(.+)$")
         if count then
-            syncPending = { count = tonumber(count), version = version, parts = {}, overrideText = "", tiers = {}, discount = 0 }
+            syncPending = { count = tonumber(count), version = version, parts = {}, overrideText = "", displayText = "", tiers = {}, discount = 0 }
         end
     elseif cmd == "TIERS" and syncPending then
         for key, value in rest:gmatch("([%w_]+)=(%d+)") do
@@ -247,6 +248,8 @@ local function OnServerMessage(message)
         if pct and pct >= 0 and pct <= 100 then syncPending.discount = math.floor(pct + 0.5) end
     elseif cmd == "OVR" and syncPending then
         syncPending.overrideText = syncPending.overrideText .. rest
+    elseif cmd == "DISPLAY" and syncPending then
+        syncPending.displayText = syncPending.displayText .. rest
     elseif cmd == "STATE" and syncPending then
         local startIndex, digits = rest:match("^(%d+):(%d+)$")
         if startIndex then syncPending.parts[tonumber(startIndex)] = digits end
@@ -269,6 +272,11 @@ local function OnServerMessage(message)
             for spell, price in syncPending.overrideText:gmatch("(%d+):(%d+);") do
                 overrides[tonumber(spell)] = tonumber(price)
             end
+            local newDisplayIds = {}
+            for spell, displayId in syncPending.displayText:gmatch("(%d+):(%d+);") do
+                newDisplayIds[tonumber(spell)] = tonumber(displayId)
+            end
+            displayIds = newDisplayIds
             discountPercent = syncPending.discount or 0
             stateString = complete
             syncPending = nil
@@ -496,6 +504,15 @@ local function SetPreview(m)
             pcall(previewModel.SetLight, previewModel, 1, 0, 0, -0.707, -0.707, 0.7, 1.0, 1.0, 1.0, 0.8, 1.0, 1.0, 0.8)
         end
         if previewModel.SetAlpha then pcall(previewModel.SetAlpha, previewModel, 1) end
+        local displayId = displayIds[m.spell]
+        if displayId and previewModel.SetDisplayInfo then
+            pcall(function()
+                previewModel:SetDisplayInfo(displayId)
+                previewModel:SetFacing(0)
+                previewModel:SetModelScale(1)
+                previewModel:SetPosition(0, 0, 0)
+            end)
+        end
         if previewModel.SetPortraitZoom then pcall(previewModel.SetPortraitZoom, previewModel, 0) end
         local now = GetTime and GetTime() or 0
         previewVerifyAt = now + 2.5
@@ -627,15 +644,9 @@ local function OnShopUpdate()
                 probed = true
                 local ok, modelFile = pcall(previewModel.GetModel, previewModel)
                 if ok then
-                    if modelFile == nil then
-                        loaded = false
-                    elseif type(modelFile) == "string" then
-                        loaded = modelFile ~= ""
-                    elseif type(modelFile) == "number" then
-                        loaded = modelFile ~= 0
-                    else
-                        loaded = false
-                    end
+                    -- En 3.3.5a GetModel puede devolver una tabla de modelo;
+                    -- cualquier valor no vacío distinto de nil cuenta como cargado.
+                    loaded = not (modelFile == nil or modelFile == "")
                 end
             end
             if probed and not loaded then
@@ -683,6 +694,8 @@ local function EnsureFrame()
         edgeSize = 32,
         insets = { left = 11, right = 12, top = 12, bottom = 11 },
     })
+    frame:SetBackdropColor(1, 1, 1, 1)
+    frame:SetBackdropBorderColor(1, 1, 1, 1)
     frame:Hide()
     frame:SetScript("OnHide", function()
         if searchBox and searchBox.ClearFocus then searchBox:ClearFocus() end
@@ -832,6 +845,8 @@ local function EnsureFrame()
         edgeSize = 16,
         insets = { left = 4, right = 4, top = 4, bottom = 4 },
     })
+    previewFrame:SetBackdropColor(1, 1, 1, 1)
+    previewFrame:SetBackdropBorderColor(1, 1, 1, 1)
     local previewTitle = previewFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     previewTitle:SetPoint("TOPLEFT", 12, -10)
     previewTitle:SetText(ANDROID_MODEL_PORT and "Vista previa (icono)" or "Vista previa")
@@ -873,6 +888,7 @@ local function EnsureFrame()
         insets = { left = 4, right = 4, top = 4, bottom = 4 },
     })
     detailsFrame:SetBackdropColor(1, 1, 1, 1)
+    detailsFrame:SetBackdropBorderColor(1, 1, 1, 1)
 
     detailsName = detailsFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     detailsName:SetPoint("TOPLEFT", 16, -14)
@@ -1033,8 +1049,13 @@ SlashCmdList["TIENDADIAG"] = function()
         if ok then build = tostring(value) end
     end
     local apiKind = MODERN_MODEL_API and "moderna" or "clasica"
+    local displayIdSent = "n/d"
+    if selectedIndex and CATALOG[selectedIndex] then
+        local sent = displayIds[CATALOG[selectedIndex].spell]
+        if sent then displayIdSent = tostring(sent) end
+    end
     DEFAULT_CHAT_FRAME:AddMessage(string.format(
-        "|cffffd700Tienda diag:|r v%s api=%s backdropTemplate=%s build=%s catalogo=%d filas=%d visibles=%d estado=%d marco=%d scroll=%d contenido=%d modelo=%s clienteAndroid=%s archivo3D=%s displayInfo=%s error3D=%s",
+        "|cffffd700Tienda diag:|r v%s api=%s backdropTemplate=%s build=%s catalogo=%d filas=%d visibles=%d estado=%d marco=%d scroll=%d contenido=%d modelo=%s clienteAndroid=%s archivo3D=%s displayInfo=%s displayEnviado=%s error3D=%s",
         ADDON_VERSION,
         apiKind,
         tostring(BackdropTemplateMixin ~= nil),
@@ -1045,5 +1066,6 @@ SlashCmdList["TIENDADIAG"] = function()
         ANDROID_MODEL_PORT and "si" or "no",
         modelFile,
         displayInfo,
+        displayIdSent,
         lastPreviewError or "ninguno"))
 end
