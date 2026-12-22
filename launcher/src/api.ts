@@ -1,0 +1,147 @@
+import { invoke } from "@tauri-apps/api/core";
+import { open } from "@tauri-apps/plugin-dialog";
+import type { Account, AuthSession, CharacterSummary, Health, RealmStatus } from "./types";
+
+const env = import.meta.env;
+export const DEFAULT_API_BASE_URL = (env.VITE_API_BASE_URL || "http://127.0.0.1:8090").replace(/\/+$/, "");
+export const DEFAULT_REALM_HOST = env.VITE_REALM_HOST || "5.252.52.67";
+export const API_STORAGE_KEY = "forja.apiUrl";
+export const SESSION_STORAGE_KEY = "forja.session";
+export const GAME_PATH_STORAGE_KEY = "forja.gamePath";
+
+export function isTauri(): boolean {
+  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+export function normalizeBaseUrl(value: string): string {
+  const trimmed = value.trim().replace(/\/+$/, "");
+  if (!trimmed) return DEFAULT_API_BASE_URL;
+  if (!/^https?:\/\//i.test(trimmed)) return `http://${trimmed}`;
+  return trimmed;
+}
+
+function messageFrom(error: unknown): string {
+  if (typeof error === "string") return error;
+  if (error instanceof Error) return error.message;
+  if (error && typeof error === "object" && "message" in error) return String((error as { message: unknown }).message);
+  return "No se pudo completar la operación.";
+}
+
+async function parseResponse<T>(response: Response): Promise<T> {
+  const text = await response.text();
+  let data: unknown = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      // La API puede devolver HTML si el proxy está mal configurado.
+    }
+  }
+  if (!response.ok) {
+    const error = data && typeof data === "object" && "error" in data ? String((data as { error: unknown }).error) : "";
+    throw new Error(error || `El servidor respondió ${response.status}.`);
+  }
+  return data as T;
+}
+
+async function browserRequest<T>(baseUrl: string, path: string, init?: RequestInit): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}${path}`, init);
+  } catch {
+    throw new Error("No se pudo contactar con la API del launcher. Comprueba la URL en Ajustes y que el servicio esté encendido.");
+  }
+  return parseResponse<T>(response);
+}
+
+async function tauriCall<T>(command: string, args: Record<string, unknown>): Promise<T> {
+  try {
+    return await invoke<T>(command, args);
+  } catch (error) {
+    throw new Error(messageFrom(error));
+  }
+}
+
+export async function apiHealth(baseUrl: string): Promise<Health> {
+  if (isTauri()) return tauriCall<Health>("api_health", { baseUrl });
+  return browserRequest<Health>(baseUrl, "/api/v1/health");
+}
+
+export async function checkRealm(host: string): Promise<RealmStatus> {
+  if (!isTauri()) {
+    // En navegador no se pueden abrir sockets TCP; la API responderá por el estado del reino.
+    return { auth: false, world: false, host };
+  }
+  return tauriCall<RealmStatus>("check_realm", { host });
+}
+
+export interface RegisterInput {
+  username: string;
+  password: string;
+  email?: string;
+}
+
+export async function registerAccount(baseUrl: string, input: RegisterInput): Promise<Account> {
+  if (isTauri()) {
+    return tauriCall<Account>("register_account", {
+      baseUrl,
+      username: input.username,
+      password: input.password,
+      email: input.email || null,
+    });
+  }
+  return browserRequest<Account>(baseUrl, "/api/v1/accounts/register", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+}
+
+export async function loginAccount(baseUrl: string, username: string, password: string): Promise<AuthSession> {
+  if (isTauri()) {
+    return tauriCall<AuthSession>("login_account", { baseUrl, username, password });
+  }
+  return browserRequest<AuthSession>(baseUrl, "/api/v1/accounts/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password }),
+  });
+}
+
+export async function listCharacters(baseUrl: string, token: string): Promise<CharacterSummary[]> {
+  if (isTauri()) return tauriCall<CharacterSummary[]>("list_characters", { baseUrl, token });
+  return browserRequest<CharacterSummary[]>(baseUrl, "/api/v1/characters", {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+export async function chooseGameDirectory(): Promise<string | null> {
+  if (!isTauri()) {
+    throw new Error("La selección de carpeta solo está disponible en la aplicación de escritorio.");
+  }
+  try {
+    const selected = await open({
+      directory: true,
+      multiple: false,
+      title: "Selecciona la carpeta de World of Warcraft",
+    });
+    return typeof selected === "string" ? selected : null;
+  } catch (error) {
+    throw new Error(messageFrom(error));
+  }
+}
+
+export function readStoredSession(): AuthSession | null {
+  try {
+    const raw = localStorage.getItem(SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as AuthSession;
+    if (!parsed.token || !parsed.account || parsed.expiresAt * 1000 < Date.now()) {
+      localStorage.removeItem(SESSION_STORAGE_KEY);
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
