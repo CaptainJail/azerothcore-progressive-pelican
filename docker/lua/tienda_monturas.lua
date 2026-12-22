@@ -144,7 +144,8 @@ local function LoadPreviewDisplayIds()
     for _, m in ipairs(mounts) do
         if m.preview and m.preview > 0 then
             local ok, result = pcall(WorldDBQuery, string.format(
-                "SELECT `modelid1` FROM `creature_template` WHERE `entry` = %d LIMIT 1", m.preview))
+                "SELECT `CreatureDisplayID` FROM `creature_template_model` " ..
+                "WHERE `CreatureID` = %d ORDER BY `Idx` LIMIT 1", m.preview))
             if ok and result then
                 local okValue, displayId = pcall(result.GetUInt32, result, 0)
                 if okValue and displayId and displayId > 0 then

@@ -27,7 +27,7 @@ La versión **1.1.0** añade favoritas persistentes en el cliente, filtros por r
 
 La versión **1.1.1** detecta clientes con API moderna y crea los marcos con `BackdropTemplate`, imprescindible para que `SetBackdrop` dibuje el fondo y los bordes. El diagnóstico `/tiendadiag` incluye ahora `api`, `backdropTemplate`, `build`, `archivo3D` y `displayInfo`; en API moderna la carga del modelo se verifica con `GetDisplayInfo()`.
 
-La versión **1.1.2** añade resolución de display IDs en el servidor: al arrancar consulta `creature_template.modelid1` para las 271 criaturas de vista previa y los envía con `DISPLAY` en la sincronización. El addon aplica `SetDisplayInfo(displayID)` como alternativa a `SetCreature`. El protocolo anterior sigue funcionando: si no llega `DISPLAY`, se usa solo `SetCreature`.
+La versión **1.1.2** añade resolución de display IDs en el servidor: al arrancar consulta `creature_template_model.CreatureDisplayID` para las 271 criaturas de vista previa y los envía con `DISPLAY` en la sincronización. El addon aplica `SetDisplayInfo(displayID)` como alternativa a `SetCreature`. El protocolo anterior sigue funcionando: si no llega `DISPLAY`, se usa solo `SetCreature`.
 
 ## Catálogo
 

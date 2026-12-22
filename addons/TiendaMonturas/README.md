@@ -179,7 +179,7 @@ el addon nunca puede alterar el precio ni conceder una montura.
 ## Cambios en la versión 1.1.2
 
 - El servidor resuelve el **display ID real** de cada criatura de vista previa
-  consultando `acore_world.creature_template.modelid1` y lo envía al addon en
+  consultando `acore_world.creature_template_model.CreatureDisplayID` y lo envía al addon en
   mensajes `DISPLAY:<spell>:<displayId>;`.
 - El addon sigue llamando a `SetCreature` y, si conoce el display ID, aplica
   `SetDisplayInfo(displayID)` como vía alternativa para que el cliente cargue
