@@ -27,7 +27,7 @@ El botón **Comprar** solo se activa cuando el servidor confirma que la montura
 está disponible. El servidor valida de nuevo el precio, el oro y los requisitos;
 el addon nunca puede alterar el precio ni conceder una montura.
 
-## Requisitos de la versión 1.1.2
+## Requisitos de la versión 1.1.3
 
 - **Por personaje:** los logros y Hardcore se comprueban en el personaje actual.
 - **Monturas básicas:** solo oro, respetando raza, clase, nivel, jinete y
@@ -189,6 +189,19 @@ el addon nunca puede alterar el precio ni conceder una montura.
 - `SetBackdropColor`/`SetBackdropBorderColor(1,1,1,1)` se aplican explícitamente
   a todos los marcos con backdrop.
 - `/tiendadiag` añade `displayEnviado` para ver qué display ID recibió el addon.
+
+## Cambios en la versión 1.1.3
+
+- El fondo principal y los paneles ya no dependen de `SetBackdrop` (que en el
+  cliente del usuario no pintaba): se usan texturas nativas
+  `UI-DialogBox-Background` y `UI-DialogBox-Background-Dark` sobre la capa
+  `BACKGROUND`, más un borde dorado fino.
+- El `PlayerModel` se crea como ventana independiente (`UIParent`, estrato
+  `DIALOG`, nivel muy superior al de la tienda) anclada sobre el panel de vista
+  previa. Se muestra antes de `SetCreature`/`SetDisplayInfo` y se
+  oculta al cerrar la tienda.
+- Así el modelo no depende de parentesco, frame level relativo ni fondos del
+  marco de la tienda.
 
 ## Referencias verificadas (WoW 3.3.5a)
 

@@ -5,7 +5,7 @@
 
 local PREFIX = "TMSHOP"
 local ROW_HEIGHT = 28
-local ADDON_VERSION = "1.1.2"
+local ADDON_VERSION = "1.1.3"
 -- Los clientes con API moderna (BackdropTemplate) no dibujan SetBackdrop en
 -- marcos creados sin esa plantilla; WotLK 3.3.5a clásico no la tiene.
 local MODERN_BACKDROP = (BackdropTemplateMixin ~= nil) or (C_AddOns ~= nil)
@@ -15,6 +15,31 @@ local function CreateBackdropFrame(name, parent)
     local ok, created = pcall(CreateFrame, "Frame", name, parent, "BackdropTemplate")
     if ok and created then return created end
     return CreateFrame("Frame", name, parent)
+end
+
+local function AddThinBorder(parent, r, g, b, a)
+    local function edge(layer)
+        local texture = parent:CreateTexture(nil, layer or "BORDER")
+        texture:SetTexture("Interface\\ChatFrame\\ChatFrameBackground")
+        texture:SetVertexColor(r, g, b, a or 1)
+        return texture
+    end
+    local top = edge()
+    top:SetPoint("TOPLEFT", parent, "TOPLEFT", 1, -1)
+    top:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -1, -1)
+    top:SetHeight(1)
+    local bottom = edge()
+    bottom:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 1, 1)
+    bottom:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -1, 1)
+    bottom:SetHeight(1)
+    local left = edge()
+    left:SetPoint("TOPLEFT", parent, "TOPLEFT", 1, -1)
+    left:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 1, 1)
+    left:SetWidth(1)
+    local right = edge()
+    right:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -1, -1)
+    right:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -1, 1)
+    right:SetWidth(1)
 end
 
 local RARITY_ORDER = { "comun", "poco_comun", "raro", "epico", "legendario" }
@@ -485,6 +510,7 @@ local function SetPreview(m)
     end
     local ok, previewError = false, nil
     if previewModel then
+        previewModel:Show()
         if previewFallback then previewFallback:Hide() end
         ok, previewError = pcall(function()
             previewModel:ClearModel()
@@ -686,19 +712,15 @@ local function EnsureFrame()
     frame:RegisterForDrag("LeftButton")
     frame:SetScript("OnDragStart", frame.StartMoving)
     frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
-    frame:SetBackdrop({
-        bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
-        edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-        tile = true,
-        tileSize = 32,
-        edgeSize = 32,
-        insets = { left = 11, right = 12, top = 12, bottom = 11 },
-    })
-    frame:SetBackdropColor(1, 1, 1, 1)
-    frame:SetBackdropBorderColor(1, 1, 1, 1)
+    local mainBg = frame:CreateTexture(nil, "BACKGROUND")
+    mainBg:SetTexture("Interface\\DialogFrame\\UI-DialogBox-Background")
+    mainBg:SetAllPoints(frame)
+    mainBg:SetVertexColor(1, 1, 1, 1)
+    AddThinBorder(frame, 0.55, 0.42, 0.21, 0.95)
     frame:Hide()
     frame:SetScript("OnHide", function()
         if searchBox and searchBox.ClearFocus then searchBox:ClearFocus() end
+        if previewModel then previewModel:Hide() end
     end)
     -- ESC cierra la tienda y devuelve el control al menú del juego.
     if UISpecialFrames then
@@ -840,27 +862,22 @@ local function EnsureFrame()
     previewFrame = CreateBackdropFrame(nil, frame)
     previewFrame:SetPoint("TOPLEFT", scrollFrame, "TOPRIGHT", gap, 0)
     previewFrame:SetSize(previewWidth, bodyHeight)
-    previewFrame:SetBackdrop({
-        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        edgeSize = 16,
-        insets = { left = 4, right = 4, top = 4, bottom = 4 },
-    })
-    previewFrame:SetBackdropColor(1, 1, 1, 1)
-    previewFrame:SetBackdropBorderColor(1, 1, 1, 1)
+    AddThinBorder(previewFrame, 0.55, 0.42, 0.21, 0.85)
     local previewTitle = previewFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     previewTitle:SetPoint("TOPLEFT", 12, -10)
     previewTitle:SetText(ANDROID_MODEL_PORT and "Vista previa (icono)" or "Vista previa")
     previewTitle:SetTextColor(1.00, 0.82, 0.20)
 
-    -- El modelo se crea como hijo directo del marco principal, por encima del
-    -- panel de vista previa. Así funciona igual que los visores nativos de
-    -- WoW 3.3.5a y no queda tapado por los fondos/bordes de previewFrame.
-    previewModel = CreateFrame("PlayerModel", "TiendaMonturasPreviewModel", frame)
+    -- El visor se crea como ventana independiente por encima de la tienda.
+    -- Así ningún fondo, marco hijo ni particularidad del panel puede taparlo.
+    previewModel = CreateFrame("PlayerModel", "TiendaMonturasPreviewModel", UIParent)
+    previewModel:SetFrameStrata("DIALOG")
+    if previewModel.SetFrameLevel and frame.GetFrameLevel then
+        previewModel:SetFrameLevel(frame:GetFrameLevel() + 30)
+    end
     previewModel:SetSize(previewWidth - 16, bodyHeight - 64)
     previewModel:SetPoint("TOPLEFT", frame, "TOPLEFT", 20 + leftWidth + gap + 8, -topOffset - 30)
-    if previewModel.SetFrameLevel and previewFrame.GetFrameLevel then
-        previewModel:SetFrameLevel(previewFrame:GetFrameLevel() + 1)
-    end
+    previewModel:Hide()
 
     previewFallback = previewFrame:CreateTexture(nil, "ARTWORK")
     previewFallback:SetPoint("CENTER", 0, -8)
@@ -879,16 +896,11 @@ local function EnsureFrame()
     detailsFrame = CreateBackdropFrame(nil, frame)
     detailsFrame:SetPoint("TOPLEFT", previewFrame, "TOPRIGHT", gap, 0)
     detailsFrame:SetSize(detailsWidth, bodyHeight)
-    detailsFrame:SetBackdrop({
-        bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
-        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-        tile = true,
-        tileSize = 16,
-        edgeSize = 16,
-        insets = { left = 4, right = 4, top = 4, bottom = 4 },
-    })
-    detailsFrame:SetBackdropColor(1, 1, 1, 1)
-    detailsFrame:SetBackdropBorderColor(1, 1, 1, 1)
+    local detailsBg = frame:CreateTexture(nil, "BACKGROUND")
+    detailsBg:SetTexture("Interface\\DialogFrame\\UI-DialogBox-Background-Dark")
+    detailsBg:SetPoint("TOPLEFT", detailsFrame, "TOPLEFT", 0, 0)
+    detailsBg:SetPoint("BOTTOMRIGHT", detailsFrame, "BOTTOMRIGHT", 0, 0)
+    AddThinBorder(detailsFrame, 0.55, 0.42, 0.21, 0.85)
 
     detailsName = detailsFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     detailsName:SetPoint("TOPLEFT", 16, -14)

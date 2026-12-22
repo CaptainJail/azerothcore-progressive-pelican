@@ -29,6 +29,8 @@ La versión **1.1.1** detecta clientes con API moderna y crea los marcos con `Ba
 
 La versión **1.1.2** añade resolución de display IDs en el servidor: al arrancar consulta `creature_template_model.CreatureDisplayID` para las 271 criaturas de vista previa y los envía con `DISPLAY` en la sincronización. El addon aplica `SetDisplayInfo(displayID)` como alternativa a `SetCreature`. El protocolo anterior sigue funcionando: si no llega `DISPLAY`, se usa solo `SetCreature`.
 
+La versión **1.1.3** deja de usar `SetBackdrop` en el cliente del usuario (informaba `backdropTemplate=false` y no pintaba fondos): el fondo principal y los paneles son texturas nativas sobre la capa `BACKGROUND`. El `PlayerModel` pasa a ser una ventana independiente sobre `UIParent`, en estrato `DIALOG` y con nivel alto, anclada al área de vista previa y ocultada al cerrar la tienda.
+
 ## Catálogo
 
 La versión 1.0.0 incluye **271 conjuros de montura** del catálogo WotLK (build 12340):
