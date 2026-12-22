@@ -601,12 +601,14 @@ mysql_cmd --default-character-set=utf8mb4 "$DB_AUTH_NAME" <<SQL || die "No se pu
 INSERT INTO realmlist
     (id, name, address, localAddress, localSubnetMask, port, icon, flag, timezone, allowedSecurityLevel, population, gamebuild)
 VALUES
-    (1, '${REALM_NAME}', '${SERVER_ADDRESS}', '${SERVER_ADDRESS}', '255.255.255.0', ${WORLD_PORT}, 0, 2, 1, 0, 0, 12340)
+    (1, '${REALM_NAME}', '${SERVER_ADDRESS}', '${SERVER_ADDRESS}', '255.255.255.0', ${WORLD_PORT}, 0, 0, 1, 0, 0, 12340)
 ON DUPLICATE KEY UPDATE
     name = VALUES(name),
     address = VALUES(address),
     localAddress = VALUES(localAddress),
-    port = VALUES(port);
+    port = VALUES(port),
+    flag = 0,
+    gamebuild = 12340;
 SQL
 
 # ---------------------------------------------------------------------------
