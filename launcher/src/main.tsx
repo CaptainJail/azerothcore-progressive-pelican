@@ -1,4 +1,3 @@
-import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource/forum/latin-400.css";
 import "@fontsource/almendra/latin-700.css";
@@ -12,7 +11,7 @@ import { applyBranding } from "./branding";
 
 applyBranding();
 createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
+  // StrictMode no se usa a propósito: en desarrollo monta/desmonta los efectos
+  // dos veces y deja el segundo Viewer WebGL sin contexto sobre el mismo canvas.
+  <App />,
 );

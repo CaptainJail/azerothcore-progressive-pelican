@@ -18,7 +18,8 @@ const sleep = (ms: number) => new Promise((resolve) => window.setTimeout(resolve
 function isWebGLAvailable(): boolean {
   try {
     const canvas = document.createElement("canvas");
-    const context = canvas.getContext("webgl2") || canvas.getContext("webgl") || canvas.getContext("experimental-webgl");
+    // El visor de WotLK usa shaders GLSL ES 3.0; WebGL1 no es suficiente.
+    const context = canvas.getContext("webgl2");
     if (!context) return false;
     const extension = (context as WebGLRenderingContext).getExtension("WEBGL_lose_context");
     extension?.loseContext();
@@ -99,7 +100,7 @@ export function ModelPreview({ item, gamePath }: ModelPreviewProps) {
     return (
       <div className="model-preview-fallback model-preview-error">
         <Box size={18} aria-hidden="true" />
-        <span>La vista previa 3D no está disponible en este entorno porque WebGL está desactivado o no es compatible. La tienda y las compras siguen funcionando.</span>
+        <span>La vista previa 3D no está disponible en este entorno porque WebGL2 está desactivado o no es compatible. La tienda y las compras siguen funcionando.</span>
       </div>
     );
   }
