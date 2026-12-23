@@ -12,6 +12,7 @@ import { AdminSection } from "../sections/AdminSection";
 import { useGameStatus } from "../../hooks/useGameStatus";
 import { useCharacters } from "../../hooks/useCharacters";
 import { useAdminPermissions } from "../../hooks/useAdminPermissions";
+import { ErrorBoundary } from "../ui/ErrorBoundary";
 
 interface AppShellProps {
   session: AuthSession;
@@ -69,6 +70,7 @@ export function AppShell({ session, apiUrl, health, healthError, realm, gamePath
       <main className="main-area" id="main-content" tabIndex={-1}>
         <Topbar section={section} health={health} healthError={healthError} onOpenSettings={() => setSection("settings")} characters={characters} charactersLoading={charactersLoading} charactersError={charactersError} selectedGuid={selectedGuid} onSelectCharacter={handleSelectCharacter} />
         <div className="main-content" key={section}>
+          <ErrorBoundary key={section}>
           {section === "home" && (
             <HomeSection account={session.account} health={health} healthError={healthError} realm={realm} gamePath={gamePath} gameStatus={gameStatus} launching={launching} onPlay={onPlay} onChooseFolder={onChooseFolder} onNavigate={setSection} />
           )}
@@ -79,6 +81,7 @@ export function AppShell({ session, apiUrl, health, healthError, realm, gamePath
           {section === "settings" && (
             <SettingsSection apiUrl={apiUrl} health={health} healthError={healthError} onSaveApi={onSaveApi} onRefreshStatus={onRefreshStatus} gamePath={gamePath} onChooseFolder={onChooseFolder} onLogout={onLogout} />
           )}
+          </ErrorBoundary>
         </div>
       </main>
     </div>

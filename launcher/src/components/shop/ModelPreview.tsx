@@ -5,6 +5,7 @@ import { Creature, Item, WowViewer } from "@roboto_/wotlk-viewer-react";
 import type { ShopItem, ViewerStatus } from "../../types";
 import { getViewerStatus, prepareViewer } from "../../api";
 import { errorMessage } from "../../utils/format";
+import { Button } from "../ui/Button";
 
 interface ModelPreviewProps {
   item: ShopItem;
@@ -22,6 +23,11 @@ export function ModelPreview({ item, gamePath }: ModelPreviewProps) {
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [modelLoading, setModelLoading] = useState(false);
   const [modelError, setModelError] = useState<string | null>(null);
+  const [requested, setRequested] = useState(false);
+
+  useEffect(() => {
+    setRequested(false);
+  }, [item.sku]);
 
   useEffect(() => {
     setAssets(null);
@@ -29,7 +35,7 @@ export function ModelPreview({ item, gamePath }: ModelPreviewProps) {
     setModelError(null);
     setModelLoading(false);
     setViewerStatus(null);
-    if (!renderable || !gamePath) return;
+    if (!renderable || !gamePath || !requested) return;
     let cancelled = false;
     async function load() {
       try {
@@ -63,13 +69,28 @@ export function ModelPreview({ item, gamePath }: ModelPreviewProps) {
     }
     void load();
     return () => { cancelled = true; };
-  }, [gamePath, item.kind, item.refId, renderable]);
+  }, [gamePath, item.kind, item.refId, renderable, requested]);
 
   if (!renderable) {
     return (
       <div className="model-preview-fallback">
         <Box size={18} aria-hidden="true" />
         <span>{item.kind === "mount" ? "Esta montura aún no tiene un modelo 3D asociado." : "Vista 3D no disponible para artículos sin modelo."}</span>
+      </div>
+    );
+  }
+
+  if (!requested) {
+    return (
+      <div className="model-preview-cta">
+        <div className="model-preview-cta-copy">
+          <span className="model-preview-cta-icon"><Rotate3D size={20} aria-hidden="true" /></span>
+          <div>
+            <strong>Vista previa 3D local</strong>
+            <small>Se carga bajo demanda con los archivos de tu cliente; puede consumir GPU y tardar unos segundos.</small>
+          </div>
+        </div>
+        <Button variant="quiet" icon={<Rotate3D size={16} aria-hidden="true" />} onClick={() => setRequested(true)}>Ver modelo 3D</Button>
       </div>
     );
   }

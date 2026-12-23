@@ -26,6 +26,7 @@ function formatOrderDate(value: string | null): string {
 }
 
 const sleep = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
+const PAGE_SIZE = 24;
 
 /** Tienda del reino: catálogo, oro del personaje seleccionado, compra y seguimiento. */
 export function ShopSection({ apiUrl, token, gamePath, selectedCharacter, onRefreshCharacters }: ShopSectionProps) {
@@ -40,6 +41,7 @@ export function ShopSection({ apiUrl, token, gamePath, selectedCharacter, onRefr
   const [busy, setBusy] = useState(false);
   const [orderMessage, setOrderMessage] = useState<{ kind: "pending" | "success" | "error"; text: string } | null>(null);
   const [lastOrderId, setLastOrderId] = useState<number | null>(null);
+  const [page, setPage] = useState(1);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -63,6 +65,7 @@ export function ShopSection({ apiUrl, token, gamePath, selectedCharacter, onRefr
     setCategory("Todas");
     setOrderMessage(null);
     setSelectedSku(null);
+    setPage(1);
     void load();
   }, [load]);
 
@@ -76,7 +79,10 @@ export function ShopSection({ apiUrl, token, gamePath, selectedCharacter, onRefr
     return true;
   }), [items, category, onlyAvailable, search]);
 
-  const selectedItem: ShopItem | null = items.find((item) => item.sku === selectedSku) ?? visibleItems[0] ?? null;
+  const totalPages = Math.max(1, Math.ceil(visibleItems.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const pagedItems = visibleItems.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const selectedItem: ShopItem | null = items.find((item) => item.sku === selectedSku) ?? pagedItems[0] ?? null;
   const storeReady = catalog?.shopEnabled !== false && catalog?.bridgeOnline !== false;
 
   async function handleBuy() {
@@ -150,17 +156,17 @@ export function ShopSection({ apiUrl, token, gamePath, selectedCharacter, onRefr
       <div className="shop-toolbar">
         <div className="shop-search">
           <Search size={17} aria-hidden="true" />
-          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar montura, objeto o SKU…" aria-label="Buscar en la tienda" />
+          <input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Buscar montura, objeto o SKU…" aria-label="Buscar en la tienda" />
         </div>
         <div className="shop-categories" role="tablist" aria-label="Categorías de la tienda">
           {categories.map((name) => (
-            <button key={name} type="button" role="tab" aria-selected={category === name} className={`shop-chip${category === name ? " active" : ""}`} onClick={() => { setCategory(name); setSelectedSku(null); }}>
+            <button key={name} type="button" role="tab" aria-selected={category === name} className={`shop-chip${category === name ? " active" : ""}`} onClick={() => { setCategory(name); setSelectedSku(null); setPage(1); }}>
               {name}
             </button>
           ))}
         </div>
         <label className="shop-available-toggle">
-          <input type="checkbox" checked={onlyAvailable} onChange={(event) => setOnlyAvailable(event.target.checked)} />
+          <input type="checkbox" checked={onlyAvailable} onChange={(event) => { setOnlyAvailable(event.target.checked); setPage(1); }} />
           <span>Solo disponible para mi personaje</span>
         </label>
         <Button variant="icon" icon={<RefreshCw size={17} className={loading ? "spin" : ""} aria-hidden="true" />} onClick={() => void load()} title="Actualizar tienda" aria-label="Actualizar tienda" disabled={loading} />
@@ -184,12 +190,19 @@ export function ShopSection({ apiUrl, token, gamePath, selectedCharacter, onRefr
           )}
           {visibleItems.length > 0 && (
             <>
-              <p className="shop-result-count">{visibleItems.length} {visibleItems.length === 1 ? "artículo" : "artículos"}{selectedCharacter ? ` para ${selectedCharacter.name}` : ""}</p>
+              <p className="shop-result-count">{visibleItems.length} {visibleItems.length === 1 ? "artículo" : "artículos"}{selectedCharacter ? ` para ${selectedCharacter.name}` : ""} · Página {currentPage} de {totalPages}</p>
               <div className="shop-grid">
-                {visibleItems.map((item) => (
+                {pagedItems.map((item) => (
                   <ShopItemCard key={item.sku} item={item} selected={selectedItem?.sku === item.sku} onSelect={() => setSelectedSku(item.sku)} />
                 ))}
               </div>
+              {totalPages > 1 && (
+                <div className="shop-pagination" aria-label="Paginación de la tienda">
+                  <Button variant="quiet" disabled={currentPage <= 1} onClick={() => { setPage(currentPage - 1); setSelectedSku(null); }}>Anterior</Button>
+                  <span>Página {currentPage} de {totalPages}</span>
+                  <Button variant="quiet" disabled={currentPage >= totalPages} onClick={() => { setPage(currentPage + 1); setSelectedSku(null); }}>Siguiente</Button>
+                </div>
+              )}
             </>
           )}
         </div>

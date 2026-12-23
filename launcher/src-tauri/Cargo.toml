@@ -1,6 +1,6 @@
 [package]
 name = "forja-launcher"
-version = "0.6.0"
+version = "0.6.1"
 description = "Launcher de Forja del Reino"
 authors = ["Forja del Reino"]
 edition = "2021"
