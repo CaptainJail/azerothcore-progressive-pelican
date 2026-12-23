@@ -95,15 +95,15 @@ local function deliverMount(id, accountId, guid, spell, price)
     if known then return failOrder(id, "Ya conoces esta montura.") end
     if getUInt(character, 1) < price then return failOrder(id, "No tienes oro suficiente.") end
 
-    CharDBExecute(string.format(
+    CharDBQuery(string.format(
         "UPDATE characters SET money=money-%d WHERE guid=%d AND money>=%d", price, guid, price))
-    CharDBExecute(string.format(
+    CharDBQuery(string.format(
         "INSERT IGNORE INTO character_spell (guid, spell, specMask) VALUES (%d, %d, 1)", guid, spell))
     local checkMoney = CharDBQuery(string.format("SELECT money FROM characters WHERE guid=%d LIMIT 1", guid))
     local checkSpell = CharDBQuery(string.format("SELECT 1 FROM character_spell WHERE guid=%d AND spell=%d LIMIT 1", guid, spell))
     if not checkMoney or getUInt(checkMoney, 0) > (getUInt(character, 1) - price) or not checkSpell then
         -- Si algo falló después de tocar la base de datos, devolvemos el oro.
-        CharDBExecute(string.format("UPDATE characters SET money=money+%d WHERE guid=%d", price, guid))
+        CharDBQuery(string.format("UPDATE characters SET money=money+%d WHERE guid=%d", price, guid))
         return failOrder(id, "No se pudo completar la compra con el personaje desconectado. No se ha cobrado oro.")
     end
     return completeOrder(id)
@@ -126,7 +126,7 @@ local function deliverItemByMail(id, guid, entry, quantity, price, itemName)
         player:ModifyMoney(-price)
     else
         if getUInt(character, 1) < price then return failOrder(id, "No tienes oro suficiente.") end
-        CharDBExecute(string.format(
+        CharDBQuery(string.format(
             "UPDATE characters SET money=money-%d WHERE guid=%d AND money>=%d", price, guid, price))
         local check = CharDBQuery(string.format("SELECT money FROM characters WHERE guid=%d LIMIT 1", guid))
         if not check or getUInt(check, 0) > (getUInt(character, 1) - price) then
@@ -139,7 +139,7 @@ local function deliverItemByMail(id, guid, entry, quantity, price, itemName)
     local ok, itemGuid = pcall(SendMail, subject, body, guid, 0, 61, 0, 0, 0, entry, quantity)
     if not ok or not itemGuid then
         if player then player:ModifyMoney(price)
-        else CharDBExecute(string.format("UPDATE characters SET money=money+%d WHERE guid=%d", price, guid)) end
+        else CharDBQuery(string.format("UPDATE characters SET money=money+%d WHERE guid=%d", price, guid)) end
         return failOrder(id, "No se pudo enviar el correo del juego. Se ha devuelto el oro.")
     end
     if player then updateOnlineState(guid, player:GetCoinage()) end
