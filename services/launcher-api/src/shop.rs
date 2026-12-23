@@ -26,11 +26,24 @@ pub struct CharacterSummary {
 struct CharacterListRow {
     guid: u32,
     name: String,
-    level: u8,
-    race: u8,
-    class: u8,
+    level: i64,
+    race: i64,
+    class: i64,
     online: i64,
-    money: u64,
+    money: i64,
+}
+
+#[derive(FromRow)]
+struct CharacterInfoRow {
+    guid: u32,
+    name: String,
+    level: i64,
+    race: i64,
+    class_id: i64,
+    online: i64,
+    money: i64,
+    riding: i64,
+    account: u32,
 }
 
 #[derive(FromRow, Clone)]
@@ -231,14 +244,14 @@ pub(crate) async fn character_info(
     guid: u32,
 ) -> Result<CharacterInfo, ApiError> {
     let pool = characters_pool(state)?;
-    let row = sqlx::query_as::<_, CharacterInfo>(
+    let row = sqlx::query_as::<_, CharacterInfoRow>(
         "SELECT c.guid, CAST(c.name AS CHAR) AS name, \
-         CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN s.level ELSE c.level END AS level, \
-         CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN s.race ELSE c.race END AS race, \
-         CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN s.class ELSE c.class END AS class_id, \
-         CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN 1 ELSE 0 END AS online, \
-         CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN s.money ELSE c.money END AS money, \
-         CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN s.riding ELSE COALESCE((SELECT value FROM character_skills WHERE guid = c.guid AND skill = 762 LIMIT 1), 0) END AS riding, \
+         CAST(CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN s.level ELSE c.level END AS SIGNED) AS level, \
+         CAST(CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN s.race ELSE c.race END AS SIGNED) AS race, \
+         CAST(CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN s.class ELSE c.class END AS SIGNED) AS class_id, \
+         CAST(CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN 1 ELSE 0 END AS SIGNED) AS online, \
+         CAST(CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN s.money ELSE c.money END AS SIGNED) AS money, \
+         CAST(CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN s.riding ELSE COALESCE((SELECT value FROM character_skills WHERE guid = c.guid AND skill = 762 LIMIT 1), 0) END AS SIGNED) AS riding, \
          c.account \
          FROM characters c LEFT JOIN shop_character_state s ON s.guid = c.guid \
          WHERE c.guid = ? AND c.account = ? LIMIT 1",
@@ -254,7 +267,17 @@ pub(crate) async fn character_info(
             "El personaje no existe o no pertenece a esta cuenta.",
         ));
     }
-    Ok(row)
+    Ok(CharacterInfo {
+        guid: row.guid,
+        name: row.name,
+        level: row.level.clamp(0, u8::MAX as i64) as u8,
+        race: row.race.clamp(0, u8::MAX as i64) as u8,
+        class_id: row.class_id.clamp(0, u8::MAX as i64) as u8,
+        online: row.online,
+        money: row.money.max(0) as u64,
+        riding: row.riding.clamp(0, u16::MAX as i64) as u16,
+        account: row.account,
+    })
 }
 
 fn summary_from_info(info: &CharacterInfo) -> CharacterSummary {
@@ -277,11 +300,11 @@ pub(crate) async fn characters(
     let pool = characters_pool(&state)?;
     let rows = sqlx::query_as::<_, CharacterListRow>(
         "SELECT c.guid, CAST(c.name AS CHAR) AS name, \
-         CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN s.level ELSE c.level END AS level, \
-         CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN s.race ELSE c.race END AS race, \
-         CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN s.class ELSE c.class END AS class, \
-         CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN 1 ELSE c.online END AS online, \
-         CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN s.money ELSE c.money END AS money \
+         CAST(CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN s.level ELSE c.level END AS SIGNED) AS level, \
+         CAST(CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN s.race ELSE c.race END AS SIGNED) AS race, \
+         CAST(CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN s.class ELSE c.class END AS SIGNED) AS class, \
+         CAST(CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN 1 ELSE c.online END AS SIGNED) AS online, \
+         CAST(CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN s.money ELSE c.money END AS SIGNED) AS money \
          FROM characters c LEFT JOIN shop_character_state s ON s.guid = c.guid \
          WHERE c.account = ? ORDER BY c.level DESC, c.name ASC",
     )
@@ -294,11 +317,11 @@ pub(crate) async fn characters(
             .map(|row| CharacterSummary {
                 guid: row.guid,
                 name: row.name,
-                level: row.level,
-                race: row.race,
-                class_id: row.class,
+                level: row.level.clamp(0, u8::MAX as i64) as u8,
+                race: row.race.clamp(0, u8::MAX as i64) as u8,
+                class_id: row.class.clamp(0, u8::MAX as i64) as u8,
                 online: row.online != 0,
-                money: row.money,
+                money: row.money.max(0) as u64,
             })
             .collect(),
     ))
