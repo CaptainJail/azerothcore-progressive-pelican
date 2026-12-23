@@ -1,6 +1,8 @@
 -- Forja del Reino — operación de tienda: estado en vivo, heartbeat, ajustes y auditoría.
 -- Aplicar como root después de 001_shop_tables.sql.
 
+SET NAMES utf8mb4;
+
 ALTER TABLE `acore_characters`.`shop_character_state`
   ADD COLUMN `level` TINYINT UNSIGNED NOT NULL DEFAULT 0 AFTER `money`,
   ADD COLUMN `race` TINYINT UNSIGNED NOT NULL DEFAULT 0 AFTER `level`,
