@@ -506,7 +506,7 @@ pub(crate) async fn save_catalog_item(
             "La descripción admite hasta 500 caracteres.",
         ));
     }
-    if payload.price_copper > 1_000_000_000_000 {
+    if payload.price_copper > 4_000_000_000 {
         return Err(ApiError::bad_request("El precio es demasiado alto."));
     }
     if payload.ref_id == 0 {

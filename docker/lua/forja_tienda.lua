@@ -169,7 +169,7 @@ local function ProcessOrders()
             kind = getText(result, 3),
             refId = getUInt(result, 4),
             quantity = getUInt(result, 5),
-            price = getUInt64(result, 6),
+            price = getUInt(result, 6),
             name = getText(result, 7),
         }
     until not result:NextRow()
