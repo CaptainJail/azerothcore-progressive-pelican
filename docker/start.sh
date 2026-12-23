@@ -521,7 +521,7 @@ RegisterPlayerEvent(31, OnCanUseItem)
 LUA
 
 # --- Tienda de monturas (ALE) ---------------------------------------------
-for tienda_lua in 00_tienda_monturas_datos.lua tienda_monturas.lua; do
+for tienda_lua in 00_tienda_monturas_datos.lua tienda_monturas.lua forja_tienda.lua; do
     if [[ -f "/opt/azerothcore/lua/${tienda_lua}" ]]; then
         cp -f "/opt/azerothcore/lua/${tienda_lua}" "${LUA_DIR}/${tienda_lua}" \
             || warn "No se pudo copiar el script de la tienda: ${tienda_lua}"

@@ -56,6 +56,7 @@ struct Session {
     expires_at: u64,
 }
 
+#[derive(Debug)]
 struct ApiError {
     status: StatusCode,
     message: String,

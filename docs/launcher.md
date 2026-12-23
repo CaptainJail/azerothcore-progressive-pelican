@@ -1,4 +1,4 @@
-# Launcher — Forja del Reino 0.4.0
+# Launcher — Forja del Reino 0.5.0
 
 Launcher de escritorio en **Tauri 2 + Rust** con interfaz **React + TypeScript**. Crea cuentas reales en el servidor, descarga el **juego completo** y los **parches** alojados en la VPS, y prepara la tienda de monturas. Sustituye al addon visual anterior.
 
@@ -71,6 +71,26 @@ Endpoints de distribución: `GET /api/v1/distribution/{perfil}/latest-game`, `GE
 - La contraseña se mantiene en memoria durante la sesión del launcher. La casilla **«Recordar contraseña en este PC»** del login la guarda opcionalmente como credencial genérica en el **Administrador de credenciales de Windows** (servicio `ForjaDelReino`, usuario de la cuenta) usando `keyring`. Si no se marca, se elimina la credencial guardada de ese usuario. Al reiniciar el launcher, Play recupera la contraseña desde Windows y sigue autenticando sin volver a pedirla.
 - Si no hay contraseña en memoria ni guardada, Jugar abre el juego con la cuenta precargada y pide escribir la contraseña en el cliente; nunca inventa ni expone la contraseña en el frontend.
 - En una instalación descargada por el launcher, el ejecutable debe venir incluido en el release (`wow.exe` en la raíz). El publisher incluye toda la carpeta de origen; los archivos de configuración de la cuenta se preparan localmente al pulsar Jugar.
+
+## Tienda multi-artículo, oro en la topbar y administración
+
+- La topbar muestra un **selector de personaje** con su nivel, estado y saldo en oro/plata/cobre. El personaje activo se guarda por cuenta en `localStorage` y lo comparten Inicio, Tienda y Cuenta. Sin personajes, la tienda queda desactivada.
+- La API amplía `GET /api/v1/characters` con `money` y `online`. Para personajes conectados usa `shop_character_state`, una foto del oro que el puente ALE actualiza cada 2 s; para desconectados lee `characters.money`.
+- El catálogo vive en `acore_characters.shop_items` y se siembra con 271 monturas desde la tienda anterior (`migrations/seed_mounts.sql`, precios por rareza y requisitos existentes). Cada producto tiene `kind` (`mount` o `item_mail`), categoría, icono, precio en cobre, referencia (hechizo/entry), cantidad, requisitos, estado y orden. Se pueden añadir más categorías y productos desde el panel sin cambiar código.
+- `POST /api/v1/shop/orders` crea un pedido con instantánea de precio y producto; la API valida cuenta, propiedad del personaje, requisitos, oro y compras duplicadas. Nunca confía en precios enviados por el launcher.
+- `docker/lua/forja_tienda.lua` procesa los pedidos dentro de worldserver tanto si el personaje está conectado como desconectado:
+  - Monturas: `LearnSpell`/`HasSpell`/`ModifyMoney` con el jugador conectado; `character_spell` + descuento atómico de `characters.money` si está desconectado.
+  - Resto de items: `SendMail` del juego (correo con el item) y descuento de oro, con devolución del oro si falla el envío.
+  - El estado del pedido queda en `shop_orders` (`pending`, `completed`, `failed` con motivo), visible en el historial y en el panel de administración.
+- El panel de **Administración** aparece en la barra lateral solo si la cuenta tiene nivel GM suficiente (`ADMIN_MIN_GMLEVEL`, por defecto 3) y ofrece catálogo (crear/editar/activar) y pedidos.
+- Validación de administrador: GM mínimo + contraseña de la cuenta escrita de nuevo + **TOTP de 6 dígitos** (Google Authenticator/Authy/1Password) + sesión administrativa en memoria de 15 minutos + bloqueo temporal tras 5 intentos fallidos. La primera inscripción 2FA exige además `ADMIN_ENROLLMENT_CODE` del VPS. El secreto TOTP se guarda cifrado con AES-256-GCM en `acore_auth.launcher_admin_totp` usando `ADMIN_TOTP_KEY` (32 bytes en hex); nunca se persiste el token de administrador en el launcher.
+
+### Configuración del servidor
+
+- Aplicar `services/launcher-api/migrations/001_shop_tables.sql` y después `seed_mounts.sql` (este último con `acore_characters` como base) como root.
+- Conceder al usuario de la API (`forja_api`) permisos `SELECT, INSERT, UPDATE, DELETE` en `shop_items`, `shop_orders` y `shop_character_state`; `SELECT` en `characters`, `character_spell`, `character_skills`, `character_achievement`, `mod_challenges_character`, `acore_world.item_template` y `acore_auth.account_access`; y `SELECT, INSERT, UPDATE, DELETE` en `launcher_admin_totp`.
+- Variables nuevas de la API: `WORLD_DATABASE_URL` (para validar `item_template`), `ADMIN_TOTP_KEY` (64 hex), `ADMIN_ENROLLMENT_CODE` (código largo aleatorio de un solo uso para inscribir la primera 2FA) y opcional `ADMIN_MIN_GMLEVEL=3`.
+- El script `forja_tienda.lua` debe estar en `/home/container/lua_scripts` y cargarse en el arranque del worldserver. `docker/start.sh` ya lo copia desde la imagen (`docker/lua/forja_tienda.lua`) junto a los scripts de la tienda antigua.
 
 ## Subir el juego y los parches a la VPS
 

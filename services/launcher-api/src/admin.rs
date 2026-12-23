@@ -607,21 +607,38 @@ pub(crate) async fn orders(
     Ok(Json(shop::admin_orders(&state).await?))
 }
 
-// Evita avisos de código no usado cuando el catálogo viaja sin requisitos.
-#[allow(dead_code)]
-fn _requirements_type_check(value: Requirements) -> Requirements {
-    value
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-#[allow(dead_code)]
-fn _parse_requirements_type_check(raw: Option<&str>) -> Requirements {
-    parse_requirements(raw)
-}
+    #[test]
+    fn totp_matches_rfc_6238_vector() {
+        // RFC 6238 Apéndice B: secreto ASCII "12345678901234567890", T=59 → 94287082.
+        let secret = BASE32_NOPAD
+            .decode(b"GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ")
+            .unwrap();
+        assert_eq!(totp_for_counter(&secret, 1), 287082);
+    }
 
-#[allow(dead_code)]
-fn _totp_test_helper(secret: &str, code: &str) -> bool {
-    verify_totp(secret, code)
-}
+    #[test]
+    fn totp_rejects_wrong_code_and_wrong_secret() {
+        let secret = BASE32_NOPAD.encode(&[7_u8; 20]);
+        assert!(
+            !verify_totp(&secret, "000000")
+                || totp_for_counter(&[7_u8; 20], now_seconds() / 30) == 0
+        );
+        assert!(!verify_totp("not-a-valid-secret", "123456"));
+    }
 
-#[allow(dead_code)]
-fn _type_check_session(_: &Arc<Mutex<HashMap<String, AdminSession>>>) {}
+    #[test]
+    fn admin_secret_roundtrips_with_aes_gcm() {
+        let key = [0x42_u8; 32];
+        let (encrypted, nonce) = encrypt_secret(&key, "JBSWY3DPEHPK3PXP").unwrap();
+        assert_ne!(encrypted, b"JBSWY3DPEHPK3PXP");
+        assert_eq!(
+            decrypt_secret(&key, &encrypted, &nonce).unwrap(),
+            "JBSWY3DPEHPK3PXP"
+        );
+        assert!(decrypt_secret(&[0x43_u8; 32], &encrypted, &nonce).is_err());
+    }
+}
