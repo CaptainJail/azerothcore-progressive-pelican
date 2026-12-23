@@ -596,7 +596,7 @@ pub(crate) async fn save_catalog_item(
     .await
     .map_err(|error| ApiError::internal(format!("No se pudo guardar el producto: {error}")))?;
     let row = sqlx::query_as::<_, CatalogRow>(
-        "SELECT sku, kind, name, description, category, icon, price_copper, ref_id, quantity, requirements, enabled, sort_order FROM shop_items WHERE sku = ? LIMIT 1",
+        "SELECT sku, kind, name, description, category, icon, preview_entry, preview_display_id, price_copper, ref_id, quantity, requirements, enabled, sort_order FROM shop_items WHERE sku = ? LIMIT 1",
     )
     .bind(&sku)
     .fetch_one(pool)

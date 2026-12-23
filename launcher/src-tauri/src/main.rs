@@ -12,6 +12,7 @@ use serde_json::Value;
 
 mod distribution;
 mod game_launch;
+mod viewer;
 
 #[derive(Serialize, Deserialize)]
 struct Health {
@@ -244,7 +245,10 @@ fn main() {
             game_default_path,
             save_game_credentials,
             forget_game_credentials,
-            launch_game
+            launch_game,
+            viewer::viewer_status,
+            viewer::viewer_prepare,
+            viewer::viewer_stop
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar Forja del Reino");

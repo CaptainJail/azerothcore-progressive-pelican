@@ -37,6 +37,9 @@
       "icons/icon.ico"
     ],
     "shortDescription": "Launcher del reino",
-    "longDescription": "Launcher de Forja del Reino: cuenta del servidor, parches y tienda."
+    "longDescription": "Launcher de Forja del Reino: cuenta del servidor, parches y tienda.",
+    "resources": [
+      "resources/viewer/**/*"
+    ]
   }
 }

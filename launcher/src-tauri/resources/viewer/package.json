@@ -1,0 +1,8 @@
+{
+  "name": "forja-viewer-sidecar",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@roboto_/wotlk-viewer-server": "1.1.2"
+  }
+}

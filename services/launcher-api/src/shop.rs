@@ -73,6 +73,8 @@ pub(crate) struct CatalogRow {
     pub description: Option<String>,
     pub category: String,
     pub icon: String,
+    pub preview_entry: Option<u32>,
+    pub preview_display_id: Option<u32>,
     pub price_copper: u64,
     pub ref_id: u32,
     pub quantity: u32,
@@ -90,6 +92,7 @@ pub struct ShopItemView {
     pub description: Option<String>,
     pub category: String,
     pub icon: String,
+    pub preview_display_id: Option<u32>,
     pub price_copper: u64,
     pub ref_id: u32,
     pub quantity: u32,
@@ -482,9 +485,9 @@ pub(crate) async fn load_catalog_rows(
 ) -> Result<Vec<CatalogRow>, ApiError> {
     let pool = pool_for_catalog(state)?;
     let sql = if include_disabled {
-        "SELECT sku, kind, name, description, category, icon, price_copper, ref_id, quantity, requirements, enabled, sort_order FROM shop_items ORDER BY sort_order ASC, name ASC"
+        "SELECT sku, kind, name, description, category, icon, preview_entry, preview_display_id, price_copper, ref_id, quantity, requirements, enabled, sort_order FROM shop_items ORDER BY sort_order ASC, name ASC"
     } else {
-        "SELECT sku, kind, name, description, category, icon, price_copper, ref_id, quantity, requirements, enabled, sort_order FROM shop_items WHERE enabled = 1 ORDER BY sort_order ASC, name ASC"
+        "SELECT sku, kind, name, description, category, icon, preview_entry, preview_display_id, price_copper, ref_id, quantity, requirements, enabled, sort_order FROM shop_items WHERE enabled = 1 ORDER BY sort_order ASC, name ASC"
     };
     sqlx::query_as::<_, CatalogRow>(sql)
         .fetch_all(pool)
@@ -505,6 +508,7 @@ pub(crate) fn view_for(
         description: row.description.clone(),
         category: row.category.clone(),
         icon: row.icon.clone(),
+        preview_display_id: row.preview_display_id,
         price_copper: row.price_copper,
         ref_id: row.ref_id,
         quantity: row.quantity,
@@ -596,7 +600,7 @@ pub(crate) async fn create_order(
     }
     let sku = payload.sku.trim();
     let row = sqlx::query_as::<_, CatalogRow>(
-        "SELECT sku, kind, name, description, category, icon, price_copper, ref_id, quantity, requirements, enabled, sort_order FROM shop_items WHERE sku = ? AND enabled = 1 LIMIT 1",
+        "SELECT sku, kind, name, description, category, icon, preview_entry, preview_display_id, price_copper, ref_id, quantity, requirements, enabled, sort_order FROM shop_items WHERE sku = ? AND enabled = 1 LIMIT 1",
     )
     .bind(sku)
     .fetch_optional(pool)

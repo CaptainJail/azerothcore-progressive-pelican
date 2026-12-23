@@ -54,6 +54,7 @@ export interface ShopItem {
   description: string | null;
   category: string;
   icon: string;
+  previewDisplayId: number | null;
   priceCopper: number;
   refId: number;
   quantity: number;
@@ -114,6 +115,13 @@ export interface AdminSettings {
 export interface OrderActionResponse {
   ok: boolean;
   message: string;
+}
+
+export interface ViewerStatus {
+  state: "missing" | "preparing" | "ready" | "error" | "unavailable" | string;
+  baseUrl: string | null;
+  message: string | null;
+  cacheDir: string | null;
 }
 
 export interface ShopOrder {

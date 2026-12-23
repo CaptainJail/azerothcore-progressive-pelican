@@ -3,18 +3,20 @@ import type { CharacterSummary, ShopItem } from "../../types";
 import { Panel } from "../ui/Panel";
 import { Button } from "../ui/Button";
 import { MoneyAmount } from "../ui/MoneyAmount";
+import { ModelPreview } from "./ModelPreview";
 
 interface ShopDetailPanelProps {
   item: ShopItem | null;
   character: CharacterSummary | null;
   busy: boolean;
   storeReady: boolean;
+  gamePath: string;
   orderMessage: { kind: "pending" | "success" | "error"; text: string } | null;
   onBuy: () => void;
 }
 
 /** Panel de detalle del producto seleccionado y confirmación de compra. */
-export function ShopDetailPanel({ item, character, busy, storeReady, orderMessage, onBuy }: ShopDetailPanelProps) {
+export function ShopDetailPanel({ item, character, busy, storeReady, gamePath, orderMessage, onBuy }: ShopDetailPanelProps) {
   if (!item) {
     return (
       <Panel className="shop-detail-panel shop-detail-empty">
@@ -36,6 +38,7 @@ export function ShopDetailPanel({ item, character, busy, storeReady, orderMessag
         </div>
       </div>
       <p className="shop-detail-description">{item.description || (item.kind === "mount" ? "Se aprenderá como montura en tu personaje." : "Se entregará por correo del juego a tu personaje.")}</p>
+      <ModelPreview item={item} gamePath={gamePath} />
 
       <dl className="shop-detail-facts">
         <div><dt>Precio</dt><dd><MoneyAmount copper={item.priceCopper} /></dd></div>

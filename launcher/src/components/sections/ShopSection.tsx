@@ -13,6 +13,7 @@ import { ShopDetailPanel } from "../shop/ShopDetailPanel";
 interface ShopSectionProps {
   apiUrl: string;
   token: string;
+  gamePath: string;
   selectedCharacter: CharacterSummary | null;
   onRefreshCharacters: () => Promise<void> | void;
 }
@@ -27,7 +28,7 @@ function formatOrderDate(value: string | null): string {
 const sleep = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
 
 /** Tienda del reino: catálogo, oro del personaje seleccionado, compra y seguimiento. */
-export function ShopSection({ apiUrl, token, selectedCharacter, onRefreshCharacters }: ShopSectionProps) {
+export function ShopSection({ apiUrl, token, gamePath, selectedCharacter, onRefreshCharacters }: ShopSectionProps) {
   const [catalog, setCatalog] = useState<ShopCatalogResponse | null>(null);
   const [history, setHistory] = useState<ShopOrder[]>([]);
   const [loading, setLoading] = useState(true);
@@ -193,7 +194,7 @@ export function ShopSection({ apiUrl, token, selectedCharacter, onRefreshCharact
           )}
         </div>
         <aside className="shop-detail-column" aria-label="Detalle de compra">
-          <ShopDetailPanel item={selectedItem} character={selectedCharacter} busy={busy} storeReady={storeReady} orderMessage={orderMessage} onBuy={() => void handleBuy()} />
+          <ShopDetailPanel item={selectedItem} character={selectedCharacter} busy={busy} storeReady={storeReady} gamePath={gamePath} orderMessage={orderMessage} onBuy={() => void handleBuy()} />
         </aside>
       </div>
 

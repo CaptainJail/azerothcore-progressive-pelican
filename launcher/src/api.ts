@@ -22,6 +22,7 @@ import type {
   ShopItem,
   ShopOrder,
   SyncReport,
+  ViewerStatus,
 } from "./types";
 
 const env = import.meta.env;
@@ -313,6 +314,18 @@ export async function adminRenameCategory(baseUrl: string, token: string, adminT
     headers: { ...authHeaders(token, adminToken), "Content-Type": "application/json" },
     body: JSON.stringify({ from, to }),
   });
+}
+
+/* ------------------------- Vista previa 3D local ------------------------- */
+
+export async function getViewerStatus(gamePath: string): Promise<ViewerStatus> {
+  if (!isTauri()) return { state: "unavailable", baseUrl: null, message: "La vista 3D solo está disponible en la aplicación de escritorio.", cacheDir: null };
+  return tauriCall<ViewerStatus>("viewer_status", { gamePath });
+}
+
+export async function prepareViewer(gamePath: string): Promise<ViewerStatus> {
+  if (!isTauri()) return { state: "unavailable", baseUrl: null, message: "La vista 3D solo está disponible en la aplicación de escritorio.", cacheDir: null };
+  return tauriCall<ViewerStatus>("viewer_prepare", { gamePath });
 }
 
 export async function chooseGameDirectory(): Promise<string | null> {
