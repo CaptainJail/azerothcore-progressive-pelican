@@ -145,7 +145,7 @@ pub(crate) async fn character_info(
 ) -> Result<CharacterInfo, ApiError> {
     let pool = characters_pool(state)?;
     let row = sqlx::query_as::<_, CharacterInfo>(
-        "SELECT c.guid, c.name, c.level, c.race, c.class AS class_id, \
+        "SELECT c.guid, CAST(c.name AS CHAR) AS name, c.level, c.race, c.class AS class_id, \
          CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN 1 ELSE 0 END AS online, \
          CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN s.money ELSE c.money END AS money, \
          c.account \
@@ -185,7 +185,7 @@ pub(crate) async fn characters(
     let (_, account) = super::session_account(&state, &headers).await?;
     let pool = characters_pool(&state)?;
     let rows = sqlx::query_as::<_, CharacterListRow>(
-        "SELECT c.guid, c.name, c.level, c.race, c.class, \
+        "SELECT c.guid, CAST(c.name AS CHAR) AS name, c.level, c.race, c.class, \
          CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN 1 ELSE c.online END AS online, \
          CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN s.money ELSE c.money END AS money \
          FROM characters c LEFT JOIN shop_character_state s ON s.guid = c.guid \
