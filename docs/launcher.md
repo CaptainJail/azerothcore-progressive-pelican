@@ -1,4 +1,4 @@
-# Launcher — Forja del Reino 0.5.1
+# Launcher — Forja del Reino 0.6.0
 
 Launcher de escritorio en **Tauri 2 + Rust** con interfaz **React + TypeScript**. Crea cuentas reales en el servidor, descarga el **juego completo** y los **parches** alojados en la VPS, y prepara la tienda de monturas. Sustituye al addon visual anterior.
 
@@ -92,6 +92,16 @@ Endpoints de distribución: `GET /api/v1/distribution/{perfil}/latest-game`, `GE
 - Conceder al usuario de la API (`forja_api`) permisos `SELECT, INSERT, UPDATE, DELETE` en `shop_items`, `shop_orders` y `shop_character_state`; `SELECT` en `characters`, `character_spell`, `character_skills`, `character_achievement`, `mod_challenges_character`, `acore_world.item_template` y `acore_auth.account_access`; y `SELECT, INSERT, UPDATE, DELETE` en `launcher_admin_totp`.
 - Variables nuevas de la API: `WORLD_DATABASE_URL` (para validar `item_template`), `ADMIN_TOTP_KEY` (64 hex), `ADMIN_ENROLLMENT_CODE` (código largo aleatorio de un solo uso para inscribir la primera 2FA) y opcional `ADMIN_MIN_GMLEVEL=3`.
 - El script `forja_tienda.lua` debe estar en `/home/container/lua_scripts` y cargarse en el arranque del worldserver. `docker/start.sh` ya lo copia desde la imagen (`docker/lua/forja_tienda.lua`); la tienda in-game antigua fue retirada.
+
+## Vista previa 3D local, administración ampliada y responsive (0.6.0)
+
+- **Vista previa 3D**: la ficha de la tienda renderiza monturas (y objetos con modelo) con `@roboto_/wotlk-viewer-core` + `@roboto_/wotlk-viewer-react` sobre three.js. Usa los MPQ del cliente instalado: la primera vez extrae el cliente a `%LOCALAPPDATA%\ForjaDelReino\wow-viewer-data` mediante el sidecar Node incluido en `resources/viewer` y lo sirve en un servidor local de solo lectura (`127.0.0.1`). Si el cliente no está instalado, el artículo no tiene modelo o falta Node.js, se muestra un aviso y se conserva el icono. Los assets nunca se suben a la VPS.
+- `shop_items.preview_entry` y `preview_display_id` (migración `003_shop_preview_ids.sql`) resuelven las 271 monturas actuales contra `acore_world.creature_template_model`. La caché se invalida si cambia la carpeta del cliente.
+- **Estado en vivo**: `shop_character_state` incluye nivel, raza, clase y jinete actualizados por ALE; la API los usa para la disponibilidad de personajes conectados. `shop_bridge_heartbeat` alimenta el estado del puente en el catálogo y en el panel.
+- **Operación**: `shop_settings` permite activar/desactivar la tienda y personalizar asunto/cuerpo del correo (`{item}`, `{quantity}`). `shop_admin_audit` registra las acciones administrativas.
+- **Panel**: pestañas Resumen (métricas, puente, más vendidos, auditoría), Catálogo (altas/edición, activación masiva, borrado seguro si no hay pedidos), Pedidos (filtros, reintento de fallidos, cancelación de pendientes) y Ajustes (mantenimiento, correo, renombrar categorías).
+- **Responsive**: se revisaron anchos 1280, 1024, 900, 768, 640 y 480 px sin desbordamiento horizontal; la ventana mínima de Tauri baja a 820×540.
+- La antigua tienda in-game, su addon y su configuración se retiraron del repositorio y del cliente; `start.sh` limpia restos antiguos en el volumen del juego.
 
 ## Subir el juego y los parches a la VPS
 

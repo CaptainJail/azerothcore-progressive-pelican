@@ -1,4 +1,4 @@
-# Forja del Reino — Launcher 0.5.1
+# Forja del Reino — Launcher 0.6.0
 
 Launcher de escritorio del reino: crea y usa tu cuenta del servidor, descarga el juego completo y los parches alojados en la VPS, y servirá como acceso a la tienda de monturas.
 
@@ -27,8 +27,8 @@ npx tauri build --bundles nsis
 ```
 
 - Ejecutable release: `src-tauri/target/release/forja-launcher.exe`.
-- Instalador NSIS: `src-tauri/target/release/bundle/nsis/Forja del Reino_0.5.1_x64-setup.exe`.
-- Copia versionada para distribuir: `../dist/ForjaDelReino-0.5.1-x64-setup.exe`.
+- Instalador NSIS: `src-tauri/target/release/bundle/nsis/Forja del Reino_0.6.0_x64-setup.exe`.
+- Copia versionada para distribuir: `../dist/ForjaDelReino-0.6.0-x64-setup.exe`.
 
 La API se configura en **Ajustes** o con `VITE_API_BASE_URL` al compilar. Por defecto usa `https://coolify.weepluz.online/launcher-api`.
 
@@ -54,6 +54,12 @@ La API se configura en **Ajustes** o con `VITE_API_BASE_URL` al compilar. Por de
 - Las monturas se aprenden y el resto de items llega por correo del juego, tanto con el personaje conectado como desconectado. El puente ALE es la única pieza que modifica oro, hechizos y correo.
 - Las cuentas con GM suficiente ven **Admin** en el sidebar. El panel exige contraseña + TOTP (y código de inscripción del VPS la primera vez) y permite crear/editar productos y revisar pedidos.
 - Despliegue de base de datos y variables nuevas: ver `docs/launcher.md`, sección «Tienda multi-artículo, oro en la topbar y administración».
+
+## Vista previa 3D y panel ampliado (0.6.0)
+
+- La ficha de producto muestra una vista 3D local generada desde los MPQ del cliente instalado. La primera vez prepara una caché en `%LOCALAPPDATA%\ForjaDelReino\wow-viewer-data`; requiere Node.js 22+ disponible en el PATH. Sin cliente o sin modelo se muestra un fallback.
+- El panel de administración incluye Resumen, Catálogo con selección masiva y borrado seguro, Pedidos con reintento/cancelación, Ajustes de mantenimiento/correo y renombrado de categorías, además de auditoría.
+- Las dependencias del sidecar del visor se instalan con `npm install --omit=dev` dentro de `src-tauri/resources/viewer` antes de compilar el instalador.
 
 Detalles completos en [docs/launcher.md](../docs/launcher.md).
 

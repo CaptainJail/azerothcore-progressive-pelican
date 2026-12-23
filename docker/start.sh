@@ -523,6 +523,8 @@ LUA
 # --- Tienda del launcher (ALE) ---------------------------------------------
 # La tienda in-game antigua fue retirada; solo se carga el puente de la tienda
 # del launcher, que procesa los pedidos de shop_orders.
+rm -rf "${LUA_DIR}/00_tienda_monturas_datos.lua" "${LUA_DIR}/tienda_monturas.lua" \
+    "${CONFIG_DIR}/tienda_monturas.conf"
 if [[ -f "/opt/azerothcore/lua/forja_tienda.lua" ]]; then
     cp -f "/opt/azerothcore/lua/forja_tienda.lua" "${LUA_DIR}/forja_tienda.lua" \
         || warn "No se pudo copiar el puente de la tienda del launcher"
