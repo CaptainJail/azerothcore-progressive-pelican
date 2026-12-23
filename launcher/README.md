@@ -1,4 +1,4 @@
-# Forja del Reino — Launcher 0.6.2
+# Forja del Reino — Launcher 0.6.3
 
 Launcher de escritorio del reino: crea y usa tu cuenta del servidor, descarga el juego completo y los parches alojados en la VPS, y servirá como acceso a la tienda de monturas.
 
@@ -27,8 +27,8 @@ npx tauri build --bundles nsis
 ```
 
 - Ejecutable release: `src-tauri/target/release/forja-launcher.exe`.
-- Instalador NSIS: `src-tauri/target/release/bundle/nsis/Forja del Reino_0.6.2_x64-setup.exe`.
-- Copia versionada para distribuir: `../dist/ForjaDelReino-0.6.2-x64-setup.exe`.
+- Instalador NSIS: `src-tauri/target/release/bundle/nsis/Forja del Reino_0.6.3_x64-setup.exe`.
+- Copia versionada para distribuir: `../dist/ForjaDelReino-0.6.3-x64-setup.exe`.
 
 La API se configura en **Ajustes** o con `VITE_API_BASE_URL` al compilar. Por defecto usa `https://coolify.weepluz.online/launcher-api`.
 
@@ -61,7 +61,7 @@ La API se configura en **Ajustes** o con `VITE_API_BASE_URL` al compilar. Por de
 - El panel de administración incluye Resumen, Catálogo con selección masiva y borrado seguro, Pedidos con reintento/cancelación, Ajustes de mantenimiento/correo y renombrado de categorías, además de auditoría.
 - Las dependencias del sidecar del visor se instalan con `npm install --omit=dev` dentro de `src-tauri/resources/viewer` antes de compilar el instalador.
 
-## Estabilidad de la tienda (0.6.2)
+## Estabilidad de la tienda (0.6.3)
 
 - La vista 3D es bajo demanda: botón «Ver modelo 3D»; entrar en la tienda ya no inicia WebGL ni el servidor de modelos.
 - Rejilla paginada de 24 artículos, video de fondo oculto mientras hay un canvas 3D activo y `ErrorBoundary` para errores de render.

@@ -6,6 +6,7 @@ import type { ShopItem, ViewerStatus } from "../../types";
 import { getViewerStatus, prepareViewer } from "../../api";
 import { errorMessage } from "../../utils/format";
 import { Button } from "../ui/Button";
+import { ErrorBoundary } from "../ui/ErrorBoundary";
 
 interface ModelPreviewProps {
   item: ShopItem;
@@ -13,6 +14,19 @@ interface ModelPreviewProps {
 }
 
 const sleep = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
+
+function isWebGLAvailable(): boolean {
+  try {
+    const canvas = document.createElement("canvas");
+    const context = canvas.getContext("webgl2") || canvas.getContext("webgl") || canvas.getContext("experimental-webgl");
+    if (!context) return false;
+    const extension = (context as WebGLRenderingContext).getExtension("WEBGL_lose_context");
+    extension?.loseContext();
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** Vista previa 3D local usando los MPQ del cliente instalado; si no hay modelo, cae al icono. */
 export function ModelPreview({ item, gamePath }: ModelPreviewProps) {
@@ -24,6 +38,7 @@ export function ModelPreview({ item, gamePath }: ModelPreviewProps) {
   const [modelLoading, setModelLoading] = useState(false);
   const [modelError, setModelError] = useState<string | null>(null);
   const [requested, setRequested] = useState(false);
+  const [webglAvailable] = useState(isWebGLAvailable);
 
   useEffect(() => {
     setRequested(false);
@@ -80,6 +95,15 @@ export function ModelPreview({ item, gamePath }: ModelPreviewProps) {
     );
   }
 
+  if (!webglAvailable) {
+    return (
+      <div className="model-preview-fallback model-preview-error">
+        <Box size={18} aria-hidden="true" />
+        <span>La vista previa 3D no está disponible en este entorno porque WebGL está desactivado o no es compatible. La tienda y las compras siguen funcionando.</span>
+      </div>
+    );
+  }
+
   if (!requested) {
     return (
       <div className="model-preview-cta">
@@ -123,6 +147,12 @@ export function ModelPreview({ item, gamePath }: ModelPreviewProps) {
   }
 
   return (
+    <ErrorBoundary fallback={
+      <div className="model-preview-fallback model-preview-error">
+        <Box size={18} aria-hidden="true" />
+        <span>No se pudo iniciar el render WebGL de la vista previa 3D. La tienda y las compras siguen funcionando.</span>
+      </div>
+    }>
     <div className="model-preview">
       <WowViewer background={0x08101c} antialias className="model-preview-canvas">
         {item.kind === "mount" && displayId ? (
@@ -148,5 +178,6 @@ export function ModelPreview({ item, gamePath }: ModelPreviewProps) {
       {modelLoading && <div className="model-preview-overlay"><LoaderCircle size={18} className="spin" aria-hidden="true" /><span>Cargando modelo…</span></div>}
       <div className="model-preview-hint"><Rotate3D size={13} aria-hidden="true" /><span>Arrastra para girar · rueda para acercar</span></div>
     </div>
+    </ErrorBoundary>
   );
 }

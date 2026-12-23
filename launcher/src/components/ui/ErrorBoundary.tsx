@@ -3,6 +3,7 @@ import { AlertTriangle, RotateCcw } from "lucide-react";
 
 interface ErrorBoundaryProps {
   children: ReactNode;
+  fallback?: ReactNode;
 }
 
 interface ErrorBoundaryState {
@@ -23,6 +24,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   render() {
     if (!this.state.error) return this.props.children;
+    if (this.props.fallback) return this.props.fallback;
     const details = `${this.state.error.message}\n${this.state.error.stack || ""}`.trim();
     return (
       <div className="ui-error-boundary" role="alert">
