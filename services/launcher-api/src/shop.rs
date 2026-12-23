@@ -223,8 +223,8 @@ async fn has_any_achievement(state: &AppState, guid: u32, ids: &[u32]) -> Result
     }
     let pool = characters_pool(state)?;
     for id in ids {
-        let exists: Option<(u8,)> = sqlx::query_as(
-            "SELECT 1 FROM character_achievement WHERE guid = ? AND achievement = ? LIMIT 1",
+        let exists: Option<(u32,)> = sqlx::query_as(
+            "SELECT achievement FROM character_achievement WHERE guid = ? AND achievement = ? LIMIT 1",
         )
         .bind(guid)
         .bind(*id)
@@ -264,7 +264,7 @@ pub(crate) async fn evaluate_item(
     }
     if req.req_kind == "hardcore" {
         let pool = characters_pool(state)?;
-        let row: Option<(u8,)> = sqlx::query_as("SELECT 1 FROM mod_challenges_character WHERE guid = ? AND challenge = 1 AND state = 2 LIMIT 1")
+        let row: Option<(u32,)> = sqlx::query_as("SELECT guid FROM mod_challenges_character WHERE guid = ? AND challenge = 1 AND state = 2 LIMIT 1")
             .bind(info.guid)
             .fetch_optional(pool)
             .await
@@ -369,21 +369,20 @@ async fn requirement_text_with_state(
 async fn is_owned(state: &AppState, guid: u32, row: &CatalogRow) -> Result<bool, ApiError> {
     let pool = characters_pool(state)?;
     if row.kind == "mount" {
-        let known: Option<(u8,)> =
-            sqlx::query_as("SELECT 1 FROM character_spell WHERE guid = ? AND spell = ? LIMIT 1")
-                .bind(guid)
-                .bind(row.ref_id)
-                .fetch_optional(pool)
-                .await
-                .map_err(|error| {
-                    ApiError::internal(format!("No se pudo comprobar la montura: {error}"))
-                })?;
+        let known: Option<(u32,)> = sqlx::query_as(
+            "SELECT spell FROM character_spell WHERE guid = ? AND spell = ? LIMIT 1",
+        )
+        .bind(guid)
+        .bind(row.ref_id)
+        .fetch_optional(pool)
+        .await
+        .map_err(|error| ApiError::internal(format!("No se pudo comprobar la montura: {error}")))?;
         if known.is_some() {
             return Ok(true);
         }
     }
-    let bought: Option<(u8,)> = sqlx::query_as(
-        "SELECT 1 FROM shop_orders WHERE guid = ? AND sku = ? AND status = 'completed' LIMIT 1",
+    let bought: Option<(u64,)> = sqlx::query_as(
+        "SELECT id FROM shop_orders WHERE guid = ? AND sku = ? AND status = 'completed' LIMIT 1",
     )
     .bind(guid)
     .bind(&row.sku)

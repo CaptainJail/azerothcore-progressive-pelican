@@ -134,21 +134,23 @@ fn decrypt_secret(key: &[u8; 32], encrypted: &[u8], nonce: &[u8]) -> Result<Stri
 /* --------------------------- Administrador ------------------------------- */
 
 pub(crate) async fn is_admin(state: &AppState, account_id: u32) -> Result<bool, ApiError> {
-    let row: Option<(u8,)> = sqlx::query_as("SELECT MAX(gmlevel) FROM account_access WHERE id = ?")
-        .bind(account_id)
-        .fetch_optional(&state.auth_pool)
-        .await
-        .map_err(|error| {
-            ApiError::internal(format!(
-                "No se pudo comprobar el nivel de administrador: {error}"
-            ))
-        })?;
+    let row: Option<(u64,)> = sqlx::query_as(
+        "SELECT CAST(COALESCE(MAX(gmlevel), 0) AS UNSIGNED) FROM account_access WHERE id = ?",
+    )
+    .bind(account_id)
+    .fetch_optional(&state.auth_pool)
+    .await
+    .map_err(|error| {
+        ApiError::internal(format!(
+            "No se pudo comprobar el nivel de administrador: {error}"
+        ))
+    })?;
     Ok(row.map(|value| value.0).unwrap_or(0) >= state.admin_min_gmlevel)
 }
 
 pub(crate) async fn totp_enrolled(state: &AppState, account_id: u32) -> Result<bool, ApiError> {
-    let row: Option<(u8,)> =
-        sqlx::query_as("SELECT 1 FROM launcher_admin_totp WHERE account_id = ? LIMIT 1")
+    let row: Option<(u32,)> =
+        sqlx::query_as("SELECT account_id FROM launcher_admin_totp WHERE account_id = ? LIMIT 1")
             .bind(account_id)
             .fetch_optional(&state.auth_pool)
             .await
