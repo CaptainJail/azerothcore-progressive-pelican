@@ -37,7 +37,7 @@ export function NextSteps({ account, gamePath, onNavigate }: NextStepsProps) {
           <span className="step-mark">3</span>
           <div>
             <strong>Descarga el juego y sus parches</strong>
-            <p>El cliente completo y las actualizaciones se alojan en la VPS. La tienda de monturas se conectará en la siguiente fase.</p>
+          <p>El cliente completo y las actualizaciones se alojan en la VPS. La tienda del reino ya permite comprar monturas y otros objetos con el oro de tu personaje.</p>
           </div>
         </li>
       </ol>
