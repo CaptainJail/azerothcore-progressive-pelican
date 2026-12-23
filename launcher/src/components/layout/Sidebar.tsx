@@ -1,4 +1,4 @@
-import { Download, Home, LogOut, ShoppingBag, Users } from "lucide-react";
+import { Download, Home, LogOut, ShieldCheck, ShoppingBag, Users } from "lucide-react";
 import type { AuthSession, GameStatus, Health, RealmStatus, Section } from "../../types";
 import { SERVER_NAME } from "../../constants";
 import { BrandLogo } from "../BrandLogo";
@@ -11,6 +11,7 @@ interface SidebarProps {
   realm: RealmStatus | null;
   section: Section;
   gameStatus: GameStatus | null;
+  isAdmin: boolean;
   launching: boolean;
   onPlay: () => void;
   onNavigate: (section: Section) => void;
@@ -25,7 +26,7 @@ const NAV_ITEMS: Array<{ target: Section; label: string; icon: typeof Home }> = 
 ];
 
 /** Barra lateral: marca, navegación, estado y cuenta conectada. */
-export function Sidebar({ session, health, realm, section, gameStatus, launching, onPlay, onNavigate, onLogout }: SidebarProps) {
+export function Sidebar({ session, health, realm, section, gameStatus, isAdmin, launching, onPlay, onNavigate, onLogout }: SidebarProps) {
   const apiState = health?.ok ? "online" : "offline";
   const worldState = realm?.world === true ? "online" : realm?.world === false ? "offline" : "unknown";
   return (
@@ -36,7 +37,7 @@ export function Sidebar({ session, health, realm, section, gameStatus, launching
       </div>
 
       <nav className="side-nav" aria-label="Secciones del launcher">
-        {NAV_ITEMS.map((item) => {
+        {(isAdmin ? [...NAV_ITEMS, { target: "admin" as Section, label: "Admin", icon: ShieldCheck }] : NAV_ITEMS).map((item) => {
           const Icon = item.icon;
           const active = section === item.target;
           return (

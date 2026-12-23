@@ -32,6 +32,75 @@ export interface CharacterSummary {
   race: number;
   class: number;
   online: boolean;
+  money: number;
+}
+
+export interface ShopRequirements {
+  level: number;
+  riding: number;
+  raceMask: number;
+  classMask: number;
+  profSkill: number;
+  profRank: number;
+  reqKind: string;
+  reqIds: number[];
+  reqLabel: string;
+}
+
+export interface ShopItem {
+  sku: string;
+  kind: "mount" | "item_mail" | string;
+  name: string;
+  description: string | null;
+  category: string;
+  icon: string;
+  priceCopper: number;
+  refId: number;
+  quantity: number;
+  requirements: ShopRequirements;
+  enabled: boolean;
+  sortOrder: number;
+  owned: boolean;
+  available: boolean;
+  reason: string | null;
+}
+
+export interface ShopCatalogResponse {
+  items: ShopItem[];
+  categories: string[];
+  character: CharacterSummary | null;
+}
+
+export interface ShopOrder {
+  id: number;
+  guid: number;
+  characterName: string;
+  sku: string;
+  itemName: string;
+  kind: string;
+  refId: number;
+  quantity: number;
+  priceCopper: number;
+  status: "pending" | "processing" | "completed" | "failed" | string;
+  error: string | null;
+  createdAt: string | null;
+  processedAt: string | null;
+}
+
+export interface AdminPermissions {
+  isAdmin: boolean;
+  totpEnrolled: boolean;
+  minGmlevel: number;
+}
+
+export interface AdminEnrollResponse {
+  secret: string;
+  otpauthUri: string;
+}
+
+export interface AdminUnlockResponse {
+  adminToken: string;
+  expiresAt: number;
 }
 
 export interface ReleaseFile {
@@ -95,4 +164,4 @@ export interface LaunchResult {
 }
 
 export type AuthMode = "login" | "register";
-export type Section = "home" | "patches" | "shop" | "account" | "settings";
+export type Section = "home" | "patches" | "shop" | "account" | "settings" | "admin";

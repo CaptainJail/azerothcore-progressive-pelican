@@ -1,18 +1,19 @@
-import type { AuthSession } from "../../types";
-import { useCharacters } from "../../hooks/useCharacters";
+import type { AuthSession, CharacterSummary } from "../../types";
 import { SectionIntro } from "../ui/SectionIntro";
 import { AccountFactsCard } from "../account/AccountFactsCard";
 import { CharacterListCard } from "../account/CharacterListCard";
 
 interface AccountSectionProps {
   session: AuthSession;
-  apiUrl: string;
+  characters: CharacterSummary[] | null;
+  loading: boolean;
+  error: string | null;
+  onReload: () => void;
   onLogout: () => void;
 }
 
 /** Sección de cuenta: credenciales y personajes asociados. */
-export function AccountSection({ session, apiUrl, onLogout }: AccountSectionProps) {
-  const { characters, loading, error, reload } = useCharacters(apiUrl, session.token);
+export function AccountSection({ session, characters, loading, error, onReload, onLogout }: AccountSectionProps) {
   return (
     <div className="section-stack">
       <SectionIntro
@@ -22,7 +23,7 @@ export function AccountSection({ session, apiUrl, onLogout }: AccountSectionProp
       />
       <div className="two-column-grid account-grid">
         <AccountFactsCard session={session} onLogout={onLogout} />
-        <CharacterListCard characters={characters} loading={loading} error={error} onReload={() => void reload()} />
+        <CharacterListCard characters={characters} loading={loading} error={error} onReload={onReload} />
       </div>
     </div>
   );

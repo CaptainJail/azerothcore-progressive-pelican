@@ -1,0 +1,627 @@
+use std::{
+    collections::HashMap,
+    sync::Arc,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+use aes_gcm::{
+    aead::{Aead, KeyInit},
+    Aes256Gcm, Nonce,
+};
+use axum::{
+    extract::{Path as AxumPath, State},
+    http::HeaderMap,
+    Json,
+};
+use data_encoding::BASE32_NOPAD;
+use hmac::{Hmac, Mac};
+use rand::RngCore;
+use serde::{Deserialize, Serialize};
+use sha1::Sha1;
+use sqlx::FromRow;
+use tokio::sync::Mutex;
+use uuid::Uuid;
+
+use super::{session_account, AccountRow, ApiError, AppState};
+use crate::shop::{self, parse_requirements, view_for, CatalogRow, Requirements, ShopItemView};
+
+pub const ADMIN_TOKEN_TTL_SECONDS: u64 = 15 * 60;
+const ADMIN_MAX_FAILURES: u32 = 5;
+const ADMIN_BLOCK_SECONDS: u64 = 5 * 60;
+
+pub struct AdminSession {
+    pub account_id: u32,
+    pub expires_at: u64,
+}
+
+pub struct AttemptState {
+    pub failures: u32,
+    pub blocked_until: u64,
+}
+
+fn now_seconds() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or_default()
+}
+
+fn constant_time_equal(left: &[u8], right: &[u8]) -> bool {
+    let mut difference = left.len() ^ right.len();
+    for (index, byte) in left.iter().enumerate() {
+        difference |= (*byte ^ right.get(index).copied().unwrap_or(0)) as usize;
+    }
+    difference == 0
+}
+
+/* ------------------------------ TOTP / AES ------------------------------- */
+
+fn hmac_sha1(key: &[u8], message: &[u8]) -> [u8; 20] {
+    let mut mac =
+        <Hmac<Sha1> as Mac>::new_from_slice(key).expect("HMAC permite claves de cualquier tamaño");
+    mac.update(message);
+    mac.finalize().into_bytes().into()
+}
+
+pub(crate) fn totp_for_counter(secret: &[u8], counter: u64) -> u32 {
+    let digest = hmac_sha1(secret, &counter.to_be_bytes());
+    let offset = (digest[19] & 0x0f) as usize;
+    let binary = ((digest[offset] as u32 & 0x7f) << 24)
+        | ((digest[offset + 1] as u32) << 16)
+        | ((digest[offset + 2] as u32) << 8)
+        | digest[offset + 3] as u32;
+    binary % 1_000_000
+}
+
+fn verify_totp(secret: &str, code: &str) -> bool {
+    let clean: String = code
+        .chars()
+        .filter(|character| !character.is_whitespace())
+        .collect();
+    if clean.len() != 6 || !clean.chars().all(|character| character.is_ascii_digit()) {
+        return false;
+    }
+    let Ok(secret_bytes) = BASE32_NOPAD.decode(secret.as_bytes()) else {
+        return false;
+    };
+    let Ok(provided) = clean.parse::<u32>() else {
+        return false;
+    };
+    let counter = now_seconds() / 30;
+    for offset in [-1_i64, 0, 1] {
+        let Some(candidate) = counter.checked_add_signed(offset) else {
+            continue;
+        };
+        if totp_for_counter(&secret_bytes, candidate) == provided {
+            return true;
+        }
+    }
+    false
+}
+
+fn encryption_key(state: &AppState) -> Result<&[u8; 32], ApiError> {
+    state.admin_totp_key.as_ref().ok_or_else(|| {
+        ApiError::unavailable(
+            "La verificación 2FA de administración no está configurada en el servidor.",
+        )
+    })
+}
+
+fn encrypt_secret(key: &[u8; 32], secret: &str) -> Result<(Vec<u8>, Vec<u8>), ApiError> {
+    let cipher = Aes256Gcm::new_from_slice(key)
+        .map_err(|_| ApiError::internal("Clave de cifrado 2FA inválida."))?;
+    let mut nonce = [0_u8; 12];
+    rand::rngs::OsRng.fill_bytes(&mut nonce);
+    let encrypted = cipher
+        .encrypt(Nonce::from_slice(&nonce), secret.as_bytes())
+        .map_err(|_| ApiError::internal("No se pudo cifrar el secreto 2FA."))?;
+    Ok((encrypted, nonce.to_vec()))
+}
+
+fn decrypt_secret(key: &[u8; 32], encrypted: &[u8], nonce: &[u8]) -> Result<String, ApiError> {
+    if nonce.len() != 12 {
+        return Err(ApiError::internal("El nonce 2FA almacenado no es válido."));
+    }
+    let cipher = Aes256Gcm::new_from_slice(key)
+        .map_err(|_| ApiError::internal("Clave de cifrado 2FA inválida."))?;
+    let plain = cipher
+        .decrypt(Nonce::from_slice(nonce), encrypted)
+        .map_err(|_| ApiError::internal("No se pudo descifrar el secreto 2FA."))?;
+    String::from_utf8(plain)
+        .map_err(|_| ApiError::internal("El secreto 2FA almacenado está dañado."))
+}
+
+/* --------------------------- Administrador ------------------------------- */
+
+pub(crate) async fn is_admin(state: &AppState, account_id: u32) -> Result<bool, ApiError> {
+    let row: Option<(u8,)> = sqlx::query_as("SELECT MAX(gmlevel) FROM account_access WHERE id = ?")
+        .bind(account_id)
+        .fetch_optional(&state.auth_pool)
+        .await
+        .map_err(|error| {
+            ApiError::internal(format!(
+                "No se pudo comprobar el nivel de administrador: {error}"
+            ))
+        })?;
+    Ok(row.map(|value| value.0).unwrap_or(0) >= state.admin_min_gmlevel)
+}
+
+pub(crate) async fn totp_enrolled(state: &AppState, account_id: u32) -> Result<bool, ApiError> {
+    let row: Option<(u8,)> =
+        sqlx::query_as("SELECT 1 FROM launcher_admin_totp WHERE account_id = ? LIMIT 1")
+            .bind(account_id)
+            .fetch_optional(&state.auth_pool)
+            .await
+            .map_err(|error| {
+                ApiError::internal(format!("No se pudo comprobar la inscripción 2FA: {error}"))
+            })?;
+    Ok(row.is_some())
+}
+
+async fn verify_password(account: &AccountRow, password: &str) -> bool {
+    let Ok(normalized_password) = super::normalize_input(password, "La contraseña") else {
+        return false;
+    };
+    let Ok(normalized_username) = super::normalize_input(&account.username, "El usuario") else {
+        return false;
+    };
+    let Ok(salt) = <[u8; 32]>::try_from(account.salt.as_slice()) else {
+        return false;
+    };
+    super::calculate_verifier(
+        normalized_username.as_ref(),
+        normalized_password.as_ref(),
+        &salt,
+    ) == account.verifier.as_slice()
+}
+
+async fn check_rate_limit(state: &AppState, account_id: u32) -> Result<(), ApiError> {
+    let now = now_seconds();
+    let attempts = state.admin_attempts.lock().await;
+    if let Some(attempt) = attempts.get(&account_id) {
+        if attempt.blocked_until > now {
+            let remaining = attempt.blocked_until - now;
+            return Err(ApiError::too_many_requests(format!(
+                "Demasiados intentos fallidos. Vuelve a intentarlo dentro de {} segundos.",
+                remaining
+            )));
+        }
+    }
+    Ok(())
+}
+
+async fn record_failure(state: &AppState, account_id: u32) {
+    let now = now_seconds();
+    let mut attempts = state.admin_attempts.lock().await;
+    let entry = attempts.entry(account_id).or_insert(AttemptState {
+        failures: 0,
+        blocked_until: 0,
+    });
+    if entry.blocked_until <= now {
+        entry.failures += 1;
+        if entry.failures >= ADMIN_MAX_FAILURES {
+            entry.blocked_until = now + ADMIN_BLOCK_SECONDS;
+            entry.failures = 0;
+        }
+    }
+}
+
+async fn clear_failures(state: &AppState, account_id: u32) {
+    state.admin_attempts.lock().await.remove(&account_id);
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PermissionsResponse {
+    is_admin: bool,
+    totp_enrolled: bool,
+    min_gmlevel: u8,
+}
+
+pub(crate) async fn permissions(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<PermissionsResponse>, ApiError> {
+    let (_, account) = session_account(&state, &headers).await?;
+    let is_admin = is_admin(&state, account.id).await?;
+    let totp_enrolled = if is_admin {
+        totp_enrolled(&state, account.id).await?
+    } else {
+        false
+    };
+    Ok(Json(PermissionsResponse {
+        is_admin,
+        totp_enrolled,
+        min_gmlevel: state.admin_min_gmlevel,
+    }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct EnrollRequest {
+    password: String,
+    enrollment_code: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct EnrollResponse {
+    secret: String,
+    otpauth_uri: String,
+}
+
+pub(crate) async fn enroll(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(payload): Json<EnrollRequest>,
+) -> Result<Json<EnrollResponse>, ApiError> {
+    let (_, account) = session_account(&state, &headers).await?;
+    if !is_admin(&state, account.id).await? {
+        return Err(ApiError::forbidden(
+            "Esta cuenta no tiene permisos de administración.",
+        ));
+    }
+    let expected_code = state.admin_enrollment_code.as_deref().ok_or_else(|| {
+        ApiError::unavailable("La inscripción 2FA no está configurada en el servidor.")
+    })?;
+    check_rate_limit(&state, account.id).await?;
+    if totp_enrolled(&state, account.id).await? {
+        return Err(ApiError::conflict(
+            "Esta cuenta ya tiene 2FA configurado. Usa el desbloqueo normal.",
+        ));
+    }
+    if !constant_time_equal(
+        payload.enrollment_code.trim().as_bytes(),
+        expected_code.as_bytes(),
+    ) || !verify_password(&account, &payload.password).await
+    {
+        record_failure(&state, account.id).await;
+        return Err(ApiError::unauthorized(
+            "Contraseña o código de inscripción incorrectos.",
+        ));
+    }
+    let key = encryption_key(&state)?;
+    let mut secret_bytes = [0_u8; 20];
+    rand::rngs::OsRng.fill_bytes(&mut secret_bytes);
+    let secret = BASE32_NOPAD.encode(&secret_bytes);
+    let (encrypted, nonce) = encrypt_secret(key, &secret)?;
+    sqlx::query("INSERT INTO launcher_admin_totp (account_id, secret_enc, nonce) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE secret_enc = VALUES(secret_enc), nonce = VALUES(nonce), created_at = CURRENT_TIMESTAMP")
+        .bind(account.id)
+        .bind(encrypted)
+        .bind(nonce)
+        .execute(&state.auth_pool)
+        .await
+        .map_err(|error| ApiError::internal(format!("No se pudo guardar la inscripción 2FA: {error}")))?;
+    clear_failures(&state, account.id).await;
+    let issuer = "ForjaDelReino";
+    let label = format!("{issuer}:{}", account.username);
+    let uri = format!(
+        "otpauth://totp/{label}?secret={secret}&issuer={issuer}&algorithm=SHA1&digits=6&period=30"
+    );
+    Ok(Json(EnrollResponse {
+        secret,
+        otpauth_uri: uri,
+    }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct UnlockRequest {
+    password: String,
+    totp: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct UnlockResponse {
+    admin_token: String,
+    expires_at: u64,
+}
+
+#[derive(FromRow)]
+struct TotpRow {
+    secret_enc: Vec<u8>,
+    nonce: Vec<u8>,
+}
+
+pub(crate) async fn unlock(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(payload): Json<UnlockRequest>,
+) -> Result<Json<UnlockResponse>, ApiError> {
+    let (_, account) = session_account(&state, &headers).await?;
+    if !is_admin(&state, account.id).await? {
+        return Err(ApiError::forbidden(
+            "Esta cuenta no tiene permisos de administración.",
+        ));
+    }
+    check_rate_limit(&state, account.id).await?;
+    let row = sqlx::query_as::<_, TotpRow>(
+        "SELECT secret_enc, nonce FROM launcher_admin_totp WHERE account_id = ? LIMIT 1",
+    )
+    .bind(account.id)
+    .fetch_optional(&state.auth_pool)
+    .await
+    .map_err(|error| {
+        ApiError::internal(format!("No se pudo consultar la inscripción 2FA: {error}"))
+    })?
+    .ok_or_else(|| {
+        ApiError::bad_request("Esta cuenta aún no tiene 2FA configurado. Inscríbela primero.")
+    })?;
+    let key = encryption_key(&state)?;
+    let secret = decrypt_secret(key, &row.secret_enc, &row.nonce)?;
+    if !verify_password(&account, &payload.password).await || !verify_totp(&secret, &payload.totp) {
+        record_failure(&state, account.id).await;
+        return Err(ApiError::unauthorized(
+            "Contraseña o código 2FA incorrectos.",
+        ));
+    }
+    clear_failures(&state, account.id).await;
+    let token = Uuid::new_v4().simple().to_string();
+    let expires_at = now_seconds() + ADMIN_TOKEN_TTL_SECONDS;
+    {
+        let mut sessions = state.admin_sessions.lock().await;
+        let now = now_seconds();
+        sessions.retain(|_, session| session.expires_at > now);
+        sessions.insert(
+            token.clone(),
+            AdminSession {
+                account_id: account.id,
+                expires_at,
+            },
+        );
+    }
+    Ok(Json(UnlockResponse {
+        admin_token: token,
+        expires_at,
+    }))
+}
+
+async fn require_admin_http(state: &AppState, headers: &HeaderMap) -> Result<u32, ApiError> {
+    let (_, account) = session_account(state, headers).await?;
+    let token = headers
+        .get("x-admin-token")
+        .and_then(|value| value.to_str().ok())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| {
+            ApiError::unauthorized("Falta el token de administrador. Desbloquea el panel.")
+        })?;
+    let mut sessions = state.admin_sessions.lock().await;
+    let now = now_seconds();
+    sessions.retain(|_, session| session.expires_at > now);
+    let session = sessions.get(token).ok_or_else(|| {
+        ApiError::unauthorized(
+            "La sesión de administrador ha caducado. Desbloquea el panel de nuevo.",
+        )
+    })?;
+    if session.account_id != account.id {
+        return Err(ApiError::forbidden(
+            "La sesión de administrador no pertenece a esta cuenta.",
+        ));
+    }
+    Ok(account.id)
+}
+
+/* --------------------------- Panel de catálogo --------------------------- */
+
+pub(crate) async fn catalog(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Vec<ShopItemView>>, ApiError> {
+    require_admin_http(&state, &headers).await?;
+    let rows = shop::load_catalog_rows(&state, true).await?;
+    Ok(Json(
+        rows.iter()
+            .map(|row| view_for(row, false, false, None))
+            .collect(),
+    ))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CatalogEdit {
+    sku: String,
+    kind: String,
+    name: String,
+    #[serde(default)]
+    description: Option<String>,
+    #[serde(default)]
+    category: Option<String>,
+    #[serde(default)]
+    icon: Option<String>,
+    price_copper: u64,
+    ref_id: u32,
+    #[serde(default = "default_quantity")]
+    quantity: u32,
+    #[serde(default)]
+    requirements: Requirements,
+    #[serde(default = "default_enabled")]
+    enabled: bool,
+    #[serde(default)]
+    sort_order: i32,
+}
+
+fn default_quantity() -> u32 {
+    1
+}
+fn default_enabled() -> bool {
+    true
+}
+
+fn valid_sku(value: &str) -> bool {
+    (3..=64).contains(&value.len())
+        && value.chars().all(|character| {
+            character.is_ascii_lowercase()
+                || character.is_ascii_digit()
+                || character == '_'
+                || character == '-'
+        })
+}
+
+pub(crate) async fn save_catalog_item(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(payload): Json<CatalogEdit>,
+) -> Result<Json<ShopItemView>, ApiError> {
+    require_admin_http(&state, &headers).await?;
+    let sku = payload.sku.trim().to_string();
+    if !valid_sku(&sku) {
+        return Err(ApiError::bad_request(
+            "El SKU debe tener entre 3 y 64 caracteres: minúsculas, números, guion o guion bajo.",
+        ));
+    }
+    let kind = payload.kind.trim().to_string();
+    if !matches!(kind.as_str(), "mount" | "item_mail") {
+        return Err(ApiError::bad_request(
+            "kind debe ser 'mount' o 'item_mail'.",
+        ));
+    }
+    let name = payload.name.trim().to_string();
+    if !(2..=128).contains(&name.len()) {
+        return Err(ApiError::bad_request(
+            "El nombre debe tener entre 2 y 128 caracteres.",
+        ));
+    }
+    let category = payload
+        .category
+        .unwrap_or_else(|| "Monturas".to_string())
+        .trim()
+        .to_string();
+    if category.is_empty() || category.len() > 64 {
+        return Err(ApiError::bad_request(
+            "La categoría es obligatoria y admite hasta 64 caracteres.",
+        ));
+    }
+    let description = payload
+        .description
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+    if description
+        .as_ref()
+        .map(|value| value.len() > 500)
+        .unwrap_or(false)
+    {
+        return Err(ApiError::bad_request(
+            "La descripción admite hasta 500 caracteres.",
+        ));
+    }
+    if payload.price_copper > 1_000_000_000_000 {
+        return Err(ApiError::bad_request("El precio es demasiado alto."));
+    }
+    if payload.ref_id == 0 {
+        return Err(ApiError::bad_request(
+            "La referencia (hechizo o item) es obligatoria.",
+        ));
+    }
+    let quantity = if kind == "mount" {
+        1
+    } else {
+        payload.quantity.clamp(1, 200)
+    };
+    if payload.requirements.level > 80
+        || payload.requirements.riding > 450
+        || payload.requirements.req_ids.len() > 50
+    {
+        return Err(ApiError::bad_request(
+            "Los requisitos del producto no son válidos.",
+        ));
+    }
+    if !matches!(
+        payload.requirements.req_kind.as_str(),
+        "" | "none" | "achievement" | "hardcore"
+    ) {
+        return Err(ApiError::bad_request(
+            "reqKind debe ser none, achievement o hardcore.",
+        ));
+    }
+    if kind == "item_mail" {
+        let world = state.world_pool.as_ref().ok_or_else(|| {
+            ApiError::unavailable("La validación de items no está configurada en la API.")
+        })?;
+        let found: Option<(u32,)> =
+            sqlx::query_as("SELECT entry FROM item_template WHERE entry = ? LIMIT 1")
+                .bind(payload.ref_id)
+                .fetch_optional(world)
+                .await
+                .map_err(|error| {
+                    ApiError::internal(format!("No se pudo validar el item: {error}"))
+                })?;
+        if found.is_none() {
+            return Err(ApiError::bad_request(
+                "El item indicado no existe en item_template.",
+            ));
+        }
+    }
+    let icon = payload.icon.unwrap_or_else(|| {
+        if kind == "mount" {
+            "mount".to_string()
+        } else {
+            "item".to_string()
+        }
+    });
+    let icon = if icon.trim().is_empty() {
+        "item".to_string()
+    } else {
+        icon.trim().chars().take(64).collect()
+    };
+    let requirements = serde_json::to_string(&payload.requirements).map_err(|error| {
+        ApiError::internal(format!("No se pudieron serializar los requisitos: {error}"))
+    })?;
+    let pool = shop::characters_pool(&state)?;
+    sqlx::query(
+        "INSERT INTO shop_items (sku, kind, name, description, category, icon, price_copper, ref_id, quantity, requirements, enabled, sort_order) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
+         ON DUPLICATE KEY UPDATE kind = VALUES(kind), name = VALUES(name), description = VALUES(description), category = VALUES(category), icon = VALUES(icon), price_copper = VALUES(price_copper), ref_id = VALUES(ref_id), quantity = VALUES(quantity), requirements = VALUES(requirements), enabled = VALUES(enabled), sort_order = VALUES(sort_order)",
+    )
+    .bind(&sku)
+    .bind(&kind)
+    .bind(&name)
+    .bind(description)
+    .bind(&category)
+    .bind(&icon)
+    .bind(payload.price_copper)
+    .bind(payload.ref_id)
+    .bind(quantity)
+    .bind(&requirements)
+    .bind(payload.enabled)
+    .bind(payload.sort_order)
+    .execute(pool)
+    .await
+    .map_err(|error| ApiError::internal(format!("No se pudo guardar el producto: {error}")))?;
+    let row = sqlx::query_as::<_, CatalogRow>(
+        "SELECT sku, kind, name, description, category, icon, price_copper, ref_id, quantity, requirements, enabled, sort_order FROM shop_items WHERE sku = ? LIMIT 1",
+    )
+    .bind(&sku)
+    .fetch_one(pool)
+    .await
+    .map_err(|error| ApiError::internal(format!("No se pudo releer el producto: {error}")))?;
+    Ok(Json(view_for(&row, false, false, None)))
+}
+
+pub(crate) async fn orders(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Vec<shop::OrderView>>, ApiError> {
+    require_admin_http(&state, &headers).await?;
+    Ok(Json(shop::admin_orders(&state).await?))
+}
+
+// Evita avisos de código no usado cuando el catálogo viaja sin requisitos.
+#[allow(dead_code)]
+fn _requirements_type_check(value: Requirements) -> Requirements {
+    value
+}
+
+#[allow(dead_code)]
+fn _parse_requirements_type_check(raw: Option<&str>) -> Requirements {
+    parse_requirements(raw)
+}
+
+#[allow(dead_code)]
+fn _totp_test_helper(secret: &str, code: &str) -> bool {
+    verify_totp(secret, code)
+}
+
+#[allow(dead_code)]
+fn _type_check_session(_: &Arc<Mutex<HashMap<String, AdminSession>>>) {}

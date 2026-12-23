@@ -1,29 +1,217 @@
-import { Coins, ScrollText, ShieldCheck, ShoppingBag } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { AlertTriangle, History, LoaderCircle, RefreshCw, Search, ShoppingBag, UserRound } from "lucide-react";
+import type { CharacterSummary, ShopCatalogResponse, ShopItem, ShopOrder } from "../../types";
+import { createShopOrder, getShopCatalog, getShopOrder, listShopOrders } from "../../api";
+import { errorMessage, formatMoney } from "../../utils/format";
 import { SectionIntro } from "../ui/SectionIntro";
 import { Panel } from "../ui/Panel";
-import { ShopFeatureCard } from "../shop/ShopFeatureCard";
+import { Button } from "../ui/Button";
+import { MoneyAmount } from "../ui/MoneyAmount";
+import { ShopItemCard } from "../shop/ShopItemCard";
+import { ShopDetailPanel } from "../shop/ShopDetailPanel";
 
-/** Sección de tienda: presentación de lo que se conectará al catálogo del VPS. */
-export function ShopSection() {
+interface ShopSectionProps {
+  apiUrl: string;
+  token: string;
+  selectedCharacter: CharacterSummary | null;
+  onRefreshCharacters: () => Promise<void> | void;
+}
+
+const STATUS_LABEL: Record<string, string> = { pending: "Procesando", processing: "Procesando", completed: "Completada", failed: "Fallida" };
+
+function formatOrderDate(value: string | null): string {
+  if (!value) return "—";
+  try { return new Date(value).toLocaleString("es", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }); } catch { return value; }
+}
+
+const sleep = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
+
+/** Tienda del reino: catálogo, oro del personaje seleccionado, compra y seguimiento. */
+export function ShopSection({ apiUrl, token, selectedCharacter, onRefreshCharacters }: ShopSectionProps) {
+  const [catalog, setCatalog] = useState<ShopCatalogResponse | null>(null);
+  const [history, setHistory] = useState<ShopOrder[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [category, setCategory] = useState("Todas");
+  const [search, setSearch] = useState("");
+  const [onlyAvailable, setOnlyAvailable] = useState(false);
+  const [selectedSku, setSelectedSku] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [orderMessage, setOrderMessage] = useState<{ kind: "pending" | "success" | "error"; text: string } | null>(null);
+  const [lastOrderId, setLastOrderId] = useState<number | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const guid = selectedCharacter?.guid ?? null;
+      const [nextCatalog, nextHistory] = await Promise.all([
+        getShopCatalog(apiUrl, token, guid),
+        listShopOrders(apiUrl, token, guid),
+      ]);
+      setCatalog(nextCatalog);
+      setHistory(nextHistory);
+    } catch (loadError) {
+      setError(errorMessage(loadError));
+    } finally {
+      setLoading(false);
+    }
+  }, [apiUrl, token, selectedCharacter?.guid]);
+
+  useEffect(() => {
+    setCategory("Todas");
+    setOrderMessage(null);
+    setSelectedSku(null);
+    void load();
+  }, [load]);
+
+  const items = catalog?.items ?? [];
+  const categories = ["Todas", ...(catalog?.categories ?? [])];
+  const visibleItems = useMemo(() => items.filter((item) => {
+    if (category !== "Todas" && item.category !== category) return false;
+    if (onlyAvailable && !item.available) return false;
+    const term = search.trim().toLowerCase();
+    if (term && !item.name.toLowerCase().includes(term) && !item.sku.toLowerCase().includes(term) && !item.category.toLowerCase().includes(term)) return false;
+    return true;
+  }), [items, category, onlyAvailable, search]);
+
+  const selectedItem: ShopItem | null = items.find((item) => item.sku === selectedSku) ?? visibleItems[0] ?? null;
+
+  async function handleBuy() {
+    if (!selectedCharacter || !selectedItem || busy || !selectedItem.available) return;
+    setBusy(true);
+    setOrderMessage({ kind: "pending", text: "El servidor está procesando tu compra…" });
+    try {
+      const created = await createShopOrder(apiUrl, token, selectedCharacter.guid, selectedItem.sku);
+      setLastOrderId(created.id);
+      for (let attempt = 0; attempt < 22; attempt += 1) {
+        await sleep(650);
+        const current = await getShopOrder(apiUrl, token, created.id);
+        if (current.status === "completed") {
+          setOrderMessage({
+            kind: "success",
+            text: current.kind === "mount" ? `${current.itemName} aprendida. Ya está en tu colección.` : `${current.itemName} enviado por correo del juego.`,
+          });
+          await Promise.all([load(), Promise.resolve(onRefreshCharacters())]);
+          setBusy(false);
+          return;
+        }
+        if (current.status === "failed") {
+          setOrderMessage({ kind: "error", text: current.error || "El servidor rechazó la compra." });
+          await Promise.all([load(), Promise.resolve(onRefreshCharacters())]);
+          setBusy(false);
+          return;
+        }
+      }
+      setOrderMessage({ kind: "error", text: `La compra sigue pendiente (pedido #${created.id}). Actualiza en unos segundos.` });
+      await load();
+    } catch (buyError) {
+      setOrderMessage({ kind: "error", text: errorMessage(buyError) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const busyOrder = history.find((order) => order.id === lastOrderId && order.status !== "completed" && order.status !== "failed");
+
   return (
-    <div className="section-stack">
+    <div className="section-stack shop-stack">
       <SectionIntro
-        eyebrow="Tienda del reino"
-        title="Monturas para tu leyenda"
-        description="La tienda tendrá el mismo catálogo y las mismas reglas que el reino: oro del personaje, requisitos reales y ninguna compra que el servidor no pueda validar."
+        eyebrow="Mercado del reino"
+        title="La tienda del reino"
+        description="Monturas, consumibles y objetos para tu personaje. El oro, los requisitos y la entrega se validan en el servidor; las monturas se aprenden y el resto llega por correo del juego."
       />
-      <Panel className="shop-hero-panel">
-        <div className="shop-hero-copy">
-          <div className="empty-glyph shop-glyph"><ShoppingBag size={32} aria-hidden="true" /></div>
-          <h2>El catálogo aún no está conectado</h2>
-          <p>Estamos moviendo la tienda al launcher. Aquí aparecerán las monturas, sus requisitos de logro o Hardcore, el saldo de oro y el estado de tus compras cuando el servicio del VPS esté publicado.</p>
+
+      {!selectedCharacter && (
+        <Panel className="shop-character-notice">
+          <UserRound size={20} aria-hidden="true" />
+          <div>
+            <strong>Selecciona un personaje para comprar</strong>
+            <p>Usa el selector de personaje de la barra superior. El saldo de oro y la disponibilidad de cada artículo cambiarán según el personaje elegido.</p>
+          </div>
+        </Panel>
+      )}
+
+      <div className="shop-toolbar">
+        <div className="shop-search">
+          <Search size={17} aria-hidden="true" />
+          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar montura, objeto o SKU…" aria-label="Buscar en la tienda" />
         </div>
-      </Panel>
-      <div className="shop-features">
-        <ShopFeatureCard index="01" icon={<Coins size={22} aria-hidden="true" />} title="Compra con oro" description="El precio se valida en el servidor y se descuenta del personaje que elijas, nunca desde el launcher." />
-        <ShopFeatureCard index="02" icon={<ShieldCheck size={22} aria-hidden="true" />} title="Logros y Hardcore" description="Cada montura mostrará su requisito real y el estado de tu personaje antes de habilitar la compra." />
-        <ShopFeatureCard index="03" icon={<ScrollText size={22} aria-hidden="true" />} title="Historial claro" description="Tus compras quedarán registradas con la fecha, el personaje y el precio aplicado." />
+        <div className="shop-categories" role="tablist" aria-label="Categorías de la tienda">
+          {categories.map((name) => (
+            <button key={name} type="button" role="tab" aria-selected={category === name} className={`shop-chip${category === name ? " active" : ""}`} onClick={() => { setCategory(name); setSelectedSku(null); }}>
+              {name}
+            </button>
+          ))}
+        </div>
+        <label className="shop-available-toggle">
+          <input type="checkbox" checked={onlyAvailable} onChange={(event) => setOnlyAvailable(event.target.checked)} />
+          <span>Solo disponible para mi personaje</span>
+        </label>
+        <Button variant="icon" icon={<RefreshCw size={17} className={loading ? "spin" : ""} aria-hidden="true" />} onClick={() => void load()} title="Actualizar tienda" aria-label="Actualizar tienda" disabled={loading} />
       </div>
+
+      {error && (
+        <div className="form-error" role="alert">
+          <AlertTriangle size={17} aria-hidden="true" /><span>{error} <button type="button" className="inline-retry" onClick={() => void load()}>Reintentar</button></span>
+        </div>
+      )}
+
+      <div className="shop-layout">
+        <div className="shop-browser">
+          {loading && !catalog && <div className="inline-state shop-loading"><LoaderCircle size={18} className="spin" aria-hidden="true" /> Cargando catálogo del reino…</div>}
+          {!loading && visibleItems.length === 0 && (
+            <Panel className="shop-empty-panel">
+              <span className="shop-detail-glyph"><ShoppingBag size={26} aria-hidden="true" /></span>
+              <h3>No hay artículos con estos filtros</h3>
+              <p>Prueba otra categoría, borra la búsqueda o desactiva «Solo disponible para mi personaje».</p>
+            </Panel>
+          )}
+          {visibleItems.length > 0 && (
+            <>
+              <p className="shop-result-count">{visibleItems.length} {visibleItems.length === 1 ? "artículo" : "artículos"}{selectedCharacter ? ` para ${selectedCharacter.name}` : ""}</p>
+              <div className="shop-grid">
+                {visibleItems.map((item) => (
+                  <ShopItemCard key={item.sku} item={item} selected={selectedItem?.sku === item.sku} onSelect={() => setSelectedSku(item.sku)} />
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+        <aside className="shop-detail-column" aria-label="Detalle de compra">
+          <ShopDetailPanel item={selectedItem} character={selectedCharacter} busy={busy} orderMessage={orderMessage} onBuy={() => void handleBuy()} />
+        </aside>
+      </div>
+
+      <Panel className="shop-history-panel">
+        <div className="panel-heading">
+          <div>
+            <p className="eyebrow">Tus compras</p>
+            <h3>Historial reciente</h3>
+          </div>
+          <span className="panel-icon"><History size={19} aria-hidden="true" /></span>
+        </div>
+        {history.length === 0 ? (
+          <p className="small-muted">Aún no has comprado nada con este personaje. Tus compras aparecerán aquí con su estado.</p>
+        ) : (
+          <>
+            {busyOrder && <p className="small-muted shop-history-pending">Pedido #{busyOrder.id} en proceso…</p>}
+            <ul className="shop-history-list">
+              {history.slice(0, 8).map((order) => (
+                <li key={order.id}>
+                  <div className="shop-history-copy">
+                    <strong>{order.itemName}</strong>
+                    <span>{order.guid === selectedCharacter?.guid ? selectedCharacter?.name ?? order.characterName : order.characterName} · {formatOrderDate(order.processedAt ?? order.createdAt)} · Pedido #{order.id}</span>
+                    {order.error && <small className="shop-history-error">{order.error}</small>}
+                  </div>
+                  <MoneyAmount copper={order.priceCopper} compact />
+                  <span className={`shop-order-status status-${order.status}`}>{STATUS_LABEL[order.status] || order.status}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </Panel>
     </div>
   );
 }

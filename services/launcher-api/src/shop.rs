@@ -1,0 +1,624 @@
+use axum::{
+    extract::{Path as AxumPath, Query, State},
+    http::HeaderMap,
+    Json,
+};
+use serde::{Deserialize, Serialize};
+use sqlx::{FromRow, MySqlPool};
+use tracing::info;
+
+use super::{ApiError, AppState};
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct CharacterSummary {
+    pub guid: u32,
+    pub name: String,
+    pub level: u8,
+    pub race: u8,
+    #[serde(rename = "class")]
+    pub class_id: u8,
+    pub online: bool,
+    pub money: u64,
+}
+
+#[derive(FromRow)]
+struct CharacterListRow {
+    guid: u32,
+    name: String,
+    level: u8,
+    race: u8,
+    class: u8,
+    online: i64,
+    money: u64,
+}
+
+#[derive(FromRow, Clone)]
+pub(crate) struct CharacterInfo {
+    pub guid: u32,
+    pub name: String,
+    pub level: u8,
+    pub race: u8,
+    pub class_id: u8,
+    pub online: i64,
+    pub money: u64,
+    account: u32,
+}
+
+#[derive(Deserialize, Serialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Requirements {
+    pub level: u8,
+    pub riding: u16,
+    pub race_mask: u64,
+    pub class_mask: u64,
+    pub prof_skill: u16,
+    pub prof_rank: u16,
+    pub req_kind: String,
+    pub req_ids: Vec<u32>,
+    pub req_label: String,
+}
+
+pub(crate) fn parse_requirements(raw: Option<&str>) -> Requirements {
+    raw.and_then(|value| serde_json::from_str::<Requirements>(value).ok())
+        .unwrap_or_default()
+}
+
+#[derive(FromRow, Clone, Debug)]
+pub(crate) struct CatalogRow {
+    pub sku: String,
+    pub kind: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub category: String,
+    pub icon: String,
+    pub price_copper: u64,
+    pub ref_id: u32,
+    pub quantity: u32,
+    pub requirements: Option<String>,
+    pub enabled: i64,
+    pub sort_order: i32,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct ShopItemView {
+    pub sku: String,
+    pub kind: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub category: String,
+    pub icon: String,
+    pub price_copper: u64,
+    pub ref_id: u32,
+    pub quantity: u32,
+    pub requirements: Requirements,
+    pub enabled: bool,
+    pub sort_order: i32,
+    pub owned: bool,
+    pub available: bool,
+    pub reason: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogResponse {
+    pub items: Vec<ShopItemView>,
+    pub categories: Vec<String>,
+    pub character: Option<CharacterSummary>,
+}
+
+#[derive(FromRow, Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct OrderView {
+    pub id: u64,
+    pub guid: u32,
+    pub character_name: String,
+    pub sku: String,
+    pub item_name: String,
+    pub kind: String,
+    pub ref_id: u32,
+    pub quantity: u32,
+    pub price_copper: u64,
+    pub status: String,
+    pub error: Option<String>,
+    #[serde(rename = "createdAt")]
+    pub created_at: Option<String>,
+    #[serde(rename = "processedAt")]
+    pub processed_at: Option<String>,
+}
+
+pub(crate) fn characters_pool(state: &AppState) -> Result<&MySqlPool, ApiError> {
+    state.characters_pool.as_ref().ok_or_else(|| {
+        ApiError::unavailable("La base de personajes no está configurada en la API.")
+    })
+}
+
+fn pool_for_catalog(state: &AppState) -> Result<&MySqlPool, ApiError> {
+    characters_pool(state)
+}
+
+pub(crate) async fn character_info(
+    state: &AppState,
+    account_id: u32,
+    guid: u32,
+) -> Result<CharacterInfo, ApiError> {
+    let pool = characters_pool(state)?;
+    let row = sqlx::query_as::<_, CharacterInfo>(
+        "SELECT c.guid, c.name, c.level, c.race, c.class AS class_id, \
+         CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN 1 ELSE 0 END AS online, \
+         CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN s.money ELSE c.money END AS money, \
+         c.account \
+         FROM characters c LEFT JOIN shop_character_state s ON s.guid = c.guid \
+         WHERE c.guid = ? AND c.account = ? LIMIT 1",
+    )
+    .bind(guid)
+    .bind(account_id)
+    .fetch_optional(pool)
+    .await
+    .map_err(|error| ApiError::internal(format!("No se pudo consultar el personaje: {error}")))?
+    .ok_or_else(|| ApiError::not_found("El personaje no existe o no pertenece a esta cuenta."))?;
+    if row.account != account_id {
+        return Err(ApiError::not_found(
+            "El personaje no existe o no pertenece a esta cuenta.",
+        ));
+    }
+    Ok(row)
+}
+
+fn summary_from_info(info: &CharacterInfo) -> CharacterSummary {
+    CharacterSummary {
+        guid: info.guid,
+        name: info.name.clone(),
+        level: info.level,
+        race: info.race,
+        class_id: info.class_id,
+        online: info.online != 0,
+        money: info.money,
+    }
+}
+
+pub(crate) async fn characters(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Vec<CharacterSummary>>, ApiError> {
+    let (_, account) = super::session_account(&state, &headers).await?;
+    let pool = characters_pool(&state)?;
+    let rows = sqlx::query_as::<_, CharacterListRow>(
+        "SELECT c.guid, c.name, c.level, c.race, c.class, \
+         CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN 1 ELSE c.online END AS online, \
+         CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN s.money ELSE c.money END AS money \
+         FROM characters c LEFT JOIN shop_character_state s ON s.guid = c.guid \
+         WHERE c.account = ? ORDER BY c.level DESC, c.name ASC",
+    )
+    .bind(account.id)
+    .fetch_all(pool)
+    .await
+    .map_err(|error| ApiError::internal(format!("No se pudieron consultar los personajes: {error}")))?;
+    Ok(Json(
+        rows.into_iter()
+            .map(|row| CharacterSummary {
+                guid: row.guid,
+                name: row.name,
+                level: row.level,
+                race: row.race,
+                class_id: row.class,
+                online: row.online != 0,
+                money: row.money,
+            })
+            .collect(),
+    ))
+}
+
+fn mask_allows(mask: u64, id: u8) -> bool {
+    if mask == 0 {
+        return true;
+    }
+    id >= 1 && id <= 64 && (mask & (1_u64 << (id - 1))) != 0
+}
+
+async fn has_any_achievement(state: &AppState, guid: u32, ids: &[u32]) -> Result<bool, ApiError> {
+    if ids.is_empty() {
+        return Ok(false);
+    }
+    let pool = characters_pool(state)?;
+    for id in ids {
+        let exists: Option<(u8,)> = sqlx::query_as(
+            "SELECT 1 FROM character_achievement WHERE guid = ? AND achievement = ? LIMIT 1",
+        )
+        .bind(guid)
+        .bind(*id)
+        .fetch_optional(pool)
+        .await
+        .map_err(|error| ApiError::internal(format!("No se pudo comprobar el logro: {error}")))?;
+        if exists.is_some() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+pub(crate) async fn evaluate_item(
+    state: &AppState,
+    info: &CharacterInfo,
+    row: &CatalogRow,
+    owned: bool,
+) -> Result<(bool, Option<String>), ApiError> {
+    let req = parse_requirements(row.requirements.as_deref());
+    if owned {
+        return Ok((false, Some("Ya tienes este artículo.".to_string())));
+    }
+    if let Some(reason) = requirement_text_with_state(state, info, &req).await? {
+        return Ok((false, Some(reason)));
+    }
+    if req.req_kind == "achievement" && !has_any_achievement(state, info.guid, &req.req_ids).await?
+    {
+        return Ok((
+            false,
+            Some(if req.req_label.is_empty() {
+                "Requiere completar un logro que aún no tienes.".to_string()
+            } else {
+                format!("Requiere el logro «{}».", req.req_label)
+            }),
+        ));
+    }
+    if req.req_kind == "hardcore" {
+        let pool = characters_pool(state)?;
+        let row: Option<(u8,)> = sqlx::query_as("SELECT 1 FROM mod_challenges_character WHERE guid = ? AND challenge = 1 AND state = 2 LIMIT 1")
+            .bind(info.guid)
+            .fetch_optional(pool)
+            .await
+            .map_err(|error| ApiError::internal(format!("No se pudo comprobar el estado Hardcore: {error}")))?;
+        if row.is_none() {
+            return Ok((
+                false,
+                Some("Exclusivo de Hardcore: completa el desafío con vida.".to_string()),
+            ));
+        }
+    }
+    if info.money < row.price_copper {
+        let missing = row.price_copper - info.money;
+        return Ok((
+            false,
+            Some(format!(
+                "Oro insuficiente: te faltan {}.",
+                format_money(missing)
+            )),
+        ));
+    }
+    Ok((true, None))
+}
+
+fn format_money(copper: u64) -> String {
+    let gold = copper / 10_000;
+    let silver = (copper / 100) % 100;
+    let coppers = copper % 100;
+    if gold > 0 {
+        format!("{gold}g {silver}s {coppers}c")
+    } else if silver > 0 {
+        format!("{silver}s {coppers}c")
+    } else {
+        format!("{coppers}c")
+    }
+}
+
+async fn requirement_text_with_state(
+    state: &AppState,
+    info: &CharacterInfo,
+    req: &Requirements,
+) -> Result<Option<String>, ApiError> {
+    if info.level < req.level {
+        return Ok(Some(format!(
+            "Requiere nivel {} (tu personaje es nivel {}).",
+            req.level, info.level
+        )));
+    }
+    let pool = characters_pool(state)?;
+    if req.riding > 0 {
+        let row: Option<(u16,)> = sqlx::query_as(
+            "SELECT value FROM character_skills WHERE guid = ? AND skill = 762 LIMIT 1",
+        )
+        .bind(info.guid)
+        .fetch_optional(pool)
+        .await
+        .map_err(|error| {
+            ApiError::internal(format!(
+                "No se pudo comprobar la habilidad de jinete: {error}"
+            ))
+        })?;
+        let riding = row.map(|value| value.0).unwrap_or(0);
+        if riding < req.riding {
+            return Ok(Some(format!(
+                "Requiere jinete {} (actual {}).",
+                req.riding, riding
+            )));
+        }
+    }
+    if !mask_allows(req.race_mask, info.race) {
+        return Ok(Some(
+            "Esta montura no está disponible para la raza de tu personaje.".to_string(),
+        ));
+    }
+    if !mask_allows(req.class_mask, info.class_id) {
+        return Ok(Some(
+            "Esta montura no está disponible para la clase de tu personaje.".to_string(),
+        ));
+    }
+    if req.prof_skill > 0 {
+        let row: Option<(u16,)> = sqlx::query_as(
+            "SELECT value FROM character_skills WHERE guid = ? AND skill = ? LIMIT 1",
+        )
+        .bind(info.guid)
+        .bind(req.prof_skill)
+        .fetch_optional(pool)
+        .await
+        .map_err(|error| {
+            ApiError::internal(format!("No se pudo comprobar la profesión: {error}"))
+        })?;
+        let value = row.map(|value| value.0).unwrap_or(0);
+        if value < req.prof_rank {
+            return Ok(Some(format!(
+                "Requiere habilidad de profesión {} (actual {}).",
+                req.prof_rank, value
+            )));
+        }
+    }
+    Ok(None)
+}
+
+async fn is_owned(state: &AppState, guid: u32, row: &CatalogRow) -> Result<bool, ApiError> {
+    let pool = characters_pool(state)?;
+    if row.kind == "mount" {
+        let known: Option<(u8,)> =
+            sqlx::query_as("SELECT 1 FROM character_spell WHERE guid = ? AND spell = ? LIMIT 1")
+                .bind(guid)
+                .bind(row.ref_id)
+                .fetch_optional(pool)
+                .await
+                .map_err(|error| {
+                    ApiError::internal(format!("No se pudo comprobar la montura: {error}"))
+                })?;
+        if known.is_some() {
+            return Ok(true);
+        }
+    }
+    let bought: Option<(u8,)> = sqlx::query_as(
+        "SELECT 1 FROM shop_orders WHERE guid = ? AND sku = ? AND status = 'completed' LIMIT 1",
+    )
+    .bind(guid)
+    .bind(&row.sku)
+    .fetch_optional(pool)
+    .await
+    .map_err(|error| ApiError::internal(format!("No se pudo comprobar el historial: {error}")))?;
+    Ok(bought.is_some())
+}
+
+#[derive(Deserialize)]
+pub struct CatalogQuery {
+    pub character_guid: Option<u32>,
+}
+
+pub(crate) async fn load_catalog_rows(
+    state: &AppState,
+    include_disabled: bool,
+) -> Result<Vec<CatalogRow>, ApiError> {
+    let pool = pool_for_catalog(state)?;
+    let sql = if include_disabled {
+        "SELECT sku, kind, name, description, category, icon, price_copper, ref_id, quantity, requirements, enabled, sort_order FROM shop_items ORDER BY sort_order ASC, name ASC"
+    } else {
+        "SELECT sku, kind, name, description, category, icon, price_copper, ref_id, quantity, requirements, enabled, sort_order FROM shop_items WHERE enabled = 1 ORDER BY sort_order ASC, name ASC"
+    };
+    sqlx::query_as::<_, CatalogRow>(sql)
+        .fetch_all(pool)
+        .await
+        .map_err(|error| ApiError::internal(format!("No se pudo cargar el catálogo: {error}")))
+}
+
+pub(crate) fn view_for(
+    row: &CatalogRow,
+    owned: bool,
+    available: bool,
+    reason: Option<String>,
+) -> ShopItemView {
+    ShopItemView {
+        sku: row.sku.clone(),
+        kind: row.kind.clone(),
+        name: row.name.clone(),
+        description: row.description.clone(),
+        category: row.category.clone(),
+        icon: row.icon.clone(),
+        price_copper: row.price_copper,
+        ref_id: row.ref_id,
+        quantity: row.quantity,
+        requirements: parse_requirements(row.requirements.as_deref()),
+        enabled: row.enabled != 0,
+        sort_order: row.sort_order,
+        owned,
+        available,
+        reason,
+    }
+}
+
+pub(crate) async fn catalog(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<CatalogQuery>,
+) -> Result<Json<CatalogResponse>, ApiError> {
+    let (_, account) = super::session_account(&state, &headers).await?;
+    let rows = load_catalog_rows(&state, false).await?;
+    let mut character_summary = None;
+    let mut info = None;
+    if let Some(guid) = query.character_guid {
+        let found = character_info(&state, account.id, guid).await?;
+        character_summary = Some(summary_from_info(&found));
+        info = Some(found);
+    }
+    let mut items = Vec::with_capacity(rows.len());
+    for row in &rows {
+        let mut owned = false;
+        let mut available = false;
+        let mut reason = None;
+        if let Some(info) = &info {
+            owned = is_owned(&state, info.guid, row).await?;
+            let (can, why) = evaluate_item(&state, info, row, owned).await?;
+            available = can;
+            reason = why;
+        } else {
+            reason = Some("Selecciona un personaje en la barra superior.".to_string());
+        }
+        items.push(view_for(row, owned, available, reason));
+    }
+    let mut categories: Vec<String> = items.iter().map(|item| item.category.clone()).collect();
+    categories.sort();
+    categories.dedup();
+    Ok(Json(CatalogResponse {
+        items,
+        categories,
+        character: character_summary,
+    }))
+}
+
+#[derive(Deserialize)]
+pub struct CreateOrderRequest {
+    pub guid: u32,
+    pub sku: String,
+}
+
+#[derive(Deserialize)]
+pub struct OrdersQuery {
+    pub guid: Option<u32>,
+}
+
+pub(crate) async fn create_order(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(payload): Json<CreateOrderRequest>,
+) -> Result<Json<OrderView>, ApiError> {
+    let (_, account) = super::session_account(&state, &headers).await?;
+    let pool = characters_pool(&state)?;
+    let sku = payload.sku.trim();
+    let row = sqlx::query_as::<_, CatalogRow>(
+        "SELECT sku, kind, name, description, category, icon, price_copper, ref_id, quantity, requirements, enabled, sort_order FROM shop_items WHERE sku = ? AND enabled = 1 LIMIT 1",
+    )
+    .bind(sku)
+    .fetch_optional(pool)
+    .await
+    .map_err(|error| ApiError::internal(format!("No se pudo consultar el producto: {error}")))?
+    .ok_or_else(|| ApiError::not_found("El producto no existe o está desactivado."))?;
+    if !matches!(row.kind.as_str(), "mount" | "item_mail") {
+        return Err(ApiError::bad_request("Tipo de producto no soportado."));
+    }
+    let info = character_info(&state, account.id, payload.guid).await?;
+    let owned = is_owned(&state, info.guid, &row).await?;
+    let (available, reason) = evaluate_item(&state, &info, &row, owned).await?;
+    if !available {
+        return Err(ApiError::bad_request(reason.unwrap_or_else(|| {
+            "El personaje no puede comprar este producto.".to_string()
+        })));
+    }
+    let pending: Option<(u64,)> = sqlx::query_as("SELECT id FROM shop_orders WHERE guid = ? AND sku = ? AND status IN ('pending','processing') LIMIT 1")
+        .bind(info.guid)
+        .bind(&row.sku)
+        .fetch_optional(pool)
+        .await
+        .map_err(|error| ApiError::internal(format!("No se pudo comprobar el pedido pendiente: {error}")))?;
+    if let Some((id,)) = pending {
+        return Err(ApiError::conflict(format!(
+            "Ya hay una compra en proceso para este artículo (pedido #{id})."
+        )));
+    }
+    let result = sqlx::query(
+        "INSERT INTO shop_orders (account_id, guid, character_name, sku, item_name, kind, ref_id, quantity, price_copper, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')",
+    )
+    .bind(account.id)
+    .bind(info.guid)
+    .bind(&info.name)
+    .bind(&row.sku)
+    .bind(&row.name)
+    .bind(&row.kind)
+    .bind(row.ref_id)
+    .bind(row.quantity)
+    .bind(row.price_copper)
+    .execute(pool)
+    .await
+    .map_err(|error| ApiError::internal(format!("No se pudo crear el pedido: {error}")))?;
+    let id = result.last_insert_id();
+    info!(
+        "Pedido de tienda creado: #{id} cuenta {} personaje {} sku {}",
+        account.id, info.guid, row.sku
+    );
+    let order = fetch_order_by_id(&state, account.id, id).await?;
+    Ok(Json(order))
+}
+
+async fn fetch_order_by_id(
+    state: &AppState,
+    account_id: u32,
+    id: u64,
+) -> Result<OrderView, ApiError> {
+    let pool = characters_pool(state)?;
+    sqlx::query_as::<_, OrderView>(
+        "SELECT id, guid, character_name, sku, item_name, kind, ref_id, quantity, price_copper, status, error, \
+         DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%sZ') AS created_at, \
+         DATE_FORMAT(processed_at, '%Y-%m-%dT%H:%i:%sZ') AS processed_at \
+         FROM shop_orders WHERE id = ? AND account_id = ? LIMIT 1",
+    )
+    .bind(id)
+    .bind(account_id)
+    .fetch_optional(pool)
+    .await
+    .map_err(|error| ApiError::internal(format!("No se pudo consultar el pedido: {error}")))?
+    .ok_or_else(|| ApiError::not_found("Pedido no encontrado."))
+}
+
+pub(crate) async fn get_order(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    AxumPath(id): AxumPath<u64>,
+) -> Result<Json<OrderView>, ApiError> {
+    let (_, account) = super::session_account(&state, &headers).await?;
+    Ok(Json(fetch_order_by_id(&state, account.id, id).await?))
+}
+
+pub(crate) async fn list_orders(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<OrdersQuery>,
+) -> Result<Json<Vec<OrderView>>, ApiError> {
+    let (_, account) = super::session_account(&state, &headers).await?;
+    let pool = characters_pool(&state)?;
+    let rows = if let Some(guid) = query.guid {
+        sqlx::query_as::<_, OrderView>(
+            "SELECT id, guid, character_name, sku, item_name, kind, ref_id, quantity, price_copper, status, error, \
+             DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%sZ') AS created_at, DATE_FORMAT(processed_at, '%Y-%m-%dT%H:%i:%sZ') AS processed_at \
+             FROM shop_orders WHERE account_id = ? AND guid = ? ORDER BY id DESC LIMIT 50",
+        )
+        .bind(account.id)
+        .bind(guid)
+        .fetch_all(pool)
+        .await
+    } else {
+        sqlx::query_as::<_, OrderView>(
+            "SELECT id, guid, character_name, sku, item_name, kind, ref_id, quantity, price_copper, status, error, \
+             DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%sZ') AS created_at, DATE_FORMAT(processed_at, '%Y-%m-%dT%H:%i:%sZ') AS processed_at \
+             FROM shop_orders WHERE account_id = ? ORDER BY id DESC LIMIT 50",
+        )
+        .bind(account.id)
+        .fetch_all(pool)
+        .await
+    }
+    .map_err(|error| ApiError::internal(format!("No se pudo consultar el historial: {error}")))?;
+    Ok(Json(rows))
+}
+
+pub(crate) async fn admin_orders(state: &AppState) -> Result<Vec<OrderView>, ApiError> {
+    let pool = characters_pool(state)?;
+    sqlx::query_as::<_, OrderView>(
+        "SELECT id, guid, character_name, sku, item_name, kind, ref_id, quantity, price_copper, status, error, \
+         DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%sZ') AS created_at, DATE_FORMAT(processed_at, '%Y-%m-%dT%H:%i:%sZ') AS processed_at \
+         FROM shop_orders ORDER BY id DESC LIMIT 100",
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(|error| ApiError::internal(format!("No se pudieron consultar los pedidos: {error}")))
+}

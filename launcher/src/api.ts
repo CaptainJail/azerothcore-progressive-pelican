@@ -3,6 +3,9 @@ import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import type {
   Account,
+  AdminEnrollResponse,
+  AdminPermissions,
+  AdminUnlockResponse,
   AuthSession,
   CharacterSummary,
   DistributionProgress,
@@ -12,6 +15,9 @@ import type {
   LocalState,
   RealmStatus,
   ReleaseManifest,
+  ShopCatalogResponse,
+  ShopItem,
+  ShopOrder,
   SyncReport,
 } from "./types";
 
@@ -192,6 +198,74 @@ export async function forgetGameCredentials(username: string): Promise<void> {
 export async function launchGame(gamePath: string, username: string, password: string | null): Promise<LaunchResult> {
   if (!isTauri()) throw new Error("El botón Jugar solo está disponible en la aplicación de escritorio.");
   return tauriCall<LaunchResult>("launch_game", { gamePath, username, password });
+}
+
+/* ------------------------------- Tienda ---------------------------------- */
+
+function authHeaders(token: string, adminToken?: string): Record<string, string> {
+  const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+  if (adminToken) headers["X-Admin-Token"] = adminToken;
+  return headers;
+}
+
+export async function getShopCatalog(baseUrl: string, token: string, guid: number | null): Promise<ShopCatalogResponse> {
+  const query = guid ? `?character_guid=${guid}` : "";
+  return browserRequest<ShopCatalogResponse>(baseUrl, `/api/v1/shop/catalog${query}`, { headers: authHeaders(token) });
+}
+
+export async function createShopOrder(baseUrl: string, token: string, guid: number, sku: string): Promise<ShopOrder> {
+  return browserRequest<ShopOrder>(baseUrl, "/api/v1/shop/orders", {
+    method: "POST",
+    headers: { ...authHeaders(token), "Content-Type": "application/json" },
+    body: JSON.stringify({ guid, sku }),
+  });
+}
+
+export async function getShopOrder(baseUrl: string, token: string, id: number): Promise<ShopOrder> {
+  return browserRequest<ShopOrder>(baseUrl, `/api/v1/shop/orders/${id}`, { headers: authHeaders(token) });
+}
+
+export async function listShopOrders(baseUrl: string, token: string, guid?: number | null): Promise<ShopOrder[]> {
+  const query = guid ? `?guid=${guid}` : "";
+  return browserRequest<ShopOrder[]>(baseUrl, `/api/v1/shop/orders${query}`, { headers: authHeaders(token) });
+}
+
+/* --------------------------- Administración ------------------------------ */
+
+export async function getAccountPermissions(baseUrl: string, token: string): Promise<AdminPermissions> {
+  return browserRequest<AdminPermissions>(baseUrl, "/api/v1/account/permissions", { headers: authHeaders(token) });
+}
+
+export async function adminEnroll(baseUrl: string, token: string, password: string, enrollmentCode: string): Promise<AdminEnrollResponse> {
+  return browserRequest<AdminEnrollResponse>(baseUrl, "/api/v1/admin/enroll", {
+    method: "POST",
+    headers: { ...authHeaders(token), "Content-Type": "application/json" },
+    body: JSON.stringify({ password, enrollmentCode }),
+  });
+}
+
+export async function adminUnlock(baseUrl: string, token: string, password: string, totp: string): Promise<AdminUnlockResponse> {
+  return browserRequest<AdminUnlockResponse>(baseUrl, "/api/v1/admin/unlock", {
+    method: "POST",
+    headers: { ...authHeaders(token), "Content-Type": "application/json" },
+    body: JSON.stringify({ password, totp }),
+  });
+}
+
+export async function getAdminCatalog(baseUrl: string, token: string, adminToken: string): Promise<ShopItem[]> {
+  return browserRequest<ShopItem[]>(baseUrl, "/api/v1/admin/catalog", { headers: authHeaders(token, adminToken) });
+}
+
+export async function saveAdminCatalogItem(baseUrl: string, token: string, adminToken: string, item: Record<string, unknown>): Promise<ShopItem> {
+  return browserRequest<ShopItem>(baseUrl, "/api/v1/admin/catalog", {
+    method: "POST",
+    headers: { ...authHeaders(token, adminToken), "Content-Type": "application/json" },
+    body: JSON.stringify(item),
+  });
+}
+
+export async function getAdminOrders(baseUrl: string, token: string, adminToken: string): Promise<ShopOrder[]> {
+  return browserRequest<ShopOrder[]>(baseUrl, "/api/v1/admin/orders", { headers: authHeaders(token, adminToken) });
 }
 
 export async function chooseGameDirectory(): Promise<string | null> {

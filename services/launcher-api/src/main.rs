@@ -27,7 +27,9 @@ use wow_srp::{
     LARGE_SAFE_PRIME_LITTLE_ENDIAN, PASSWORD_VERIFIER_LENGTH, SALT_LENGTH,
 };
 
+mod admin;
 mod distribution;
+mod shop;
 
 const SESSION_TTL_SECONDS: u64 = 60 * 60 * 24;
 const EXPANSION_WRATH: u8 = 2;
@@ -41,6 +43,12 @@ struct AppState {
     data_dir: PathBuf,
     admin_token: Option<String>,
     max_upload_bytes: u64,
+    world_pool: Option<MySqlPool>,
+    admin_totp_key: Option<[u8; 32]>,
+    admin_enrollment_code: Option<String>,
+    admin_min_gmlevel: u8,
+    admin_sessions: Arc<Mutex<HashMap<String, admin::AdminSession>>>,
+    admin_attempts: Arc<Mutex<HashMap<u32, admin::AttemptState>>>,
 }
 
 struct Session {
@@ -92,6 +100,20 @@ impl ApiError {
     fn not_found(message: impl Into<String>) -> Self {
         Self {
             status: StatusCode::NOT_FOUND,
+            message: message.into(),
+        }
+    }
+
+    fn forbidden(message: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::FORBIDDEN,
+            message: message.into(),
+        }
+    }
+
+    fn too_many_requests(message: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::TOO_MANY_REQUESTS,
             message: message.into(),
         }
     }
@@ -551,6 +573,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         },
         _ => None,
     };
+    let world_pool = match env::var("WORLD_DATABASE_URL") {
+        Ok(url) if !url.trim().is_empty() => match MySqlPoolOptions::new()
+            .max_connections(3)
+            .connect(&url)
+            .await
+        {
+            Ok(pool) => Some(pool),
+            Err(err) => {
+                warn!("WORLD_DATABASE_URL configurada pero sin conexión: {err}");
+                None
+            }
+        },
+        _ => None,
+    };
 
     let bind = env::var("LAUNCHER_API_BIND").unwrap_or_else(|_| "0.0.0.0:8080".to_string());
     let realm_name = env::var("REALM_NAME").unwrap_or_else(|_| "Progresivo".to_string());
@@ -567,6 +603,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .ok()
         .and_then(|value| value.parse::<u64>().ok())
         .unwrap_or(8 * 1024 * 1024 * 1024);
+    let admin_totp_key = env::var("ADMIN_TOTP_KEY")
+        .ok()
+        .and_then(|value| hex::decode(value.trim()).ok())
+        .and_then(|bytes| <[u8; 32]>::try_from(bytes).ok());
+    if admin_totp_key.is_none() {
+        warn!("ADMIN_TOTP_KEY no configurado: el panel de administración no podrá inscribir ni validar 2FA");
+    }
+    let admin_enrollment_code = env::var("ADMIN_ENROLLMENT_CODE")
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+    let admin_min_gmlevel = env::var("ADMIN_MIN_GMLEVEL")
+        .ok()
+        .and_then(|value| value.trim().parse::<u8>().ok())
+        .unwrap_or(3);
     let state = AppState {
         auth_pool,
         characters_pool,
@@ -575,13 +626,33 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         data_dir,
         admin_token,
         max_upload_bytes,
+        world_pool,
+        admin_totp_key,
+        admin_enrollment_code,
+        admin_min_gmlevel,
+        admin_sessions: Arc::new(Mutex::new(HashMap::new())),
+        admin_attempts: Arc::new(Mutex::new(HashMap::new())),
     };
 
     let app = Router::new()
         .route("/api/v1/health", get(health))
         .route("/api/v1/accounts/register", post(register))
         .route("/api/v1/accounts/login", post(login))
-        .route("/api/v1/characters", get(characters))
+        .route("/api/v1/characters", get(shop::characters))
+        .route("/api/v1/shop/catalog", get(shop::catalog))
+        .route(
+            "/api/v1/shop/orders",
+            get(shop::list_orders).post(shop::create_order),
+        )
+        .route("/api/v1/shop/orders/{id}", get(shop::get_order))
+        .route("/api/v1/account/permissions", get(admin::permissions))
+        .route("/api/v1/admin/enroll", post(admin::enroll))
+        .route("/api/v1/admin/unlock", post(admin::unlock))
+        .route(
+            "/api/v1/admin/catalog",
+            get(admin::catalog).post(admin::save_catalog_item),
+        )
+        .route("/api/v1/admin/orders", get(admin::orders))
         .route(
             "/api/v1/distribution/{profile}/latest-game",
             get(distribution::latest_game),

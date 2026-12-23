@@ -18,4 +18,5 @@ export const SECTION_META: Record<Section, { label: string; subtitle: string }> 
   shop: { label: "Tienda", subtitle: "Monturas del reino" },
   account: { label: "Cuenta", subtitle: "Credenciales y personajes" },
   settings: { label: "Ajustes", subtitle: "Conexión y carpeta del juego" },
+  admin: { label: "Administración", subtitle: "Catálogo y pedidos del reino" },
 };

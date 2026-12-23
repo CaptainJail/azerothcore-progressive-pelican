@@ -32,3 +32,15 @@ export function folderNameFromPath(value: string): string {
 export function formatPercent(value: number): string {
   return `${Math.round(Math.max(0, Math.min(100, value)))}%`;
 }
+
+export function moneyParts(copperValue: number): { gold: number; silver: number; copper: number } {
+  const copper = Math.max(0, Math.floor(Number.isFinite(copperValue) ? copperValue : 0));
+  return { gold: Math.floor(copper / 10000), silver: Math.floor((copper % 10000) / 100), copper: copper % 100 };
+}
+
+export function formatMoney(copperValue: number): string {
+  const { gold, silver, copper } = moneyParts(copperValue);
+  if (gold > 0) return `${gold}g ${silver}s ${copper}c`;
+  if (silver > 0) return `${silver}s ${copper}c`;
+  return `${copper}c`;
+}
