@@ -145,7 +145,7 @@ pub(crate) async fn is_admin(state: &AppState, account_id: u32) -> Result<bool, 
             "No se pudo comprobar el nivel de administrador: {error}"
         ))
     })?;
-    Ok(row.map(|value| value.0).unwrap_or(0) >= state.admin_min_gmlevel)
+    Ok(row.map(|value| value.0).unwrap_or(0) >= u64::from(state.admin_min_gmlevel))
 }
 
 pub(crate) async fn totp_enrolled(state: &AppState, account_id: u32) -> Result<bool, ApiError> {
