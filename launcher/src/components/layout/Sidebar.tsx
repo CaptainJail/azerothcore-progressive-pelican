@@ -12,6 +12,7 @@ interface SidebarProps {
   section: Section;
   gameStatus: GameStatus | null;
   isAdmin: boolean;
+  shopEnabled: boolean;
   launching: boolean;
   onPlay: () => void;
   onNavigate: (section: Section) => void;
@@ -26,9 +27,10 @@ const NAV_ITEMS: Array<{ target: Section; label: string; icon: typeof Home }> = 
 ];
 
 /** Barra lateral: marca, navegación, estado y cuenta conectada. */
-export function Sidebar({ session, health, realm, section, gameStatus, isAdmin, launching, onPlay, onNavigate, onLogout }: SidebarProps) {
+export function Sidebar({ session, health, realm, section, gameStatus, isAdmin, shopEnabled, launching, onPlay, onNavigate, onLogout }: SidebarProps) {
   const apiState = health?.ok ? "online" : "offline";
   const worldState = realm?.world === true ? "online" : realm?.world === false ? "offline" : "unknown";
+  const visibleNavItems = NAV_ITEMS.filter((item) => item.target !== "shop" || shopEnabled);
   return (
     <aside className="sidebar">
       <div className="sidebar-brand">
@@ -37,7 +39,7 @@ export function Sidebar({ session, health, realm, section, gameStatus, isAdmin, 
       </div>
 
       <nav className="side-nav" aria-label="Secciones del launcher">
-        {(isAdmin ? [...NAV_ITEMS, { target: "admin" as Section, label: "Admin", icon: ShieldCheck }] : NAV_ITEMS).map((item) => {
+        {(isAdmin ? [...visibleNavItems, { target: "admin" as Section, label: "Admin", icon: ShieldCheck }] : visibleNavItems).map((item) => {
           const Icon = item.icon;
           const active = section === item.target;
           return (

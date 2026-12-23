@@ -1,4 +1,4 @@
-# Forja del Reino — Launcher 0.5.0
+# Forja del Reino — Launcher 0.5.1
 
 Launcher de escritorio del reino: crea y usa tu cuenta del servidor, descarga el juego completo y los parches alojados en la VPS, y servirá como acceso a la tienda de monturas.
 
@@ -27,8 +27,8 @@ npx tauri build --bundles nsis
 ```
 
 - Ejecutable release: `src-tauri/target/release/forja-launcher.exe`.
-- Instalador NSIS: `src-tauri/target/release/bundle/nsis/Forja del Reino_0.5.0_x64-setup.exe`.
-- Copia versionada para distribuir: `../dist/ForjaDelReino-0.5.0-x64-setup.exe`.
+- Instalador NSIS: `src-tauri/target/release/bundle/nsis/Forja del Reino_0.5.1_x64-setup.exe`.
+- Copia versionada para distribuir: `../dist/ForjaDelReino-0.5.1-x64-setup.exe`.
 
 La API se configura en **Ajustes** o con `VITE_API_BASE_URL` al compilar. Por defecto usa `https://coolify.weepluz.online/launcher-api`.
 
@@ -46,9 +46,10 @@ La API se configura en **Ajustes** o con `VITE_API_BASE_URL` al compilar. Por de
 - El auto-login escribe usuario/contraseña en la pantalla de acceso del cliente (Rust + Win32 `SendInput`), con el fallback manual si no puede enfocar la ventana.
 - La casilla opcional del login guarda la contraseña en el Administrador de credenciales de Windows; no se guarda en el frontend ni en archivos del launcher.
 
-## Tienda, oro y administración (0.5.0)
+## Tienda, oro y administración (0.5.1)
 
 - La topbar incorpora un selector de personaje con su oro (oro/plata/cobre); el personaje elegido se comparte con la tienda.
+- La tienda solo es accesible cuando hay un cliente configurado o descargado con `wow.exe` detectado; antes de eso su entrada no aparece en el sidebar.
 - La tienda carga el catálogo del servidor por categorías, con búsqueda y filtro «Solo disponible para mi personaje». Muestra pertenencia, requisitos, precio, historial y estado de cada pedido.
 - Las monturas se aprenden y el resto de items llega por correo del juego, tanto con el personaje conectado como desconectado. El puente ALE es la única pieza que modifica oro, hechizos y correo.
 - Las cuentas con GM suficiente ven **Admin** en el sidebar. El panel exige contraseña + TOTP (y código de inscripción del VPS la primera vez) y permite crear/editar productos y revisar pedidos.

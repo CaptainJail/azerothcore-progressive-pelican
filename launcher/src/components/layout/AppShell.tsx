@@ -32,6 +32,7 @@ interface AppShellProps {
 export function AppShell({ session, apiUrl, health, healthError, realm, gamePath, launching, onPlay, onChooseFolder, onLogout, onRefreshStatus, onSaveApi }: AppShellProps) {
   const [section, setSection] = useState<Section>("home");
   const { gameStatus, refreshGameStatus } = useGameStatus(gamePath);
+  const shopEnabled = Boolean(gamePath && gameStatus?.installed);
   const { characters, loading: charactersLoading, error: charactersError, reload: reloadCharacters } = useCharacters(apiUrl, session.token);
   const selectedStorageKey = `forja.selectedCharacter.${session.account.id}`;
   const [selectedGuid, setSelectedGuid] = useState<number | null>(() => {
@@ -49,6 +50,10 @@ export function AppShell({ session, apiUrl, health, healthError, realm, gamePath
     if (next !== null) localStorage.setItem(selectedStorageKey, String(next));
   }, [characters, selectedGuid, selectedStorageKey]);
 
+  useEffect(() => {
+    if (section === "shop" && !shopEnabled) setSection("home");
+  }, [section, shopEnabled]);
+
   function handleSelectCharacter(guid: number) {
     setSelectedGuid(guid);
     localStorage.setItem(selectedStorageKey, String(guid));
@@ -60,7 +65,7 @@ export function AppShell({ session, apiUrl, health, healthError, realm, gamePath
     <div className="app-shell">
       <a className="skip-link" href="#main-content">Saltar al contenido</a>
       <AppBackdrop />
-      <Sidebar session={session} health={health} realm={realm} section={section} gameStatus={gameStatus} isAdmin={isAdmin} launching={launching} onPlay={onPlay} onNavigate={setSection} onLogout={onLogout} />
+      <Sidebar session={session} health={health} realm={realm} section={section} gameStatus={gameStatus} isAdmin={isAdmin} shopEnabled={shopEnabled} launching={launching} onPlay={onPlay} onNavigate={setSection} onLogout={onLogout} />
       <main className="main-area" id="main-content" tabIndex={-1}>
         <Topbar section={section} health={health} healthError={healthError} onOpenSettings={() => setSection("settings")} characters={characters} charactersLoading={charactersLoading} charactersError={charactersError} selectedGuid={selectedGuid} onSelectCharacter={handleSelectCharacter} />
         <div className="main-content" key={section}>
@@ -68,7 +73,7 @@ export function AppShell({ session, apiUrl, health, healthError, realm, gamePath
             <HomeSection account={session.account} health={health} healthError={healthError} realm={realm} gamePath={gamePath} gameStatus={gameStatus} launching={launching} onPlay={onPlay} onChooseFolder={onChooseFolder} onNavigate={setSection} />
           )}
           {section === "patches" && <GameSection gamePath={gamePath} apiUrl={apiUrl} onChooseFolder={onChooseFolder} onNavigate={setSection} onGameChanged={() => void refreshGameStatus()} />}
-          {section === "shop" && <ShopSection apiUrl={apiUrl} token={session.token} selectedCharacter={selectedCharacter} onRefreshCharacters={() => reloadCharacters()} />}
+          {section === "shop" && shopEnabled && <ShopSection apiUrl={apiUrl} token={session.token} selectedCharacter={selectedCharacter} onRefreshCharacters={() => reloadCharacters()} />}
           {section === "account" && <AccountSection session={session} characters={characters} loading={charactersLoading} error={charactersError} onReload={() => void reloadCharacters()} onLogout={onLogout} />}
           {section === "admin" && <AdminSection apiUrl={apiUrl} token={session.token} permissions={permissions} onRefreshPermissions={() => void refreshPermissions()} />}
           {section === "settings" && (

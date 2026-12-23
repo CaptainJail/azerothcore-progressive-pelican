@@ -1,4 +1,4 @@
-# Launcher — Forja del Reino 0.5.0
+# Launcher — Forja del Reino 0.5.1
 
 Launcher de escritorio en **Tauri 2 + Rust** con interfaz **React + TypeScript**. Crea cuentas reales en el servidor, descarga el **juego completo** y los **parches** alojados en la VPS, y prepara la tienda de monturas. Sustituye al addon visual anterior.
 
@@ -75,6 +75,7 @@ Endpoints de distribución: `GET /api/v1/distribution/{perfil}/latest-game`, `GE
 ## Tienda multi-artículo, oro en la topbar y administración
 
 - La topbar muestra un **selector de personaje** con su nivel, estado y saldo en oro/plata/cobre. El personaje activo se guarda por cuenta en `localStorage` y lo comparten Inicio, Tienda y Cuenta. Sin personajes, la tienda queda desactivada.
+- **Acceso a la tienda**: la entrada «Tienda» no aparece en el sidebar y la sección no se renderiza hasta que `gameStatus.installed` es verdadero, es decir, hasta que hay una carpeta de juego configurada con un `wow.exe` válido (cliente existente o descargado). Si el juego deja de estar disponible con la tienda abierta, la app vuelve a Inicio.
 - La API amplía `GET /api/v1/characters` con `money` y `online`. Para personajes conectados usa `shop_character_state`, una foto del oro que el puente ALE actualiza cada 2 s; para desconectados lee `characters.money`.
 - El catálogo vive en `acore_characters.shop_items` y se siembra con 271 monturas desde la tienda anterior (`migrations/seed_mounts.sql`, precios por rareza y requisitos existentes). Cada producto tiene `kind` (`mount` o `item_mail`), categoría, icono, precio en cobre, referencia (hechizo/entry), cantidad, requisitos, estado y orden. Se pueden añadir más categorías y productos desde el panel sin cambiar código.
 - `POST /api/v1/shop/orders` crea un pedido con instantánea de precio y producto; la API valida cuenta, propiedad del personaje, requisitos, oro y compras duplicadas. Nunca confía en precios enviados por el launcher.
