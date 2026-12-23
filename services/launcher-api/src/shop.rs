@@ -42,6 +42,7 @@ pub(crate) struct CharacterInfo {
     pub class_id: u8,
     pub online: i64,
     pub money: u64,
+    pub riding: u16,
     account: u32,
 }
 
@@ -106,6 +107,8 @@ pub struct CatalogResponse {
     pub items: Vec<ShopItemView>,
     pub categories: Vec<String>,
     pub character: Option<CharacterSummary>,
+    pub shop_enabled: bool,
+    pub bridge_online: bool,
 }
 
 #[derive(FromRow, Serialize, Clone, Debug)]
@@ -134,6 +137,87 @@ pub(crate) fn characters_pool(state: &AppState) -> Result<&MySqlPool, ApiError> 
     })
 }
 
+#[derive(FromRow, Clone)]
+pub(crate) struct ShopSettings {
+    pub enabled: i64,
+    pub mail_subject: String,
+    pub mail_body: String,
+}
+
+pub(crate) async fn load_settings(state: &AppState) -> Result<ShopSettings, ApiError> {
+    let pool = characters_pool(state)?;
+    let row = sqlx::query_as::<_, ShopSettings>(
+        "SELECT enabled, mail_subject, mail_body FROM shop_settings WHERE id = 1 LIMIT 1",
+    )
+    .fetch_optional(pool)
+    .await
+    .map_err(|error| {
+        ApiError::internal(format!(
+            "No se pudo consultar la configuración de la tienda: {error}"
+        ))
+    })?;
+    Ok(row.unwrap_or_else(|| ShopSettings {
+        enabled: 1,
+        mail_subject: "Compra en Forja del Reino".to_string(),
+        mail_body:
+            "Has comprado {item} x{quantity}. El artículo llega por correo del reino. ¡Disfrútalo!"
+                .to_string(),
+    }))
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct BridgeStatus {
+    pub online: bool,
+    pub last_seen: u64,
+    pub online_players: u32,
+}
+
+pub(crate) async fn bridge_status(state: &AppState) -> Result<BridgeStatus, ApiError> {
+    let pool = characters_pool(state)?;
+    let row: Option<(u64, u32)> = sqlx::query_as(
+        "SELECT last_seen, online_players FROM shop_bridge_heartbeat WHERE id = 1 LIMIT 1",
+    )
+    .fetch_optional(pool)
+    .await
+    .map_err(|error| {
+        ApiError::internal(format!(
+            "No se pudo consultar el puente de la tienda: {error}"
+        ))
+    })?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0);
+    let (last_seen, online_players) = row.unwrap_or((0, 0));
+    Ok(BridgeStatus {
+        online: last_seen > 0 && now.saturating_sub(last_seen) <= 15,
+        last_seen,
+        online_players,
+    })
+}
+
+pub(crate) async fn write_audit(
+    state: &AppState,
+    account_id: u32,
+    action: &str,
+    target: Option<&str>,
+    detail: Option<&str>,
+) -> Result<(), ApiError> {
+    let pool = characters_pool(state)?;
+    let detail = detail.map(|value| value.chars().take(500).collect::<String>());
+    sqlx::query(
+        "INSERT INTO shop_admin_audit (account_id, action, target, detail) VALUES (?, ?, ?, ?)",
+    )
+    .bind(account_id)
+    .bind(action.chars().take(64).collect::<String>())
+    .bind(target.map(|value| value.chars().take(128).collect::<String>()))
+    .bind(detail)
+    .execute(pool)
+    .await
+    .map_err(|error| ApiError::internal(format!("No se pudo guardar la auditoría: {error}")))?;
+    Ok(())
+}
+
 fn pool_for_catalog(state: &AppState) -> Result<&MySqlPool, ApiError> {
     characters_pool(state)
 }
@@ -145,9 +229,13 @@ pub(crate) async fn character_info(
 ) -> Result<CharacterInfo, ApiError> {
     let pool = characters_pool(state)?;
     let row = sqlx::query_as::<_, CharacterInfo>(
-        "SELECT c.guid, CAST(c.name AS CHAR) AS name, c.level, c.race, c.class AS class_id, \
+        "SELECT c.guid, CAST(c.name AS CHAR) AS name, \
+         CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN s.level ELSE c.level END AS level, \
+         CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN s.race ELSE c.race END AS race, \
+         CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN s.class ELSE c.class END AS class_id, \
          CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN 1 ELSE 0 END AS online, \
          CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN s.money ELSE c.money END AS money, \
+         CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN s.riding ELSE COALESCE((SELECT value FROM character_skills WHERE guid = c.guid AND skill = 762 LIMIT 1), 0) END AS riding, \
          c.account \
          FROM characters c LEFT JOIN shop_character_state s ON s.guid = c.guid \
          WHERE c.guid = ? AND c.account = ? LIMIT 1",
@@ -185,7 +273,10 @@ pub(crate) async fn characters(
     let (_, account) = super::session_account(&state, &headers).await?;
     let pool = characters_pool(&state)?;
     let rows = sqlx::query_as::<_, CharacterListRow>(
-        "SELECT c.guid, CAST(c.name AS CHAR) AS name, c.level, c.race, c.class, \
+        "SELECT c.guid, CAST(c.name AS CHAR) AS name, \
+         CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN s.level ELSE c.level END AS level, \
+         CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN s.race ELSE c.race END AS race, \
+         CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN s.class ELSE c.class END AS class, \
          CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN 1 ELSE c.online END AS online, \
          CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN s.money ELSE c.money END AS money \
          FROM characters c LEFT JOIN shop_character_state s ON s.guid = c.guid \
@@ -314,25 +405,11 @@ async fn requirement_text_with_state(
         )));
     }
     let pool = characters_pool(state)?;
-    if req.riding > 0 {
-        let row: Option<(u16,)> = sqlx::query_as(
-            "SELECT value FROM character_skills WHERE guid = ? AND skill = 762 LIMIT 1",
-        )
-        .bind(info.guid)
-        .fetch_optional(pool)
-        .await
-        .map_err(|error| {
-            ApiError::internal(format!(
-                "No se pudo comprobar la habilidad de jinete: {error}"
-            ))
-        })?;
-        let riding = row.map(|value| value.0).unwrap_or(0);
-        if riding < req.riding {
-            return Ok(Some(format!(
-                "Requiere jinete {} (actual {}).",
-                req.riding, riding
-            )));
-        }
+    if info.riding < req.riding {
+        return Ok(Some(format!(
+            "Requiere jinete {} (actual {}).",
+            req.riding, info.riding
+        )));
     }
     if !mask_allows(req.race_mask, info.race) {
         return Ok(Some(
@@ -447,6 +524,8 @@ pub(crate) async fn catalog(
 ) -> Result<Json<CatalogResponse>, ApiError> {
     let (_, account) = super::session_account(&state, &headers).await?;
     let rows = load_catalog_rows(&state, false).await?;
+    let settings = load_settings(&state).await?;
+    let bridge = bridge_status(&state).await?;
     let mut character_summary = None;
     let mut info = None;
     if let Some(guid) = query.character_guid {
@@ -467,6 +546,10 @@ pub(crate) async fn catalog(
         } else {
             reason = Some("Selecciona un personaje en la barra superior.".to_string());
         }
+        if settings.enabled == 0 {
+            available = false;
+            reason = Some("La tienda está temporalmente en mantenimiento.".to_string());
+        }
         items.push(view_for(row, owned, available, reason));
     }
     let mut categories: Vec<String> = items.iter().map(|item| item.category.clone()).collect();
@@ -476,6 +559,8 @@ pub(crate) async fn catalog(
         items,
         categories,
         character: character_summary,
+        shop_enabled: settings.enabled != 0,
+        bridge_online: bridge.online,
     }))
 }
 
@@ -497,6 +582,18 @@ pub(crate) async fn create_order(
 ) -> Result<Json<OrderView>, ApiError> {
     let (_, account) = super::session_account(&state, &headers).await?;
     let pool = characters_pool(&state)?;
+    let settings = load_settings(&state).await?;
+    if settings.enabled == 0 {
+        return Err(ApiError::unavailable(
+            "La tienda está temporalmente en mantenimiento. Inténtalo más tarde.",
+        ));
+    }
+    let bridge = bridge_status(&state).await?;
+    if !bridge.online {
+        return Err(ApiError::unavailable(
+            "El puente de la tienda no responde en este momento. Inténtalo en unos segundos.",
+        ));
+    }
     let sku = payload.sku.trim();
     let row = sqlx::query_as::<_, CatalogRow>(
         "SELECT sku, kind, name, description, category, icon, price_copper, ref_id, quantity, requirements, enabled, sort_order FROM shop_items WHERE sku = ? AND enabled = 1 LIMIT 1",

@@ -23,7 +23,10 @@ use tokio::sync::Mutex;
 use uuid::Uuid;
 
 use super::{session_account, AccountRow, ApiError, AppState};
-use crate::shop::{self, parse_requirements, view_for, CatalogRow, Requirements, ShopItemView};
+use crate::shop::{
+    self, bridge_status, load_settings, parse_requirements, view_for, write_audit, CatalogRow,
+    OrderView, Requirements, ShopItemView,
+};
 
 pub const ADMIN_TOKEN_TTL_SECONDS: u64 = 15 * 60;
 const ADMIN_MAX_FAILURES: u32 = 5;
@@ -373,6 +376,7 @@ pub(crate) async fn unlock(
             },
         );
     }
+    let _ = write_audit(&state, account.id, "admin.unlock", None, None).await;
     Ok(Json(UnlockResponse {
         admin_token: token,
         expires_at,
@@ -466,7 +470,7 @@ pub(crate) async fn save_catalog_item(
     headers: HeaderMap,
     Json(payload): Json<CatalogEdit>,
 ) -> Result<Json<ShopItemView>, ApiError> {
-    require_admin_http(&state, &headers).await?;
+    let actor = require_admin_http(&state, &headers).await?;
     let sku = payload.sku.trim().to_string();
     if !valid_sku(&sku) {
         return Err(ApiError::bad_request(
@@ -598,6 +602,14 @@ pub(crate) async fn save_catalog_item(
     .fetch_one(pool)
     .await
     .map_err(|error| ApiError::internal(format!("No se pudo releer el producto: {error}")))?;
+    write_audit(
+        &state,
+        actor,
+        "catalog.save",
+        Some(&row.sku),
+        Some(&row.name),
+    )
+    .await?;
     Ok(Json(view_for(&row, false, false, None)))
 }
 
@@ -607,6 +619,407 @@ pub(crate) async fn orders(
 ) -> Result<Json<Vec<shop::OrderView>>, ApiError> {
     require_admin_http(&state, &headers).await?;
     Ok(Json(shop::admin_orders(&state).await?))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct OrderActionResponse {
+    ok: bool,
+    message: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TopProduct {
+    sku: String,
+    item_name: String,
+    sold: u64,
+    revenue_copper: u64,
+}
+
+#[derive(FromRow, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AuditEntry {
+    id: u64,
+    account_id: u32,
+    action: String,
+    target: Option<String>,
+    detail: Option<String>,
+    created_at: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DashboardResponse {
+    catalog_total: u64,
+    catalog_enabled: u64,
+    orders_pending: u64,
+    orders_failed: u64,
+    orders_completed: u64,
+    revenue_copper: u64,
+    bridge_online: bool,
+    bridge_last_seen: u64,
+    online_players: u32,
+    shop_enabled: bool,
+    top_products: Vec<TopProduct>,
+    recent_orders: Vec<OrderView>,
+    audit: Vec<AuditEntry>,
+}
+
+async fn scalar_u64(state: &AppState, sql: &str) -> Result<u64, ApiError> {
+    let pool = shop::characters_pool(state)?;
+    let row: Option<(u64,)> = sqlx::query_as(sql)
+        .fetch_optional(pool)
+        .await
+        .map_err(|error| ApiError::internal(format!("No se pudo calcular la métrica: {error}")))?;
+    Ok(row.map(|value| value.0).unwrap_or(0))
+}
+
+pub(crate) async fn dashboard(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<DashboardResponse>, ApiError> {
+    require_admin_http(&state, &headers).await?;
+    let pool = shop::characters_pool(&state)?;
+    let settings = load_settings(&state).await?;
+    let bridge = bridge_status(&state).await?;
+    let catalog_total = scalar_u64(&state, "SELECT COUNT(*) FROM shop_items").await?;
+    let catalog_enabled =
+        scalar_u64(&state, "SELECT COUNT(*) FROM shop_items WHERE enabled = 1").await?;
+    let orders_pending = scalar_u64(
+        &state,
+        "SELECT COUNT(*) FROM shop_orders WHERE status = 'pending'",
+    )
+    .await?;
+    let orders_failed = scalar_u64(
+        &state,
+        "SELECT COUNT(*) FROM shop_orders WHERE status = 'failed'",
+    )
+    .await?;
+    let orders_completed = scalar_u64(
+        &state,
+        "SELECT COUNT(*) FROM shop_orders WHERE status = 'completed'",
+    )
+    .await?;
+    let revenue_copper = scalar_u64(
+        &state,
+        "SELECT CAST(COALESCE(SUM(price_copper), 0) AS UNSIGNED) FROM shop_orders WHERE status = 'completed'",
+    )
+    .await?;
+    let top_products: Vec<TopProduct> = sqlx::query_as::<_, (String, String, u64, u64)>(
+        "SELECT sku, item_name, COUNT(*), CAST(COALESCE(SUM(price_copper), 0) AS UNSIGNED) FROM shop_orders WHERE status = 'completed' GROUP BY sku, item_name ORDER BY COUNT(*) DESC LIMIT 5",
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(|error| {
+        ApiError::internal(format!(
+            "No se pudieron calcular los más vendidos: {error}"
+        ))
+    })?
+    .into_iter()
+    .map(|(sku, item_name, sold, revenue_copper)| TopProduct {
+        sku,
+        item_name,
+        sold,
+        revenue_copper,
+    })
+    .collect();
+    let mut recent_orders = shop::admin_orders(&state).await?;
+    recent_orders.truncate(12);
+    let audit = sqlx::query_as::<_, AuditEntry>(
+        "SELECT id, account_id, action, target, detail, DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%sZ') AS created_at FROM shop_admin_audit ORDER BY id DESC LIMIT 20",
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(|error| ApiError::internal(format!("No se pudo consultar la auditoría: {error}")))?;
+    Ok(Json(DashboardResponse {
+        catalog_total,
+        catalog_enabled,
+        orders_pending,
+        orders_failed,
+        orders_completed,
+        revenue_copper,
+        bridge_online: bridge.online,
+        bridge_last_seen: bridge.last_seen,
+        online_players: bridge.online_players,
+        shop_enabled: settings.enabled != 0,
+        top_products,
+        recent_orders,
+        audit,
+    }))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SettingsView {
+    enabled: bool,
+    mail_subject: String,
+    mail_body: String,
+}
+
+impl From<&shop::ShopSettings> for SettingsView {
+    fn from(value: &shop::ShopSettings) -> Self {
+        Self {
+            enabled: value.enabled != 0,
+            mail_subject: value.mail_subject.clone(),
+            mail_body: value.mail_body.clone(),
+        }
+    }
+}
+
+pub(crate) async fn get_settings(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<SettingsView>, ApiError> {
+    require_admin_http(&state, &headers).await?;
+    let settings = load_settings(&state).await?;
+    Ok(Json(SettingsView::from(&settings)))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SettingsEdit {
+    enabled: bool,
+    mail_subject: String,
+    mail_body: String,
+}
+
+pub(crate) async fn save_settings(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(payload): Json<SettingsEdit>,
+) -> Result<Json<SettingsView>, ApiError> {
+    let actor = require_admin_http(&state, &headers).await?;
+    let subject = payload.mail_subject.trim();
+    let body = payload.mail_body.trim();
+    if subject.is_empty() || subject.chars().count() > 128 {
+        return Err(ApiError::bad_request(
+            "El asunto del correo debe tener entre 1 y 128 caracteres.",
+        ));
+    }
+    if body.is_empty() || body.chars().count() > 500 {
+        return Err(ApiError::bad_request(
+            "El cuerpo del correo debe tener entre 1 y 500 caracteres.",
+        ));
+    }
+    let pool = shop::characters_pool(&state)?;
+    sqlx::query("INSERT INTO shop_settings (id, enabled, mail_subject, mail_body, updated_by) VALUES (1, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE enabled=VALUES(enabled), mail_subject=VALUES(mail_subject), mail_body=VALUES(mail_body), updated_by=VALUES(updated_by)")
+        .bind(payload.enabled)
+        .bind(subject)
+        .bind(body)
+        .bind(actor)
+        .execute(pool)
+        .await
+        .map_err(|error| ApiError::internal(format!("No se pudo guardar la configuración: {error}")))?;
+    write_audit(
+        &state,
+        actor,
+        "settings.save",
+        None,
+        Some(if payload.enabled {
+            "tienda activa"
+        } else {
+            "tienda en mantenimiento"
+        }),
+    )
+    .await?;
+    let settings = load_settings(&state).await?;
+    Ok(Json(SettingsView::from(&settings)))
+}
+
+async fn admin_order_status(state: &AppState, id: u64) -> Result<String, ApiError> {
+    let pool = shop::characters_pool(state)?;
+    let row: Option<(String,)> =
+        sqlx::query_as("SELECT status FROM shop_orders WHERE id = ? LIMIT 1")
+            .bind(id)
+            .fetch_optional(pool)
+            .await
+            .map_err(|error| {
+                ApiError::internal(format!("No se pudo consultar el pedido: {error}"))
+            })?;
+    row.map(|value| value.0)
+        .ok_or_else(|| ApiError::not_found("Pedido no encontrado."))
+}
+
+pub(crate) async fn retry_order(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    AxumPath(id): AxumPath<u64>,
+) -> Result<Json<OrderActionResponse>, ApiError> {
+    let actor = require_admin_http(&state, &headers).await?;
+    let status = admin_order_status(&state, id).await?;
+    if status != "failed" {
+        return Err(ApiError::bad_request(
+            "Solo se pueden reintentar pedidos fallidos.",
+        ));
+    }
+    let pool = shop::characters_pool(&state)?;
+    sqlx::query("UPDATE shop_orders SET status = 'pending', error = NULL, processed_at = NULL, attempts = attempts + 1 WHERE id = ? AND status = 'failed'")
+        .bind(id)
+        .execute(pool)
+        .await
+        .map_err(|error| ApiError::internal(format!("No se pudo reintentar el pedido: {error}")))?;
+    write_audit(&state, actor, "order.retry", Some(&format!("#{id}")), None).await?;
+    Ok(Json(OrderActionResponse {
+        ok: true,
+        message: format!("Pedido #{id} reenviado al puente de la tienda."),
+    }))
+}
+
+pub(crate) async fn cancel_order(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    AxumPath(id): AxumPath<u64>,
+) -> Result<Json<OrderActionResponse>, ApiError> {
+    let actor = require_admin_http(&state, &headers).await?;
+    let status = admin_order_status(&state, id).await?;
+    if status != "pending" {
+        return Err(ApiError::bad_request(
+            "Solo se pueden cancelar pedidos pendientes.",
+        ));
+    }
+    let pool = shop::characters_pool(&state)?;
+    sqlx::query("UPDATE shop_orders SET status = 'failed', error = 'Cancelado por administrador.', processed_at = NOW() WHERE id = ? AND status = 'pending'")
+        .bind(id)
+        .execute(pool)
+        .await
+        .map_err(|error| ApiError::internal(format!("No se pudo cancelar el pedido: {error}")))?;
+    write_audit(&state, actor, "order.cancel", Some(&format!("#{id}")), None).await?;
+    Ok(Json(OrderActionResponse {
+        ok: true,
+        message: format!("Pedido #{id} cancelado."),
+    }))
+}
+
+pub(crate) async fn delete_catalog_item(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    AxumPath(sku): AxumPath<String>,
+) -> Result<Json<OrderActionResponse>, ApiError> {
+    let actor = require_admin_http(&state, &headers).await?;
+    let pool = shop::characters_pool(&state)?;
+    let used: Option<(u64,)> =
+        sqlx::query_as("SELECT COUNT(*) FROM shop_orders WHERE sku = ? LIMIT 1")
+            .bind(&sku)
+            .fetch_optional(pool)
+            .await
+            .map_err(|error| {
+                ApiError::internal(format!(
+                    "No se pudo comprobar el historial del producto: {error}"
+                ))
+            })?;
+    if used.map(|value| value.0).unwrap_or(0) > 0 {
+        return Err(ApiError::conflict(
+            "El producto tiene pedidos asociados. Desactívalo o archívalo para conservar el historial.",
+        ));
+    }
+    let result = sqlx::query("DELETE FROM shop_items WHERE sku = ?")
+        .bind(&sku)
+        .execute(pool)
+        .await
+        .map_err(|error| ApiError::internal(format!("No se pudo eliminar el producto: {error}")))?;
+    if result.rows_affected() == 0 {
+        return Err(ApiError::not_found("Producto no encontrado."));
+    }
+    write_audit(&state, actor, "catalog.delete", Some(&sku), None).await?;
+    Ok(Json(OrderActionResponse {
+        ok: true,
+        message: format!("Producto {sku} eliminado."),
+    }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BulkEdit {
+    skus: Vec<String>,
+    enabled: bool,
+}
+
+pub(crate) async fn bulk_catalog(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(payload): Json<BulkEdit>,
+) -> Result<Json<OrderActionResponse>, ApiError> {
+    let actor = require_admin_http(&state, &headers).await?;
+    if payload.skus.is_empty() || payload.skus.len() > 500 {
+        return Err(ApiError::bad_request("Selecciona entre 1 y 500 productos."));
+    }
+    let pool = shop::characters_pool(&state)?;
+    let mut changed = 0_u64;
+    for sku in &payload.skus {
+        let result = sqlx::query("UPDATE shop_items SET enabled = ? WHERE sku = ?")
+            .bind(payload.enabled)
+            .bind(sku)
+            .execute(pool)
+            .await
+            .map_err(|error| {
+                ApiError::internal(format!("No se pudo actualizar el producto {sku}: {error}"))
+            })?;
+        changed += result.rows_affected();
+    }
+    write_audit(
+        &state,
+        actor,
+        "catalog.bulk",
+        None,
+        Some(&format!(
+            "{} productos -> {}",
+            changed,
+            if payload.enabled {
+                "activo"
+            } else {
+                "inactivo"
+            }
+        )),
+    )
+    .await?;
+    Ok(Json(OrderActionResponse {
+        ok: true,
+        message: format!("{changed} productos actualizados."),
+    }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RenameCategory {
+    from: String,
+    to: String,
+}
+
+pub(crate) async fn rename_category(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(payload): Json<RenameCategory>,
+) -> Result<Json<OrderActionResponse>, ApiError> {
+    let actor = require_admin_http(&state, &headers).await?;
+    let from = payload.from.trim();
+    let to = payload.to.trim();
+    if from.is_empty() || to.is_empty() || to.chars().count() > 64 {
+        return Err(ApiError::bad_request(
+            "Indica una categoría de origen y un destino de hasta 64 caracteres.",
+        ));
+    }
+    let pool = shop::characters_pool(&state)?;
+    let result = sqlx::query("UPDATE shop_items SET category = ? WHERE category = ?")
+        .bind(to)
+        .bind(from)
+        .execute(pool)
+        .await
+        .map_err(|error| {
+            ApiError::internal(format!("No se pudo renombrar la categoría: {error}"))
+        })?;
+    write_audit(
+        &state,
+        actor,
+        "category.rename",
+        Some(from),
+        Some(&format!("{from} -> {to}")),
+    )
+    .await?;
+    Ok(Json(OrderActionResponse {
+        ok: true,
+        message: format!("{} productos movidos a {to}.", result.rows_affected()),
+    }))
 }
 
 #[cfg(test)]

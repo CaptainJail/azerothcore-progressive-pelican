@@ -520,20 +520,14 @@ end
 RegisterPlayerEvent(31, OnCanUseItem)
 LUA
 
-# --- Tienda de monturas (ALE) ---------------------------------------------
-for tienda_lua in 00_tienda_monturas_datos.lua tienda_monturas.lua forja_tienda.lua; do
-    if [[ -f "/opt/azerothcore/lua/${tienda_lua}" ]]; then
-        cp -f "/opt/azerothcore/lua/${tienda_lua}" "${LUA_DIR}/${tienda_lua}" \
-            || warn "No se pudo copiar el script de la tienda: ${tienda_lua}"
-    else
-        warn "No se encontró /opt/azerothcore/lua/${tienda_lua}; la tienda de monturas no estará disponible"
-    fi
-done
-
-TIENDA_CONF="${CONFIG_DIR}/tienda_monturas.conf"
-if [[ ! -f "$TIENDA_CONF" && -f "/opt/azerothcore/tienda_monturas.conf.dist" ]]; then
-    cp -f /opt/azerothcore/tienda_monturas.conf.dist "$TIENDA_CONF" \
-        || warn "No se pudo crear ${TIENDA_CONF}; se usarán los precios por defecto"
+# --- Tienda del launcher (ALE) ---------------------------------------------
+# La tienda in-game antigua fue retirada; solo se carga el puente de la tienda
+# del launcher, que procesa los pedidos de shop_orders.
+if [[ -f "/opt/azerothcore/lua/forja_tienda.lua" ]]; then
+    cp -f "/opt/azerothcore/lua/forja_tienda.lua" "${LUA_DIR}/forja_tienda.lua" \
+        || warn "No se pudo copiar el puente de la tienda del launcher"
+else
+    warn "No se encontró /opt/azerothcore/lua/forja_tienda.lua; la tienda del launcher no podrá procesar pedidos"
 fi
 
 # --- Auction House Bot ----------------------------------------------------

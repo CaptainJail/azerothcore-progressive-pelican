@@ -65,12 +65,16 @@ local function completeOrder(id)
     log("Pedido #" .. id .. " completado")
 end
 
-local function updateOnlineState(guid, money)
+local function updateOnlineState(guid, money, player)
     if not guid or not money then return end
+    local level = player and player:GetLevel() or 0
+    local race = player and player:GetRace() or 0
+    local classId = player and player:GetClass() or 0
+    local riding = player and player:GetSkillValue(762) or 0
     CharDBExecute(string.format(
-        "INSERT INTO shop_character_state (guid, money, online, updated_at) VALUES (%d, %d, 1, %d) " ..
-        "ON DUPLICATE KEY UPDATE money=VALUES(money), online=1, updated_at=VALUES(updated_at)",
-        guid, math.max(0, money), os.time()))
+        "INSERT INTO shop_character_state (guid, money, level, race, class, riding, online, updated_at) VALUES (%d, %d, %d, %d, %d, %d, 1, %d) " ..
+        "ON DUPLICATE KEY UPDATE money=VALUES(money), level=VALUES(level), race=VALUES(race), class=VALUES(class), riding=VALUES(riding), online=1, updated_at=VALUES(updated_at)",
+        guid, math.max(0, money), level, race, classId, riding, os.time()))
 end
 
 local function deliverMount(id, accountId, guid, spell, price)
@@ -86,7 +90,7 @@ local function deliverMount(id, accountId, guid, spell, price)
         player:LearnSpell(spell)
         if not player:HasSpell(spell) then return failOrder(id, "El servidor no pudo enseñarte la montura. No se ha cobrado oro.") end
         player:ModifyMoney(-price)
-        updateOnlineState(guid, player:GetCoinage())
+        updateOnlineState(guid, player:GetCoinage(), player)
         return completeOrder(id)
     end
 
@@ -124,14 +128,22 @@ local function deliverItemByMail(id, guid, entry, quantity, price, itemName)
     end
 
     local subject = "Compra en Forja del Reino"
-    local body = string.format("Has comprado %s x%d. El artículo llega por correo del reino. ¡Disfrútalo!", itemName, quantity)
+    local bodyTemplate = "Has comprado {item} x{quantity}. El artículo llega por correo del reino. ¡Disfrútalo!"
+    local settings = CharDBQuery("SELECT mail_subject, mail_body FROM shop_settings WHERE id=1 LIMIT 1")
+    if settings then
+        local configuredSubject = getText(settings, 0)
+        local configuredBody = getText(settings, 1)
+        if configuredSubject ~= "" then subject = configuredSubject end
+        if configuredBody ~= "" then bodyTemplate = configuredBody end
+    end
+    local body = (bodyTemplate:gsub("{item}", tostring(itemName)):gsub("{quantity}", tostring(quantity)))
     local ok, itemGuid = pcall(SendMail, subject, body, guid, 0, 61, 0, 0, 0, entry, quantity)
     if not ok or not itemGuid then
         if player then player:ModifyMoney(price)
         else CharDBQuery(string.format("UPDATE characters SET money=money+%d WHERE guid=%d", price, guid)) end
         return failOrder(id, "No se pudo enviar el correo del juego. Se ha devuelto el oro.")
     end
-    if player then updateOnlineState(guid, player:GetCoinage()) end
+    if player then updateOnlineState(guid, player:GetCoinage(), player) end
     return completeOrder(id)
 end
 
@@ -145,6 +157,8 @@ local function processOrder(id, accountId, guid, kind, refId, quantity, price, i
 end
 
 local function ProcessOrders()
+    local settings = CharDBQuery("SELECT enabled FROM shop_settings WHERE id=1 LIMIT 1")
+    if settings and getUInt(settings, 0) == 0 then return end
     local ok, result = pcall(CharDBQuery,
         "SELECT id, account_id, guid, kind, ref_id, quantity, price_copper, item_name " ..
         "FROM shop_orders WHERE status='pending' ORDER BY id LIMIT " .. BATCH)
@@ -174,9 +188,15 @@ end
 local function SyncOnlineState()
     local ok, players = pcall(GetPlayersInWorld, 0, false)
     if not ok or not players then return end
+    local onlineCount = 0
     for _, player in ipairs(players) do
-        updateOnlineState(player:GetGUIDLow(), player:GetCoinage())
+        onlineCount = onlineCount + 1
+        updateOnlineState(player:GetGUIDLow(), player:GetCoinage(), player)
     end
+    CharDBExecute(string.format(
+        "INSERT INTO shop_bridge_heartbeat (id, last_seen, online_players) VALUES (1, %d, %d) " ..
+        "ON DUPLICATE KEY UPDATE last_seen=VALUES(last_seen), online_players=VALUES(online_players)",
+        os.time(), onlineCount))
 end
 
 log("Puente de tienda cargado; sondeo de pedidos cada " .. POLL_MS .. " ms.")

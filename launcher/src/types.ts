@@ -69,6 +69,51 @@ export interface ShopCatalogResponse {
   items: ShopItem[];
   categories: string[];
   character: CharacterSummary | null;
+  shopEnabled: boolean;
+  bridgeOnline: boolean;
+}
+
+export interface TopProduct {
+  sku: string;
+  itemName: string;
+  sold: number;
+  revenueCopper: number;
+}
+
+export interface AuditEntry {
+  id: number;
+  accountId: number;
+  action: string;
+  target: string | null;
+  detail: string | null;
+  createdAt: string | null;
+}
+
+export interface AdminDashboard {
+  catalogTotal: number;
+  catalogEnabled: number;
+  ordersPending: number;
+  ordersFailed: number;
+  ordersCompleted: number;
+  revenueCopper: number;
+  bridgeOnline: boolean;
+  bridgeLastSeen: number;
+  onlinePlayers: number;
+  shopEnabled: boolean;
+  topProducts: TopProduct[];
+  recentOrders: ShopOrder[];
+  audit: AuditEntry[];
+}
+
+export interface AdminSettings {
+  enabled: boolean;
+  mailSubject: string;
+  mailBody: string;
+}
+
+export interface OrderActionResponse {
+  ok: boolean;
+  message: string;
 }
 
 export interface ShopOrder {

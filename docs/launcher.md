@@ -91,7 +91,7 @@ Endpoints de distribución: `GET /api/v1/distribution/{perfil}/latest-game`, `GE
 - Aplicar `services/launcher-api/migrations/001_shop_tables.sql` y después `seed_mounts.sql` (este último con `acore_characters` como base) como root.
 - Conceder al usuario de la API (`forja_api`) permisos `SELECT, INSERT, UPDATE, DELETE` en `shop_items`, `shop_orders` y `shop_character_state`; `SELECT` en `characters`, `character_spell`, `character_skills`, `character_achievement`, `mod_challenges_character`, `acore_world.item_template` y `acore_auth.account_access`; y `SELECT, INSERT, UPDATE, DELETE` en `launcher_admin_totp`.
 - Variables nuevas de la API: `WORLD_DATABASE_URL` (para validar `item_template`), `ADMIN_TOTP_KEY` (64 hex), `ADMIN_ENROLLMENT_CODE` (código largo aleatorio de un solo uso para inscribir la primera 2FA) y opcional `ADMIN_MIN_GMLEVEL=3`.
-- El script `forja_tienda.lua` debe estar en `/home/container/lua_scripts` y cargarse en el arranque del worldserver. `docker/start.sh` ya lo copia desde la imagen (`docker/lua/forja_tienda.lua`) junto a los scripts de la tienda antigua.
+- El script `forja_tienda.lua` debe estar en `/home/container/lua_scripts` y cargarse en el arranque del worldserver. `docker/start.sh` ya lo copia desde la imagen (`docker/lua/forja_tienda.lua`); la tienda in-game antigua fue retirada.
 
 ## Subir el juego y los parches a la VPS
 

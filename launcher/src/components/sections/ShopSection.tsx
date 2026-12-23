@@ -76,9 +76,10 @@ export function ShopSection({ apiUrl, token, selectedCharacter, onRefreshCharact
   }), [items, category, onlyAvailable, search]);
 
   const selectedItem: ShopItem | null = items.find((item) => item.sku === selectedSku) ?? visibleItems[0] ?? null;
+  const storeReady = catalog?.shopEnabled !== false && catalog?.bridgeOnline !== false;
 
   async function handleBuy() {
-    if (!selectedCharacter || !selectedItem || busy || !selectedItem.available) return;
+    if (!selectedCharacter || !selectedItem || busy || !selectedItem.available || !storeReady) return;
     setBusy(true);
     setOrderMessage({ kind: "pending", text: "El servidor está procesando tu compra…" });
     try {
@@ -132,6 +133,19 @@ export function ShopSection({ apiUrl, token, selectedCharacter, onRefreshCharact
         </Panel>
       )}
 
+      {catalog && catalog.shopEnabled === false && (
+        <Panel className="shop-character-notice shop-maintenance-notice">
+          <AlertTriangle size={20} aria-hidden="true" />
+          <div><strong>Tienda en mantenimiento</strong><p>Un administrador ha desactivado temporalmente las compras. Puedes seguir consultando el catálogo, pero no crear pedidos nuevos.</p></div>
+        </Panel>
+      )}
+      {catalog && catalog.bridgeOnline === false && (
+        <Panel className="shop-character-notice shop-maintenance-notice">
+          <AlertTriangle size={20} aria-hidden="true" />
+          <div><strong>El puente de la tienda no responde</strong><p>El servidor del juego no está procesando pedidos en este momento. Las compras se desbloquearán cuando se recupere la conexión.</p></div>
+        </Panel>
+      )}
+
       <div className="shop-toolbar">
         <div className="shop-search">
           <Search size={17} aria-hidden="true" />
@@ -179,7 +193,7 @@ export function ShopSection({ apiUrl, token, selectedCharacter, onRefreshCharact
           )}
         </div>
         <aside className="shop-detail-column" aria-label="Detalle de compra">
-          <ShopDetailPanel item={selectedItem} character={selectedCharacter} busy={busy} orderMessage={orderMessage} onBuy={() => void handleBuy()} />
+          <ShopDetailPanel item={selectedItem} character={selectedCharacter} busy={busy} storeReady={storeReady} orderMessage={orderMessage} onBuy={() => void handleBuy()} />
         </aside>
       </div>
 

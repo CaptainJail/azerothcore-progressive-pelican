@@ -11,7 +11,7 @@ use axum::{
     extract::{DefaultBodyLimit, State},
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
-    routing::{get, post, put},
+    routing::{delete, get, post, put},
     Json, Router,
 };
 use num_bigint::BigUint;
@@ -653,7 +653,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             "/api/v1/admin/catalog",
             get(admin::catalog).post(admin::save_catalog_item),
         )
+        .route("/api/v1/admin/catalog/bulk", post(admin::bulk_catalog))
+        .route(
+            "/api/v1/admin/catalog/{sku}",
+            delete(admin::delete_catalog_item),
+        )
+        .route(
+            "/api/v1/admin/categories/rename",
+            post(admin::rename_category),
+        )
         .route("/api/v1/admin/orders", get(admin::orders))
+        .route("/api/v1/admin/orders/{id}/retry", post(admin::retry_order))
+        .route(
+            "/api/v1/admin/orders/{id}/cancel",
+            post(admin::cancel_order),
+        )
+        .route("/api/v1/admin/dashboard", get(admin::dashboard))
+        .route(
+            "/api/v1/admin/settings",
+            get(admin::get_settings).post(admin::save_settings),
+        )
         .route(
             "/api/v1/distribution/{profile}/latest-game",
             get(distribution::latest_game),

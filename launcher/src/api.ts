@@ -4,7 +4,9 @@ import { open } from "@tauri-apps/plugin-dialog";
 import type {
   Account,
   AdminEnrollResponse,
+  AdminDashboard,
   AdminPermissions,
+  AdminSettings,
   AdminUnlockResponse,
   AuthSession,
   CharacterSummary,
@@ -15,6 +17,7 @@ import type {
   LocalState,
   RealmStatus,
   ReleaseManifest,
+  OrderActionResponse,
   ShopCatalogResponse,
   ShopItem,
   ShopOrder,
@@ -266,6 +269,50 @@ export async function saveAdminCatalogItem(baseUrl: string, token: string, admin
 
 export async function getAdminOrders(baseUrl: string, token: string, adminToken: string): Promise<ShopOrder[]> {
   return browserRequest<ShopOrder[]>(baseUrl, "/api/v1/admin/orders", { headers: authHeaders(token, adminToken) });
+}
+
+export async function getAdminDashboard(baseUrl: string, token: string, adminToken: string): Promise<AdminDashboard> {
+  return browserRequest<AdminDashboard>(baseUrl, "/api/v1/admin/dashboard", { headers: authHeaders(token, adminToken) });
+}
+
+export async function getAdminSettings(baseUrl: string, token: string, adminToken: string): Promise<AdminSettings> {
+  return browserRequest<AdminSettings>(baseUrl, "/api/v1/admin/settings", { headers: authHeaders(token, adminToken) });
+}
+
+export async function saveAdminSettings(baseUrl: string, token: string, adminToken: string, settings: AdminSettings): Promise<AdminSettings> {
+  return browserRequest<AdminSettings>(baseUrl, "/api/v1/admin/settings", {
+    method: "POST",
+    headers: { ...authHeaders(token, adminToken), "Content-Type": "application/json" },
+    body: JSON.stringify(settings),
+  });
+}
+
+export async function adminRetryOrder(baseUrl: string, token: string, adminToken: string, id: number): Promise<OrderActionResponse> {
+  return browserRequest<OrderActionResponse>(baseUrl, `/api/v1/admin/orders/${id}/retry`, { method: "POST", headers: authHeaders(token, adminToken) });
+}
+
+export async function adminCancelOrder(baseUrl: string, token: string, adminToken: string, id: number): Promise<OrderActionResponse> {
+  return browserRequest<OrderActionResponse>(baseUrl, `/api/v1/admin/orders/${id}/cancel`, { method: "POST", headers: authHeaders(token, adminToken) });
+}
+
+export async function adminDeleteCatalogItem(baseUrl: string, token: string, adminToken: string, sku: string): Promise<OrderActionResponse> {
+  return browserRequest<OrderActionResponse>(baseUrl, `/api/v1/admin/catalog/${encodeURIComponent(sku)}`, { method: "DELETE", headers: authHeaders(token, adminToken) });
+}
+
+export async function adminBulkCatalog(baseUrl: string, token: string, adminToken: string, skus: string[], enabled: boolean): Promise<OrderActionResponse> {
+  return browserRequest<OrderActionResponse>(baseUrl, "/api/v1/admin/catalog/bulk", {
+    method: "POST",
+    headers: { ...authHeaders(token, adminToken), "Content-Type": "application/json" },
+    body: JSON.stringify({ skus, enabled }),
+  });
+}
+
+export async function adminRenameCategory(baseUrl: string, token: string, adminToken: string, from: string, to: string): Promise<OrderActionResponse> {
+  return browserRequest<OrderActionResponse>(baseUrl, "/api/v1/admin/categories/rename", {
+    method: "POST",
+    headers: { ...authHeaders(token, adminToken), "Content-Type": "application/json" },
+    body: JSON.stringify({ from, to }),
+  });
 }
 
 export async function chooseGameDirectory(): Promise<string | null> {

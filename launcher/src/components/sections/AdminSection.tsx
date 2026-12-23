@@ -1,8 +1,14 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import QRCode from "qrcode";
-import { AlertTriangle, Check, KeyRound, LoaderCircle, LockKeyhole, Plus, RefreshCw, Save, ShieldCheck, X } from "lucide-react";
-import type { AdminPermissions, ShopItem, ShopOrder } from "../../types";
-import { adminEnroll, adminUnlock, getAdminCatalog, getAdminOrders, saveAdminCatalogItem } from "../../api";
+import {
+  Activity, AlertTriangle, BarChart3, Check, ClipboardList, Coins, KeyRound, LoaderCircle, LockKeyhole,
+  Plus, RefreshCw, RotateCcw, Save, Settings, ShieldCheck, ShoppingBag, Trash2, X, XCircle,
+} from "lucide-react";
+import type { AdminDashboard, AdminPermissions, AdminSettings, ShopItem, ShopOrder } from "../../types";
+import {
+  adminBulkCatalog, adminCancelOrder, adminDeleteCatalogItem, adminEnroll, getAdminCatalog, getAdminDashboard,
+  getAdminOrders, getAdminSettings, adminRenameCategory, adminRetryOrder, saveAdminCatalogItem, saveAdminSettings, adminUnlock,
+} from "../../api";
 import { errorMessage, formatMoney } from "../../utils/format";
 import { SectionIntro } from "../ui/SectionIntro";
 import { Panel } from "../ui/Panel";
@@ -15,6 +21,9 @@ interface AdminSectionProps {
   permissions: AdminPermissions | null;
   onRefreshPermissions: () => void;
 }
+
+type AdminTab = "dashboard" | "catalog" | "orders" | "settings";
+type OrderFilter = "all" | "pending" | "failed" | "completed";
 
 interface AdminForm {
   editing: boolean;
@@ -46,6 +55,11 @@ const EMPTY_FORM: AdminForm = {
   level: "0", riding: "0", raceMask: "0", classMask: "0", profSkill: "0", profRank: "0", reqKind: "none", reqIds: "", reqLabel: "",
 };
 
+const ORDER_FILTERS: Array<{ value: OrderFilter; label: string }> = [
+  { value: "all", label: "Todos" }, { value: "pending", label: "Pendientes" },
+  { value: "failed", label: "Fallidos" }, { value: "completed", label: "Completados" },
+];
+
 function formFromItem(item: ShopItem): AdminForm {
   const req = item.requirements;
   return {
@@ -62,7 +76,12 @@ function numberOrZero(value: string): number {
   return Number.isFinite(parsed) ? Math.max(0, Math.floor(parsed)) : 0;
 }
 
-/** Panel de administración dentro del launcher: catálogo y pedidos con 2FA. */
+function formatDate(value: string | null): string {
+  if (!value) return "—";
+  try { return new Date(value).toLocaleString("es", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }); } catch { return value; }
+}
+
+/** Panel de administración: resumen, catálogo, pedidos, ajustes y 2FA. */
 export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions }: AdminSectionProps) {
   const [password, setPassword] = useState("");
   const [enrollmentCode, setEnrollmentCode] = useState("");
@@ -72,15 +91,23 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
   const [adminToken, setAdminToken] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<"catalog" | "orders">("catalog");
+  const [tab, setTab] = useState<AdminTab>("dashboard");
   const [catalog, setCatalog] = useState<ShopItem[]>([]);
   const [orders, setOrders] = useState<ShopOrder[]>([]);
+  const [dashboard, setDashboard] = useState<AdminDashboard | null>(null);
+  const [settings, setSettings] = useState<AdminSettings | null>(null);
   const [dataLoading, setDataLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [form, setForm] = useState<AdminForm | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [formMessage, setFormMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [selectedSkus, setSelectedSkus] = useState<Set<string>>(new Set());
+  const [orderFilter, setOrderFilter] = useState<OrderFilter>("all");
+  const [actionBusy, setActionBusy] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [categoryFrom, setCategoryFrom] = useState("");
+  const [categoryTo, setCategoryTo] = useState("");
 
   useEffect(() => {
     if (!enrollData) { setQrDataUrl(null); return; }
@@ -94,12 +121,16 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
   const loadAdminData = useCallback(async (adminKey: string) => {
     setDataLoading(true);
     try {
-      const [items, orderList] = await Promise.all([
+      const [items, orderList, dash, currentSettings] = await Promise.all([
         getAdminCatalog(apiUrl, token, adminKey),
         getAdminOrders(apiUrl, token, adminKey),
+        getAdminDashboard(apiUrl, token, adminKey),
+        getAdminSettings(apiUrl, token, adminKey),
       ]);
       setCatalog(items);
       setOrders(orderList);
+      setDashboard(dash);
+      setSettings(currentSettings);
     } catch (loadError) {
       setError(errorMessage(loadError));
     } finally {
@@ -145,8 +176,13 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
     setAdminToken(null);
     setCatalog([]);
     setOrders([]);
+    setDashboard(null);
+    setSettings(null);
     setForm(null);
     setError(null);
+    setNotice(null);
+    setSelectedSkus(new Set());
+    setTab("dashboard");
   }
 
   function startNew() {
@@ -194,10 +230,86 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
     }
   }
 
-  const visibleCatalog = catalog.filter((item) => {
+  async function handleDelete() {
+    if (!form || !adminToken) return;
+    if (!window.confirm(`¿Eliminar el producto «${form.name}»? Solo es posible si no tiene pedidos.`)) return;
+    setFormError(null);
+    try {
+      const result = await adminDeleteCatalogItem(apiUrl, token, adminToken, form.sku);
+      setForm(null);
+      setNotice(result.message);
+      await loadAdminData(adminToken);
+    } catch (deleteError) {
+      setFormError(errorMessage(deleteError));
+    }
+  }
+
+  async function handleBulk(enabled: boolean) {
+    if (!adminToken || selectedSkus.size === 0) return;
+    setActionBusy("bulk");
+    try {
+      const result = await adminBulkCatalog(apiUrl, token, adminToken, Array.from(selectedSkus), enabled);
+      setNotice(result.message);
+      setSelectedSkus(new Set());
+      await loadAdminData(adminToken);
+    } catch (bulkError) {
+      setError(errorMessage(bulkError));
+    } finally { setActionBusy(null); }
+  }
+
+  async function handleOrderAction(order: ShopOrder, action: "retry" | "cancel") {
+    if (!adminToken) return;
+    if (action === "cancel" && !window.confirm(`¿Cancelar el pedido #${order.id}?`)) return;
+    setActionBusy(`order-${order.id}`); setError(null); setNotice(null);
+    try {
+      const result = action === "retry" ? await adminRetryOrder(apiUrl, token, adminToken, order.id) : await adminCancelOrder(apiUrl, token, adminToken, order.id);
+      setNotice(result.message);
+      await loadAdminData(adminToken);
+    } catch (actionError) {
+      setError(errorMessage(actionError));
+    } finally { setActionBusy(null); }
+  }
+
+  async function handleSettingsSave() {
+    if (!adminToken || !settings) return;
+    setSaving(true); setError(null); setNotice(null);
+    try {
+      const saved = await saveAdminSettings(apiUrl, token, adminToken, settings);
+      setSettings(saved);
+      setNotice(saved.enabled ? "Tienda activada y correo guardado." : "Tienda en mantenimiento; los nuevos pedidos serán rechazados.");
+      await loadAdminData(adminToken);
+    } catch (settingsError) {
+      setError(errorMessage(settingsError));
+    } finally { setSaving(false); }
+  }
+
+  async function handleRenameCategory() {
+    if (!adminToken || !categoryFrom.trim() || !categoryTo.trim()) return;
+    setSaving(true); setError(null); setNotice(null);
+    try {
+      const result = await adminRenameCategory(apiUrl, token, adminToken, categoryFrom.trim(), categoryTo.trim());
+      setNotice(result.message);
+      setCategoryFrom(""); setCategoryTo("");
+      await loadAdminData(adminToken);
+    } catch (renameError) {
+      setError(errorMessage(renameError));
+    } finally { setSaving(false); }
+  }
+
+  function toggleSelected(sku: string) {
+    setSelectedSkus((current) => {
+      const next = new Set(current);
+      if (next.has(sku)) next.delete(sku); else next.add(sku);
+      return next;
+    });
+  }
+
+  const visibleCatalog = useMemo(() => catalog.filter((item) => {
     const term = search.trim().toLowerCase();
     return !term || item.name.toLowerCase().includes(term) || item.sku.toLowerCase().includes(term) || item.category.toLowerCase().includes(term);
-  });
+  }), [catalog, search]);
+
+  const visibleOrders = useMemo(() => orders.filter((order) => orderFilter === "all" || order.status === orderFilter), [orders, orderFilter]);
 
   /* ----------------------------- Puerta de acceso ------------------------- */
   if (!adminToken) {
@@ -256,18 +368,60 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
 
   /* ------------------------------ Panel desbloqueado ---------------------- */
   return (
-    <div className="section-stack">
-      <SectionIntro eyebrow="Administración del reino" title="Panel de administración" description="Gestiona el catálogo de la tienda y revisa los pedidos del reino." />
+    <div className="section-stack admin-stack">
+      <SectionIntro eyebrow="Administración del reino" title="Panel de administración" description="Resumen del reino, catálogo, pedidos, ajustes y auditoría." />
       <Panel className="admin-session-bar">
         <div className="admin-session-info"><ShieldCheck size={18} aria-hidden="true" /><span>Sesión administrativa activa · caduca en 15 minutos</span></div>
         <Button variant="quiet" icon={<LockKeyhole size={15} aria-hidden="true" />} onClick={lockPanel}>Bloquear panel</Button>
       </Panel>
       <div className="admin-tabs" role="tablist" aria-label="Secciones de administración">
-        <button type="button" role="tab" aria-selected={tab === "catalog"} className={tab === "catalog" ? "active" : ""} onClick={() => setTab("catalog")}>Catálogo</button>
-        <button type="button" role="tab" aria-selected={tab === "orders"} className={tab === "orders" ? "active" : ""} onClick={() => setTab("orders")}>Pedidos</button>
+        <button type="button" role="tab" aria-selected={tab === "dashboard"} className={tab === "dashboard" ? "active" : ""} onClick={() => setTab("dashboard")}><BarChart3 size={15} aria-hidden="true" /> Resumen</button>
+        <button type="button" role="tab" aria-selected={tab === "catalog"} className={tab === "catalog" ? "active" : ""} onClick={() => setTab("catalog")}><ShoppingBag size={15} aria-hidden="true" /> Catálogo</button>
+        <button type="button" role="tab" aria-selected={tab === "orders"} className={tab === "orders" ? "active" : ""} onClick={() => setTab("orders")}><ClipboardList size={15} aria-hidden="true" /> Pedidos {orders.filter((order) => order.status === "failed").length > 0 && <span className="admin-badge">{orders.filter((order) => order.status === "failed").length}</span>}</button>
+        <button type="button" role="tab" aria-selected={tab === "settings"} className={tab === "settings" ? "active" : ""} onClick={() => setTab("settings")}><Settings size={15} aria-hidden="true" /> Ajustes</button>
         <Button variant="icon" icon={<RefreshCw size={17} className={dataLoading ? "spin" : ""} aria-hidden="true" />} onClick={() => adminToken && void loadAdminData(adminToken)} title="Actualizar datos" aria-label="Actualizar datos de administración" disabled={dataLoading} />
       </div>
       {error && <div className="form-error" role="alert"><AlertTriangle size={17} aria-hidden="true" /><span>{error}</span></div>}
+      {notice && <div className="form-notice" role="status"><Check size={17} aria-hidden="true" /><span>{notice}</span></div>}
+
+      {tab === "dashboard" && (
+        <div className="admin-dashboard">
+          {!dashboard && dataLoading ? <div className="inline-state"><LoaderCircle size={18} className="spin" aria-hidden="true" /> Cargando resumen…</div> : dashboard && (
+            <>
+              <div className="admin-stat-grid">
+                <div className="admin-stat-card"><span className="admin-stat-icon"><ShoppingBag size={18} aria-hidden="true" /></span><div><small>Catálogo</small><strong>{dashboard.catalogEnabled} <em>/ {dashboard.catalogTotal}</em></strong><span>activos / totales</span></div></div>
+                <div className="admin-stat-card"><span className="admin-stat-icon"><Activity size={18} aria-hidden="true" /></span><div><small>Pedidos completados</small><strong>{dashboard.ordersCompleted}</strong><span>histórico</span></div></div>
+                <div className="admin-stat-card warning"><span className="admin-stat-icon"><RotateCcw size={18} aria-hidden="true" /></span><div><small>Pendientes</small><strong>{dashboard.ordersPending}</strong><span>en cola</span></div></div>
+                <div className={`admin-stat-card ${dashboard.ordersFailed > 0 ? "danger" : ""}`}><span className="admin-stat-icon"><XCircle size={18} aria-hidden="true" /></span><div><small>Fallidos</small><strong>{dashboard.ordersFailed}</strong><span>requieren revisión</span></div></div>
+                <div className="admin-stat-card gold"><span className="admin-stat-icon"><Coins size={18} aria-hidden="true" /></span><div><small>Oro gastado</small><strong className="admin-money"><MoneyAmount copper={dashboard.revenueCopper} compact /></strong><span>pedidos completados</span></div></div>
+                <div className={`admin-stat-card ${dashboard.bridgeOnline ? "" : "danger"}`}><span className="admin-stat-icon"><ShieldCheck size={18} aria-hidden="true" /></span><div><small>Puente de tienda</small><strong>{dashboard.bridgeOnline ? "En línea" : "Sin respuesta"}</strong><span>{dashboard.onlinePlayers} personaje(s) conectado(s)</span></div></div>
+              </div>
+              {!dashboard.shopEnabled && <div className="form-error" role="alert"><AlertTriangle size={17} aria-hidden="true" /><span>La tienda está en mantenimiento. Los jugadores no pueden crear pedidos nuevos.</span></div>}
+              {!dashboard.bridgeOnline && <div className="form-error" role="alert"><AlertTriangle size={17} aria-hidden="true" /><span>El puente ALE no ha enviado señal reciente. Las compras nuevas quedarán bloqueadas hasta que vuelva.</span></div>}
+              <div className="admin-dashboard-grid">
+                <Panel className="admin-dashboard-panel">
+                  <div className="panel-heading"><div><p className="eyebrow">Ventas</p><h3>Productos más vendidos</h3></div><BarChart3 size={18} aria-hidden="true" /></div>
+                  {dashboard.topProducts.length === 0 ? <p className="small-muted">Aún no hay ventas completadas.</p> : (
+                    <ul className="admin-top-list">{dashboard.topProducts.map((product) => <li key={product.sku}><div><strong>{product.itemName}</strong><small>{product.sku}</small></div><span>{product.sold} vendido(s)</span><MoneyAmount copper={product.revenueCopper} compact /></li>)}</ul>
+                  )}
+                </Panel>
+                <Panel className="admin-dashboard-panel">
+                  <div className="panel-heading"><div><p className="eyebrow">Actividad</p><h3>Auditoría reciente</h3></div><Activity size={18} aria-hidden="true" /></div>
+                  {dashboard.audit.length === 0 ? <p className="small-muted">Sin acciones administrativas registradas.</p> : (
+                    <ul className="admin-audit-list">{dashboard.audit.slice(0, 8).map((entry) => <li key={entry.id}><span className="admin-audit-action">{entry.action}</span><div><strong>{entry.target || "—"}</strong><small>{formatDate(entry.createdAt)} · cuenta {entry.accountId}{entry.detail ? ` · ${entry.detail}` : ""}</small></div></li>)}</ul>
+                  )}
+                </Panel>
+              </div>
+              <Panel className="admin-dashboard-panel">
+                <div className="panel-heading"><div><p className="eyebrow">Pedidos</p><h3>Actividad reciente</h3></div><ClipboardList size={18} aria-hidden="true" /></div>
+                {dashboard.recentOrders.length === 0 ? <p className="small-muted">Todavía no hay pedidos.</p> : (
+                  <div className="admin-orders-table-wrap"><table className="admin-orders-table"><thead><tr><th>Pedido</th><th>Personaje</th><th>Producto</th><th>Precio</th><th>Estado</th></tr></thead><tbody>{dashboard.recentOrders.map((order) => <tr key={order.id}><td>#{order.id}</td><td>{order.characterName}</td><td>{order.itemName}</td><td>{formatMoney(order.priceCopper)}</td><td><span className={`shop-order-status status-${order.status}`}>{order.status}</span></td></tr>)}</tbody></table></div>
+                )}
+              </Panel>
+            </>
+          )}
+        </div>
+      )}
 
       {tab === "catalog" && (
         <div className="admin-catalog-layout">
@@ -276,14 +430,15 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
               <div className="shop-search"><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por nombre, SKU o categoría…" aria-label="Buscar en el catálogo administrativo" /></div>
               <Button variant="primary" icon={<Plus size={16} aria-hidden="true" />} onClick={startNew}>Nuevo producto</Button>
             </div>
+            {selectedSkus.size > 0 && (
+              <div className="admin-bulk-bar"><span>{selectedSkus.size} seleccionado(s)</span><Button variant="quiet" loading={actionBusy === "bulk"} onClick={() => void handleBulk(true)}>Activar</Button><Button variant="quiet" loading={actionBusy === "bulk"} onClick={() => void handleBulk(false)}>Desactivar</Button><Button variant="quiet" onClick={() => setSelectedSkus(new Set())}>Limpiar</Button></div>
+            )}
             {dataLoading && catalog.length === 0 && <div className="inline-state"><LoaderCircle size={18} className="spin" aria-hidden="true" /> Cargando catálogo…</div>}
             <ul className="admin-item-list">
               {visibleCatalog.map((item) => (
                 <li key={item.sku} className={form?.sku === item.sku ? "editing" : ""}>
-                  <div className="admin-item-copy">
-                    <strong>{item.name}</strong>
-                    <span>{item.sku} · {item.category} · {item.kind === "mount" ? `Hechizo #${item.refId}` : `Item #${item.refId} ×${item.quantity}`}</span>
-                  </div>
+                  <input type="checkbox" className="admin-check" checked={selectedSkus.has(item.sku)} onChange={() => toggleSelected(item.sku)} aria-label={`Seleccionar ${item.name}`} />
+                  <div className="admin-item-copy"><strong>{item.name}</strong><span>{item.sku} · {item.category} · {item.kind === "mount" ? `Hechizo #${item.refId}` : `Item #${item.refId} ×${item.quantity}`}</span></div>
                   <MoneyAmount copper={item.priceCopper} compact />
                   <span className={`admin-enabled ${item.enabled ? "on" : "off"}`}>{item.enabled ? "Activo" : "Inactivo"}</span>
                   <Button variant="quiet" onClick={() => startEdit(item)}>Editar</Button>
@@ -328,6 +483,7 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
               <div className="panel-actions">
                 <Button variant="primary" icon={<Save size={16} aria-hidden="true" />} loading={saving} onClick={() => void handleSave()}>{form.editing ? "Guardar cambios" : "Crear producto"}</Button>
                 <Button variant="quiet" onClick={() => setForm(null)}>Cancelar</Button>
+                {form.editing && <Button variant="quiet" className="admin-danger-button" icon={<Trash2 size={16} aria-hidden="true" />} onClick={() => void handleDelete()}>Eliminar</Button>}
               </div>
             </Panel>
           )}
@@ -336,16 +492,24 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
 
       {tab === "orders" && (
         <Panel className="admin-orders-panel">
-          <div className="panel-heading"><div><p className="eyebrow">Auditoría</p><h3>Últimos pedidos</h3></div><span className="panel-icon"><RefreshCw size={18} aria-hidden="true" /></span></div>
-          {orders.length === 0 ? <p className="small-muted">Todavía no hay pedidos.</p> : (
+          <div className="panel-heading"><div><p className="eyebrow">Auditoría</p><h3>Pedidos</h3></div><ClipboardList size={18} aria-hidden="true" /></div>
+          <div className="admin-order-filters">{ORDER_FILTERS.map((filter) => <button key={filter.value} type="button" className={`shop-chip${orderFilter === filter.value ? " active" : ""}`} onClick={() => setOrderFilter(filter.value)}>{filter.label} ({filter.value === "all" ? orders.length : orders.filter((order) => order.status === filter.value).length})</button>)}</div>
+          {visibleOrders.length === 0 ? <p className="small-muted">No hay pedidos con este filtro.</p> : (
             <div className="admin-orders-table-wrap">
               <table className="admin-orders-table">
-                <thead><tr><th>Pedido</th><th>Personaje</th><th>Producto</th><th>Precio</th><th>Estado</th><th>Error</th></tr></thead>
+                <thead><tr><th>Pedido</th><th>Personaje</th><th>Producto</th><th>Precio</th><th>Estado</th><th>Error</th><th>Acciones</th></tr></thead>
                 <tbody>
-                  {orders.map((order) => (
+                  {visibleOrders.map((order) => (
                     <tr key={order.id}>
-                      <td>#{order.id}</td><td>{order.characterName} <small>({order.guid})</small></td><td>{order.itemName}</td>
-                      <td>{formatMoney(order.priceCopper)}</td><td><span className={`shop-order-status status-${order.status}`}>{order.status}</span></td><td>{order.error || "—"}</td>
+                      <td>#{order.id}<small>{formatDate(order.processedAt ?? order.createdAt)}</small></td>
+                      <td>{order.characterName} <small>({order.guid})</small></td><td>{order.itemName}</td>
+                      <td>{formatMoney(order.priceCopper)}</td>
+                      <td><span className={`shop-order-status status-${order.status}`}>{order.status}</span></td>
+                      <td>{order.error || "—"}</td>
+                      <td className="admin-order-actions">
+                        {order.status === "failed" && <Button variant="quiet" icon={<RotateCcw size={14} aria-hidden="true" />} loading={actionBusy === `order-${order.id}`} onClick={() => void handleOrderAction(order, "retry")}>Reintentar</Button>}
+                        {order.status === "pending" && <Button variant="quiet" icon={<XCircle size={14} aria-hidden="true" />} loading={actionBusy === `order-${order.id}`} onClick={() => void handleOrderAction(order, "cancel")}>Cancelar</Button>}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -353,6 +517,27 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
             </div>
           )}
         </Panel>
+      )}
+
+      {tab === "settings" && settings && (
+        <div className="admin-settings-grid">
+          <Panel className="admin-settings-panel">
+            <div className="panel-heading"><div><p className="eyebrow">Operación</p><h3>Tienda y correo del juego</h3></div><Settings size={18} aria-hidden="true" /></div>
+            <label className="admin-field admin-field-check"><input type="checkbox" checked={settings.enabled} onChange={(event) => setSettings({ ...settings, enabled: event.target.checked })} /><span>Tienda activa (desmarca para mantenimiento)</span></label>
+            <label className="admin-field"><span>Asunto del correo</span><input value={settings.mailSubject} maxLength={128} onChange={(event) => setSettings({ ...settings, mailSubject: event.target.value })} /></label>
+            <label className="admin-field"><span>Cuerpo del correo <small>usa {`{item}`} y {`{quantity}`}</small></span><textarea rows={4} maxLength={500} value={settings.mailBody} onChange={(event) => setSettings({ ...settings, mailBody: event.target.value })} /></label>
+            <div className="panel-actions"><Button variant="primary" icon={<Save size={16} aria-hidden="true" />} loading={saving} onClick={() => void handleSettingsSave()}>Guardar ajustes</Button></div>
+            <p className="form-hint">La tienda en mantenimiento rechaza pedidos nuevos; los pedidos pendientes pueden reintentarse o cancelarse desde la pestaña Pedidos. El texto del correo se aplica a los próximos items entregados.</p>
+          </Panel>
+          <Panel className="admin-settings-panel">
+            <div className="panel-heading"><div><p className="eyebrow">Catálogo</p><h3>Renombrar categoría</h3></div><ShoppingBag size={18} aria-hidden="true" /></div>
+            <label className="admin-field"><span>Categoría actual</span><input value={categoryFrom} onChange={(event) => setCategoryFrom(event.target.value)} placeholder="Monturas" list="admin-category-list" /></label>
+            <datalist id="admin-category-list">{(dashboard ? Array.from(new Set(catalog.map((item) => item.category))) : []).map((category) => <option key={category} value={category} />)}</datalist>
+            <label className="admin-field"><span>Nueva categoría</span><input value={categoryTo} onChange={(event) => setCategoryTo(event.target.value)} placeholder="Monturas del reino" maxLength={64} /></label>
+            <div className="panel-actions"><Button variant="primary" icon={<Save size={16} aria-hidden="true" />} loading={saving} disabled={!categoryFrom.trim() || !categoryTo.trim()} onClick={() => void handleRenameCategory()}>Renombrar categoría</Button></div>
+            <p className="form-hint">Mueve todos los productos de una categoría a otra. Después podrás editarlos individualmente.</p>
+          </Panel>
+        </div>
       )}
     </div>
   );

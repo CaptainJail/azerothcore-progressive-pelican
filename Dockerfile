@@ -136,7 +136,6 @@ COPY --chown=1000:1000 docker/overrides/mod-individual-progression/player_starti
 COPY --chown=1000:1000 docker/entrypoint.sh /opt/azerothcore/entrypoint.sh
 COPY --chown=1000:1000 docker/start.sh /opt/azerothcore/start.sh
 COPY --chown=1000:1000 docker/lua /opt/azerothcore/lua
-COPY --chown=1000:1000 docker/tienda_monturas.conf.dist /opt/azerothcore/tienda_monturas.conf.dist
 
 RUN chmod 755 /opt/azerothcore/entrypoint.sh /opt/azerothcore/start.sh \
     && chown -R container:container /azerothcore

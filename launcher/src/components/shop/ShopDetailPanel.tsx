@@ -8,12 +8,13 @@ interface ShopDetailPanelProps {
   item: ShopItem | null;
   character: CharacterSummary | null;
   busy: boolean;
+  storeReady: boolean;
   orderMessage: { kind: "pending" | "success" | "error"; text: string } | null;
   onBuy: () => void;
 }
 
 /** Panel de detalle del producto seleccionado y confirmación de compra. */
-export function ShopDetailPanel({ item, character, busy, orderMessage, onBuy }: ShopDetailPanelProps) {
+export function ShopDetailPanel({ item, character, busy, storeReady, orderMessage, onBuy }: ShopDetailPanelProps) {
   if (!item) {
     return (
       <Panel className="shop-detail-panel shop-detail-empty">
@@ -24,7 +25,7 @@ export function ShopDetailPanel({ item, character, busy, orderMessage, onBuy }: 
     );
   }
   const Icon = item.kind === "mount" ? Swords : Mail;
-  const disabled = busy || !item.available || !character;
+  const disabled = busy || !item.available || !character || !storeReady;
   return (
     <Panel className="shop-detail-panel">
       <div className="shop-detail-head">
@@ -50,6 +51,13 @@ export function ShopDetailPanel({ item, character, busy, orderMessage, onBuy }: 
         {item.owned ? <Check size={16} aria-hidden="true" /> : item.available ? <Coins size={16} aria-hidden="true" /> : <LockKeyhole size={16} aria-hidden="true" />}
         <span>{item.owned ? "Ya tienes este artículo." : item.available ? "Tu personaje puede comprarlo ahora." : item.reason || "Selecciona un personaje para comprobar la compra."}</span>
       </div>
+
+      {!storeReady && (
+        <div className="shop-buy-state blocked">
+          <LockKeyhole size={16} aria-hidden="true" />
+          <span>La tienda está en mantenimiento o el puente de compras no responde. Inténtalo en unos instantes.</span>
+        </div>
+      )}
 
       {character && (
         <div className="shop-buy-character">
