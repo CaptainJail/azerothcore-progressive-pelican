@@ -18,3 +18,8 @@ CREATE TABLE IF NOT EXISTS launcher_password_resets (
     INDEX idx_launcher_password_resets_account (account_id),
     INDEX idx_launcher_password_resets_code (code_hash)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- Permisos que necesita el usuario de la API (ejecutar como root; ajustar el usuario si no es forja_api):
+-- GRANT SELECT, INSERT, UPDATE, DELETE ON acore_auth.launcher_sessions TO 'forja_api'@'%';
+-- GRANT SELECT, INSERT, UPDATE, DELETE ON acore_auth.launcher_password_resets TO 'forja_api'@'%';
+-- GRANT UPDATE ON acore_auth.account TO 'forja_api'@'%';
+-- FLUSH PRIVILEGES;

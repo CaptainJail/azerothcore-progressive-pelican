@@ -74,6 +74,16 @@ pub async fn status(game_path: String) -> GameStatus {
     }
 }
 
+fn directory_is_writable(path: &Path) -> bool {
+    let probe = path.join(format!(".forja-write-test-{}", std::process::id()));
+    match std::fs::OpenOptions::new().write(true).create_new(true).open(&probe) {
+        Ok(_) => {
+            let _ = std::fs::remove_file(&probe);
+            true
+        }
+        Err(_) => false,
+    }
+}
 /// Rutas habituales del cliente; devuelve la primera que contenga `wow.exe`.
 pub fn default_game_path() -> Option<String> {
     let mut candidates: Vec<PathBuf> = Vec::new();
@@ -87,7 +97,7 @@ pub fn default_game_path() -> Option<String> {
         candidates.push(PathBuf::from(program_files_x86).join("World of Warcraft"));
     }
     for path in candidates {
-        if find_executable(&path).is_some() {
+        if find_executable(&path).is_some() && directory_is_writable(&path) {
             return Some(path.to_string_lossy().to_string());
         }
     }

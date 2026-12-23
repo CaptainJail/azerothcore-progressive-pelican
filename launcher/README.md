@@ -1,4 +1,4 @@
-# Forja del Reino — Launcher 0.6.5
+# Forja del Reino — Launcher 0.7.1
 
 Launcher de escritorio del reino: crea y usa tu cuenta del servidor, descarga el juego completo y los parches alojados en la VPS, y servirá como acceso a la tienda de monturas.
 
@@ -27,17 +27,17 @@ npx tauri build --bundles nsis
 ```
 
 - Ejecutable release: `src-tauri/target/release/forja-launcher.exe`.
-- Instalador NSIS: `src-tauri/target/release/bundle/nsis/Forja del Reino_0.6.5_x64-setup.exe`.
-- Copia versionada para distribuir: `../dist/ForjaDelReino-0.6.5-x64-setup.exe`.
+- Instalador NSIS: `src-tauri/target/release/bundle/nsis/Forja del Reino_0.7.1_x64-setup.exe`.
+- Copia versionada para distribuir: `../dist/ForjaDelReino-0.7.1-x64-setup.exe`.
 
 La API se configura en **Ajustes** o con `VITE_API_BASE_URL` al compilar. Por defecto usa `https://coolify.weepluz.online/launcher-api`.
 
 ## API y publicación
 
-- Endpoints de cuenta: `/api/v1/health`, `/api/v1/accounts/register`, `/api/v1/accounts/login`, `/api/v1/characters`.
+- Endpoints de cuenta: `/api/v1/health`, `/api/v1/accounts/register`, `/api/v1/accounts/login`, `/api/v1/accounts/logout`, `/api/v1/accounts/change-password`, `/api/v1/accounts/reset-password`, `/api/v1/characters`.
 - Endpoints de distribución: `/api/v1/distribution/{perfil}/latest-game`, `/api/v1/distribution/{perfil}/patches`, `/api/v1/files/{sha256}`.
 - Para publicar el juego real desde tu PC: `node tools/forja-publish.mjs game --source "C:\Juegos\WoW 3.3.5a" --version 1.0.0` con `FORJA_ADMIN_TOKEN` definido. Para parches: `patch --version 1.0.1 --base-version 1.0.0`.
-- El cliente del reino aún no está subido a la VPS; hasta que lo publiques con el publicador, el launcher mostrará «Todavía no hay juego publicado». La infraestructura de descarga ya fue probada de extremo a extremo con un release temporal.
+- El juego está publicado en la VPS; el publicador admite reanudación y subida por bloques de 8 MB.
 
 ## Jugar y auto-login (0.4.0)
 
@@ -57,7 +57,7 @@ La API se configura en **Ajustes** o con `VITE_API_BASE_URL` al compilar. Por de
 
 ## Vista previa 3D y panel ampliado (0.6.0)
 
-- La ficha de producto muestra una vista 3D local generada desde los MPQ del cliente instalado. La primera vez prepara una caché en `%LOCALAPPDATA%\ForjaDelReino\wow-viewer-data`; requiere Node.js 22+ disponible en el PATH. Sin cliente o sin modelo se muestra un fallback.
+- La ficha de producto muestra una vista 3D local generada desde los MPQ del cliente instalado. La primera vez prepara una caché en `%LOCALAPPDATA%\ForjaDelReino\wow-viewer-data`. El runtime Node se incluye en el instalador (`src-tauri/resources/viewer/node.exe`) y se copia automáticamente al compilar con `npm run prepare:viewer-node`; no requiere Node en el PATH del jugador. Sin cliente, sin WebGL2 o sin modelo se muestra un fallback.
 - El panel de administración incluye Resumen, Catálogo con selección masiva y borrado seguro, Pedidos con reintento/cancelación, Ajustes de mantenimiento/correo y renombrado de categorías, además de auditoría.
 - Las dependencias del sidecar del visor se instalan con `npm install --omit=dev` dentro de `src-tauri/resources/viewer` antes de compilar el instalador.
 
@@ -65,6 +65,15 @@ La API se configura en **Ajustes** o con `VITE_API_BASE_URL` al compilar. Por de
 
 - La vista 3D es bajo demanda: botón «Ver modelo 3D»; entrar en la tienda ya no inicia WebGL ni el servidor de modelos.
 - Rejilla paginada de 24 artículos, video de fondo siempre visible y `ErrorBoundary` para errores de render.
+
+## Descargador, cuentas y autoactualización (0.7.1)
+
+- **Descargas reanudables**: los parciales viven en `%LOCALAPPDATA%\ForjaDelReino\downloads`, nunca dentro de la carpeta del juego; se reanudan con HTTP `Range` y se comprueban por SHA-256 antes de moverlos. Se muestra velocidad y tiempo restante.
+- **Permisos**: antes de instalar/actualizar se comprueba que la carpeta destino sea escribible. Para instalaciones nuevas se propone `%LOCALAPPDATA%\ForjaDelReino\Juego`; una carpeta de `Program Files` sin permisos muestra un error claro.
+- **Sesiones persistentes**: la API guarda las sesiones en `launcher_sessions` (token SHA-256, expiración y último acceso) y sobreviven a reinicios/redeploys.
+- **Contraseñas**: cambio desde Cuenta y recuperación con código temporal de 8 caracteres generado desde Administración → Ajustes (caduca en 15 minutos, un uso). Al restablecer se cierran las sesiones de la cuenta.
+- **Autoactualización firmada**: Tauri Updater consulta `https://github.com/CaptainJail/azerothcore-progressive-pelican/releases/latest/download/latest.json`. El banner aparece dentro del launcher. La clave pública está en `src-tauri/tauri.conf.json`; la privada se guarda fuera del repo (`%USERPROFILE%\.forja-updater`) y se usa al compilar con `TAURI_SIGNING_PRIVATE_KEY` y `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+- **Firma Authenticode**: `scripts/sign-installer.ps1` firma el instalador si defines `FORJA_SIGN_CERT_THUMBPRINT` o `FORJA_SIGN_PFX`/`FORJA_SIGN_PFX_PASSWORD`; sin certificado de una CA el instalador sigue siendo válido para el updater pero SmartScreen puede advertir.
 
 Detalles completos en [docs/launcher.md](../docs/launcher.md).
 
