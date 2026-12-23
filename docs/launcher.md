@@ -1,4 +1,4 @@
-# Launcher — Forja del Reino 0.6.4
+# Launcher — Forja del Reino 0.6.5
 
 Launcher de escritorio en **Tauri 2 + Rust** con interfaz **React + TypeScript**. Crea cuentas reales en el servidor, descarga el **juego completo** y los **parches** alojados en la VPS, y prepara la tienda de monturas. Sustituye al addon visual anterior.
 
@@ -93,8 +93,8 @@ Endpoints de distribución: `GET /api/v1/distribution/{perfil}/latest-game`, `GE
 - Variables nuevas de la API: `WORLD_DATABASE_URL` (para validar `item_template`), `ADMIN_TOTP_KEY` (64 hex), `ADMIN_ENROLLMENT_CODE` (código largo aleatorio de un solo uso para inscribir la primera 2FA) y opcional `ADMIN_MIN_GMLEVEL=3`.
 - El script `forja_tienda.lua` debe estar en `/home/container/lua_scripts` y cargarse en el arranque del worldserver. `docker/start.sh` ya lo copia desde la imagen (`docker/lua/forja_tienda.lua`); la tienda in-game antigua fue retirada.
 
-- **WebGL (0.6.4)**: antes de crear WowViewer se comprueba que exista un contexto WebGL; si el entorno no lo ofrece (aceleración desactivada, escritorio remoto, navegador sin WebGL), la ficha muestra un aviso y la tienda sigue funcionando. El visor queda aislado en su propio ErrorBoundary.
-- **Modo desarrollo (0.6.4)**: se retiró React StrictMode para evitar el doble montaje del canvas WebGL en 	auri dev (el segundo Viewer recibía un contexto nulo). El visor exige WebGL2; si solo hay WebGL1 se muestra un aviso y la tienda sigue operativa.
+- **WebGL (0.6.5)**: antes de crear WowViewer se comprueba que exista un contexto WebGL; si el entorno no lo ofrece (aceleración desactivada, escritorio remoto, navegador sin WebGL), la ficha muestra un aviso y la tienda sigue funcionando. El visor queda aislado en su propio ErrorBoundary.
+- **Modo desarrollo (0.6.5)**: se retiró React StrictMode para evitar el doble montaje del canvas WebGL en 	auri dev (el segundo Viewer recibía un contexto nulo). El visor exige WebGL2; si solo hay WebGL1 se muestra un aviso y la tienda sigue operativa.
 ## Vista previa 3D local, administración ampliada y responsive (0.6.0)
 
 - **Vista previa 3D**: la ficha de la tienda renderiza monturas (y objetos con modelo) con `@roboto_/wotlk-viewer-core` + `@roboto_/wotlk-viewer-react` sobre three.js. Usa los MPQ del cliente instalado: la primera vez extrae el cliente a `%LOCALAPPDATA%\ForjaDelReino\wow-viewer-data` mediante el sidecar Node incluido en `resources/viewer` y lo sirve en un servidor local de solo lectura (`127.0.0.1`). Si el cliente no está instalado, el artículo no tiene modelo o falta Node.js, se muestra un aviso y se conserva el icono. Los assets nunca se suben a la VPS.
@@ -103,7 +103,7 @@ Endpoints de distribución: `GET /api/v1/distribution/{perfil}/latest-game`, `GE
 - **Operación**: `shop_settings` permite activar/desactivar la tienda y personalizar asunto/cuerpo del correo (`{item}`, `{quantity}`). `shop_admin_audit` registra las acciones administrativas.
 - **Panel**: pestañas Resumen (métricas, puente, más vendidos, auditoría), Catálogo (altas/edición, activación masiva, borrado seguro si no hay pedidos), Pedidos (filtros, reintento de fallidos, cancelación de pendientes) y Ajustes (mantenimiento, correo, renombrar categorías).
 - **Responsive**: se revisaron anchos 1280, 1024, 900, 768, 640 y 480 px sin desbordamiento horizontal; la ventana mínima de Tauri baja a 820×540.
-- **Estabilidad de la tienda (0.6.4)**: la vista previa 3D ya no arranca automáticamente al entrar; se carga al pulsar «Ver modelo 3D». El catálogo se pagina de 24 en 24 artículos y un `ErrorBoundary` evita que un fallo de render deje toda la app en negro. Mientras hay un canvas 3D activo se oculta el video de fondo para reducir carga GPU.
+- **Estabilidad de la tienda (0.6.5)**: la vista previa 3D ya no arranca automáticamente al entrar; se carga al pulsar «Ver modelo 3D». El catálogo se pagina de 24 en 24 artículos y un `ErrorBoundary` evita que un fallo de render deje toda la app en negro. El video de fondo permanece visible mientras se muestra el modelo 3D.
 - La antigua tienda in-game, su addon y su configuración se retiraron del repositorio y del cliente; `start.sh` limpia restos antiguos en el volumen del juego.
 
 ## Subir el juego y los parches a la VPS
