@@ -367,19 +367,21 @@ async fn requirement_text_with_state(
 }
 
 async fn is_owned(state: &AppState, guid: u32, row: &CatalogRow) -> Result<bool, ApiError> {
+    if row.kind != "mount" {
+        return Ok(false);
+    }
     let pool = characters_pool(state)?;
-    if row.kind == "mount" {
-        let known: Option<(u32,)> = sqlx::query_as(
-            "SELECT spell FROM character_spell WHERE guid = ? AND spell = ? LIMIT 1",
-        )
-        .bind(guid)
-        .bind(row.ref_id)
-        .fetch_optional(pool)
-        .await
-        .map_err(|error| ApiError::internal(format!("No se pudo comprobar la montura: {error}")))?;
-        if known.is_some() {
-            return Ok(true);
-        }
+    let known: Option<(u32,)> =
+        sqlx::query_as("SELECT spell FROM character_spell WHERE guid = ? AND spell = ? LIMIT 1")
+            .bind(guid)
+            .bind(row.ref_id)
+            .fetch_optional(pool)
+            .await
+            .map_err(|error| {
+                ApiError::internal(format!("No se pudo comprobar la montura: {error}"))
+            })?;
+    if known.is_some() {
+        return Ok(true);
     }
     let bought: Option<(u64,)> = sqlx::query_as(
         "SELECT id FROM shop_orders WHERE guid = ? AND sku = ? AND status = 'completed' LIMIT 1",
