@@ -352,6 +352,20 @@
   text-decoration-color: var(--gold-bright);
 }
 
+.auth-forgot {
+  align-self: center;
+  margin-top: -0.2rem;
+  padding: 0.15rem 0.3rem;
+  border: 0;
+  background: transparent;
+  color: var(--gold-bright);
+  font-size: 0.78rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.auth-forgot:hover { color: #fff2d6; }
+
 .auth-footnote {
   margin: 1.1rem auto 0;
   color: var(--muted-2);

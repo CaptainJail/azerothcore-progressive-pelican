@@ -1,11 +1,12 @@
 {
   "name": "forja-del-reino-launcher",
   "private": true,
-  "version": "0.6.5",
+  "version": "0.7.0",
   "type": "module",
   "scripts": {
     "dev": "vite --port 1420",
     "build": "tsc && vite build",
+    "prepare:viewer-node": "node scripts/copy-node-runtime.mjs",
     "preview": "vite preview --port 1421",
     "tauri": "tauri"
   },
@@ -19,6 +20,8 @@
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-dialog": "^2.9.0",
     "@tauri-apps/plugin-opener": "^2.7.3",
+    "@tauri-apps/plugin-process": "^2.4.0",
+    "@tauri-apps/plugin-updater": "^2.14.1",
     "lucide-react": "^1.95.0",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",

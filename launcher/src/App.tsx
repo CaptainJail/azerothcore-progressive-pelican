@@ -9,6 +9,7 @@ import {
   getDefaultGamePath,
   launchGame,
   loginAccount,
+  logoutAccount,
   normalizeBaseUrl,
   readStoredSession,
   registerAccount,
@@ -73,6 +74,7 @@ export default function App() {
   }
 
   function handleLogout() {
+    if (session) void logoutAccount(apiUrl, session.token).catch(() => undefined);
     localStorage.removeItem(SESSION_STORAGE_KEY);
     gamePasswordRef.current = null;
     setSession(null);

@@ -83,8 +83,10 @@ fn server_alive() -> bool {
     false
 }
 
-fn node_command() -> Command {
-    let mut command = Command::new("node");
+fn node_command(viewer_root: &Path) -> Command {
+    let bundled = viewer_root.join(if cfg!(windows) { "node.exe" } else { "node" });
+    let executable = if bundled.is_file() { bundled } else { PathBuf::from("node") };
+    let mut command = Command::new(executable);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -144,7 +146,7 @@ fn start_server(app: &AppHandle, cache: &Path) -> Result<(), String> {
     let log_path = cache.join("server.log");
     let log = File::create(&log_path).map_err(|error| format!("No se pudo crear el log del visor: {error}"))?;
     let log_err = log.try_clone().map_err(|error| error.to_string())?;
-    let mut child = node_command()
+    let mut child = node_command(&root)
         .arg(root.join("server.mjs"))
         .arg(cache)
         .arg(port.to_string())
@@ -242,7 +244,7 @@ pub async fn viewer_prepare(app: AppHandle, game_path: String) -> Result<ViewerS
     let log_path = cache.join("extract.log");
     let log = File::create(&log_path).map_err(|error| format!("No se pudo crear el log de extracción: {error}"))?;
     let log_err = log.try_clone().map_err(|error| error.to_string())?;
-    let mut child = node_command()
+    let mut child = node_command(&root)
         .arg(root.join("extract.mjs"))
         .arg(&game)
         .arg(&cache)

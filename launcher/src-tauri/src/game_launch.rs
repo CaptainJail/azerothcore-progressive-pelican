@@ -91,7 +91,12 @@ pub fn default_game_path() -> Option<String> {
             return Some(path.to_string_lossy().to_string());
         }
     }
-    None
+    // Para instalaciones nuevas se propone una carpeta escribible por el usuario.
+    // Program Files queda reservado para detectar clientes ya existentes.
+    env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .map(|base| base.join("ForjaDelReino").join("Juego"))
+        .map(|path| path.to_string_lossy().to_string())
 }
 
 fn credential_entry(username: &str) -> Result<keyring::Entry, String> {

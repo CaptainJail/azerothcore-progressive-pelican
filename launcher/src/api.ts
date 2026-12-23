@@ -18,6 +18,7 @@ import type {
   RealmStatus,
   ReleaseManifest,
   OrderActionResponse,
+  PasswordResetCode,
   ShopCatalogResponse,
   ShopItem,
   ShopOrder,
@@ -129,6 +130,29 @@ export async function loginAccount(baseUrl: string, username: string, password: 
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ username, password }),
+  });
+}
+
+export async function logoutAccount(baseUrl: string, token: string): Promise<{ ok: boolean }> {
+  return browserRequest<{ ok: boolean }>(baseUrl, "/api/v1/accounts/logout", {
+    method: "POST",
+    headers: authHeaders(token),
+  });
+}
+
+export async function changePassword(baseUrl: string, token: string, currentPassword: string, newPassword: string): Promise<{ ok: boolean }> {
+  return browserRequest<{ ok: boolean }>(baseUrl, "/api/v1/accounts/change-password", {
+    method: "POST",
+    headers: { ...authHeaders(token), "Content-Type": "application/json" },
+    body: JSON.stringify({ currentPassword, newPassword }),
+  });
+}
+
+export async function resetPassword(baseUrl: string, username: string, code: string, newPassword: string): Promise<{ ok: boolean }> {
+  return browserRequest<{ ok: boolean }>(baseUrl, "/api/v1/accounts/reset-password", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, code, newPassword }),
   });
 }
 
@@ -274,6 +298,14 @@ export async function getAdminOrders(baseUrl: string, token: string, adminToken:
 
 export async function getAdminDashboard(baseUrl: string, token: string, adminToken: string): Promise<AdminDashboard> {
   return browserRequest<AdminDashboard>(baseUrl, "/api/v1/admin/dashboard", { headers: authHeaders(token, adminToken) });
+}
+
+export async function generatePasswordResetCode(baseUrl: string, token: string, adminToken: string, username: string): Promise<PasswordResetCode> {
+  return browserRequest<PasswordResetCode>(baseUrl, "/api/v1/admin/accounts/reset-code", {
+    method: "POST",
+    headers: { ...authHeaders(token, adminToken), "Content-Type": "application/json" },
+    body: JSON.stringify({ username }),
+  });
 }
 
 export async function getAdminSettings(baseUrl: string, token: string, adminToken: string): Promise<AdminSettings> {

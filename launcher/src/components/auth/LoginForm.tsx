@@ -7,10 +7,11 @@ import { errorMessage } from "../../utils/format";
 interface LoginFormProps {
   initialUsername?: string;
   onLogin: (username: string, password: string, remember: boolean) => Promise<void>;
+  onForgotPassword?: () => void;
 }
 
 /** Formulario de inicio de sesión con las credenciales del servidor. */
-export function LoginForm({ initialUsername = "", onLogin }: LoginFormProps) {
+export function LoginForm({ initialUsername = "", onLogin, onForgotPassword }: LoginFormProps) {
   const [username, setUsername] = useState(initialUsername);
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(false);
@@ -96,6 +97,9 @@ export function LoginForm({ initialUsername = "", onLogin }: LoginFormProps) {
       <Button type="submit" variant="primary" block loading={submitting} icon={<LogIn size={18} aria-hidden="true" />}>
         {submitting ? "Conectando con el reino." : "Entrar al reino"}
       </Button>
+      {onForgotPassword && (
+        <button type="button" className="auth-forgot" onClick={onForgotPassword}>¿Olvidaste tu contraseña?</button>
+      )}
       <p className="form-hint">Tu cuenta y tus personajes se consultan en el servidor. La contraseña nunca se guarda en el launcher.</p>
     </form>
   );

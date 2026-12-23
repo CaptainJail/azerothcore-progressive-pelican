@@ -13,7 +13,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 pub const PROGRESS_EVENT: &str = "distribution-progress";
 const STATE_FILE: &str = ".forja-state.json";
-const DOWNLOAD_DIR: &str = ".forja-download";
+
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(160);
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -77,6 +77,8 @@ pub struct Progress {
     pub bytes_done: u64,
     pub total_bytes: u64,
     pub percent: f64,
+    pub bytes_per_second: f64,
+    pub eta_seconds: u64,
 }
 
 fn now_seconds() -> u64 {
@@ -224,6 +226,37 @@ fn state_path(root: &Path) -> PathBuf {
     root.join(STATE_FILE)
 }
 
+async fn download_cache_dir() -> Result<PathBuf, String> {
+    let base = std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    let directory = base.join("ForjaDelReino").join("downloads");
+    tokio::fs::create_dir_all(&directory)
+        .await
+        .map_err(|error| format!("No se pudo crear la carpeta de descargas del launcher: {error}"))?;
+    Ok(directory)
+}
+
+async fn ensure_writable_directory(root: &Path) -> Result<(), String> {
+    tokio::fs::create_dir_all(root)
+        .await
+        .map_err(|error| format!(
+            "No se pudo crear la carpeta de instalación {}: {error}. Elige una carpeta con permisos de escritura, por ejemplo dentro de Documentos.",
+            root.display()
+        ))?;
+    let probe = root.join(format!(".forja-write-test-{}", std::process::id()));
+    match tokio::fs::write(&probe, b"ok").await {
+        Ok(_) => {
+            let _ = tokio::fs::remove_file(&probe).await;
+            Ok(())
+        }
+        Err(error) => Err(format!(
+            "No se puede escribir en la carpeta de instalación {}: {error}. Elige una carpeta con permisos de escritura, por ejemplo dentro de Documentos, o ejecuta el launcher como administrador.",
+            root.display()
+        )),
+    }
+}
+
 pub async fn local_state(target_dir: &str) -> Result<Option<LocalState>, String> {
     if target_dir.trim().is_empty() {
         return Ok(None);
@@ -277,6 +310,7 @@ struct Counters {
     file_index: u32,
     file_total: u32,
     last_emit: Instant,
+    started: Instant,
 }
 
 impl Counters {
@@ -290,6 +324,7 @@ impl Counters {
             file_index: 0,
             file_total,
             last_emit: Instant::now() - PROGRESS_INTERVAL,
+            started: Instant::now(),
         }
     }
 
@@ -299,6 +334,18 @@ impl Counters {
         } else {
             ((self.bytes_done as f64 / self.total_bytes as f64) * 100.0).clamp(0.0, 100.0)
         }
+    }
+
+    fn speed(&self) -> f64 {
+        let elapsed = self.started.elapsed().as_secs_f64();
+        if elapsed > 0.5 { self.network_bytes as f64 / elapsed } else { 0.0 }
+    }
+
+    fn eta_seconds(&self) -> u64 {
+        let speed = self.speed();
+        if speed <= 0.0 { return 0; }
+        let remaining = self.total_bytes.saturating_sub(self.bytes_done) as f64;
+        (remaining / speed).round() as u64
     }
 
     fn emit(&mut self, app: &AppHandle, phase: &str, message: &str, version: &str, current_file: Option<&str>, force: bool) {
@@ -317,6 +364,8 @@ impl Counters {
                 bytes_done: self.bytes_done,
                 total_bytes: self.total_bytes,
                 percent: self.percent(),
+                bytes_per_second: self.speed(),
+                eta_seconds: self.eta_seconds(),
             },
         );
         self.last_emit = Instant::now();
@@ -337,7 +386,7 @@ async fn download_verified(
 ) -> Result<(), String> {
     counters.file_index = file_index;
 
-    // Reanudar/reparar: si el archivo ya existe y es idéntico, no se vuelve a descargar.
+    // Reparación: si el archivo instalado ya es idéntico, no se vuelve a descargar.
     if let Ok(metadata) = tokio::fs::metadata(destination).await {
         if metadata.is_file() && metadata.len() == file.size {
             if let Ok((existing_hash, _)) = hash_and_size(destination).await {
@@ -353,29 +402,80 @@ async fn download_verified(
 
     tokio::fs::create_dir_all(temporary_dir)
         .await
-        .map_err(|error| format!("No se pudo crear la carpeta temporal: {error}"))?;
+        .map_err(|error| format!("No se pudo crear la carpeta temporal de descargas: {error}"))?;
     let temporary_file = temporary_dir.join(format!("{}.part", file.sha256));
+    let mut hasher = Sha256::new();
+    let mut received = 0_u64;
+    if let Ok(metadata) = tokio::fs::metadata(&temporary_file).await {
+        if metadata.is_file() && metadata.len() <= file.size {
+            let mut existing = tokio::fs::File::open(&temporary_file)
+                .await
+                .map_err(|error| format!("No se pudo abrir la descarga parcial de {}: {error}", file.path))?;
+            let mut buffer = vec![0_u8; 256 * 1024];
+            loop {
+                let read = existing.read(&mut buffer).await.map_err(|error| format!("No se pudo leer la descarga parcial de {}: {error}", file.path))?;
+                if read == 0 { break; }
+                hasher.update(&buffer[..read]);
+                received += read as u64;
+            }
+            if received > 0 {
+                counters.bytes_done = (counters.bytes_done + received).min(counters.total_bytes);
+            }
+        } else {
+            let _ = tokio::fs::remove_file(&temporary_file).await;
+        }
+    }
+    if received == file.size {
+        if hex::encode(hasher.clone().finalize()) == file.sha256 {
+            place_verified_file(&temporary_file, destination, file).await?;
+            counters.downloaded_files += 1;
+            counters.emit(app, "verifying", &format!("Verificado {}", file.path), version, Some(&file.path), true);
+            return Ok(());
+        }
+        let _ = tokio::fs::remove_file(&temporary_file).await;
+        hasher = Sha256::new();
+        received = 0;
+        counters.bytes_done = counters.bytes_done.saturating_sub(file.size);
+    }
+
     let url = format!("{}/api/v1/files/{}", api_base(base_url), file.sha256);
     counters.emit(app, phase, &format!("Descargando {}", file.path), version, Some(&file.path), true);
-    let response = http_client()
-        .get(&url)
+    let mut request = http_client().get(&url);
+    if received > 0 {
+        request = request.header(reqwest::header::RANGE, format!("bytes={received}-"));
+    }
+    let response = request
         .send()
         .await
         .map_err(|error| format!("No se pudo descargar {}: {error}", file.path))?;
-    if !response.status().is_success() {
+    let status = response.status();
+    if status == StatusCode::PARTIAL_CONTENT && received == 0 {
+        // Algunos proxies devuelven 206 aunque no se pidió un rango; se trata como respuesta completa.
+    } else if status == StatusCode::OK && received > 0 {
+        // El servidor ignoró Range: se reinicia el archivo desde cero.
+        counters.bytes_done = counters.bytes_done.saturating_sub(received);
+        received = 0;
+        hasher = Sha256::new();
+    } else if !status.is_success() {
         return Err(api_error(response, &format!("No se pudo descargar {}", file.path)).await);
     }
 
-    let mut output = tokio::fs::File::create(&temporary_file)
-        .await
-        .map_err(|error| format!("No se pudo crear el archivo temporal de {}: {error}", file.path))?;
-    let mut hasher = Sha256::new();
-    let mut received = 0_u64;
+    let mut output = if received > 0 {
+        tokio::fs::OpenOptions::new()
+            .append(true)
+            .open(&temporary_file)
+            .await
+            .map_err(|error| format!("No se pudo reanudar la descarga de {}: {error}", file.path))?
+    } else {
+        tokio::fs::File::create(&temporary_file)
+            .await
+            .map_err(|error| format!("No se pudo crear el archivo temporal de {}: {error}", file.path))?
+    };
     let mut response = response;
     while let Some(chunk) = response
         .chunk()
         .await
-        .map_err(|error| format!("Se interrumpió la descarga de {}: {error}", file.path))?
+        .map_err(|error| format!("Se interrumpió la descarga de {}: {error}. Se reanudará en la próxima descarga.", file.path))?
     {
         received += chunk.len() as u64;
         if received > file.size {
@@ -407,27 +507,46 @@ async fn download_verified(
             file.path, file.size
         ));
     }
+    place_verified_file(&temporary_file, destination, file).await?;
+    counters.downloaded_files += 1;
+    counters.emit(app, "verifying", &format!("Verificado {}", file.path), version, Some(&file.path), true);
+    Ok(())
+}
 
+async fn place_verified_file(temporary_file: &Path, destination: &Path, file: &ReleaseFile) -> Result<(), String> {
     if let Some(parent) = destination.parent() {
         tokio::fs::create_dir_all(parent)
             .await
             .map_err(|error| format!("No se pudo crear la carpeta de {}: {error}", file.path))?;
     }
     if tokio::fs::metadata(destination).await.is_ok() {
-        // En Windows rename no reemplaza un archivo existente.
         tokio::fs::remove_file(destination)
             .await
             .map_err(|error| format!("No se pudo reemplazar {}: {error}", file.path))?;
     }
-    tokio::fs::rename(&temporary_file, destination)
-        .await
-        .map_err(|error| format!("No se pudo colocar {}: {error}", file.path))?;
-    counters.downloaded_files += 1;
-    counters.bytes_done = (counters.bytes_done + (file.size.saturating_sub(received))).min(counters.total_bytes);
-    counters.emit(app, "verifying", &format!("Verificado {}", file.path), version, Some(&file.path), true);
-    Ok(())
+    match tokio::fs::rename(temporary_file, destination).await {
+        Ok(()) => Ok(()),
+        Err(rename_error) => {
+            // La caché de descargas puede estar en otro disco que el juego.
+            let staging = destination
+                .parent()
+                .unwrap_or_else(|| Path::new("."))
+                .join(format!(".forja-new-{}", file.sha256));
+            if let Err(copy_error) = tokio::fs::copy(temporary_file, &staging).await {
+                return Err(format!("No se pudo colocar {} en el destino: {rename_error}; copia falló: {copy_error}", file.path));
+            }
+            if tokio::fs::metadata(destination).await.is_ok() {
+                let _ = tokio::fs::remove_file(destination).await;
+            }
+            if let Err(error) = tokio::fs::rename(&staging, destination).await {
+                let _ = tokio::fs::remove_file(&staging).await;
+                return Err(format!("No se pudo colocar {}: {error}", file.path));
+            }
+            let _ = tokio::fs::remove_file(temporary_file).await;
+            Ok(())
+        }
+    }
 }
-
 pub async fn install_game(app: &AppHandle, base_url: &str, profile: &str, target_dir: &str) -> Result<SyncReport, String> {
     if target_dir.trim().is_empty() {
         return Err("Elige primero una carpeta para instalar el juego.".to_string());
@@ -436,13 +555,8 @@ pub async fn install_game(app: &AppHandle, base_url: &str, profile: &str, target
         .await?
         .ok_or_else(|| "Todavía no hay un release del juego publicado en el servidor.".to_string())?;
     let root = PathBuf::from(target_dir);
-    tokio::fs::create_dir_all(&root)
-        .await
-        .map_err(|error| format!("No se pudo crear la carpeta de instalación: {error}"))?;
-    let temporary = root.join(DOWNLOAD_DIR);
-    tokio::fs::create_dir_all(&temporary)
-        .await
-        .map_err(|error| format!("No se pudo crear la carpeta de descargas: {error}"))?;
+    ensure_writable_directory(&root).await?;
+    let temporary = download_cache_dir().await?;
     let total_bytes: u64 = manifest.files.iter().map(|file| file.size).sum();
     let mut counters = Counters::new(total_bytes, manifest.files.len() as u32);
     for (index, file) in manifest.files.iter().enumerate() {
@@ -471,7 +585,7 @@ pub async fn install_game(app: &AppHandle, base_url: &str, profile: &str, target
         files: manifest.files.iter().map(|file| (file.path.clone(), file.sha256.clone())).collect(),
     };
     write_local_state(&root, &state).await?;
-    let _ = tokio::fs::remove_dir_all(&temporary).await;
+    let _ = tokio::fs::remove_dir_all(root.join(".forja-download")).await;
     counters.bytes_done = total_bytes;
     let message = format!("{} instalado y verificado.", manifest.version);
     counters.emit(app, "done", &message, &manifest.version, None, true);
@@ -593,6 +707,7 @@ pub async fn update_game(app: &AppHandle, base_url: &str, profile: &str, target_
         return Err("Elige primero la carpeta donde está instalado el juego.".to_string());
     }
     let root = PathBuf::from(target_dir);
+    ensure_writable_directory(&root).await?;
     let Some(mut state) = local_state(target_dir).await? else {
         return Err("Esta carpeta aún no tiene una instalación de Forja del Reino. Usa «Instalar o reparar juego» primero.".to_string());
     };
@@ -686,6 +801,8 @@ pub async fn update_game(app: &AppHandle, base_url: &str, profile: &str, target_
             bytes_done: network_bytes,
             total_bytes: network_bytes,
             percent: 100.0,
+            bytes_per_second: 0.0,
+            eta_seconds: 0,
         },
     );
     Ok(SyncReport {

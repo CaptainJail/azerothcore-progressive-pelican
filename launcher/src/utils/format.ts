@@ -33,6 +33,19 @@ export function formatPercent(value: number): string {
   return `${Math.round(Math.max(0, Math.min(100, value)))}%`;
 }
 
+export function formatSpeed(bytesPerSecond: number | undefined): string {
+  if (!Number.isFinite(bytesPerSecond) || !bytesPerSecond || bytesPerSecond <= 0) return "";
+  return `${formatBytes(bytesPerSecond)}/s`;
+}
+
+export function formatEta(seconds: number | undefined): string {
+  if (!Number.isFinite(seconds) || !seconds || seconds <= 0) return "";
+  if (seconds < 60) return `${Math.round(seconds)} s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} min ${Math.round(seconds % 60)} s`;
+  return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+}
+
 export function moneyParts(copperValue: number): { gold: number; silver: number; copper: number } {
   const copper = Math.max(0, Math.floor(Number.isFinite(copperValue) ? copperValue : 0));
   return { gold: Math.floor(copper / 10000), silver: Math.floor((copper % 10000) / 100), copper: copper % 100 };

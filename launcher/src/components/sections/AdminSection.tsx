@@ -4,10 +4,10 @@ import {
   Activity, AlertTriangle, BarChart3, Check, ClipboardList, Coins, KeyRound, LoaderCircle, LockKeyhole,
   Plus, RefreshCw, RotateCcw, Save, Settings, ShieldCheck, ShoppingBag, Trash2, X, XCircle,
 } from "lucide-react";
-import type { AdminDashboard, AdminPermissions, AdminSettings, ShopItem, ShopOrder } from "../../types";
+import type { AdminDashboard, AdminPermissions, AdminSettings, PasswordResetCode, ShopItem, ShopOrder } from "../../types";
 import {
   adminBulkCatalog, adminCancelOrder, adminDeleteCatalogItem, adminEnroll, getAdminCatalog, getAdminDashboard,
-  getAdminOrders, getAdminSettings, adminRenameCategory, adminRetryOrder, saveAdminCatalogItem, saveAdminSettings, adminUnlock,
+  getAdminOrders, getAdminSettings, adminRenameCategory, adminRetryOrder, saveAdminCatalogItem, saveAdminSettings, adminUnlock, generatePasswordResetCode,
 } from "../../api";
 import { errorMessage, formatMoney } from "../../utils/format";
 import { SectionIntro } from "../ui/SectionIntro";
@@ -108,6 +108,9 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
   const [notice, setNotice] = useState<string | null>(null);
   const [categoryFrom, setCategoryFrom] = useState("");
   const [categoryTo, setCategoryTo] = useState("");
+  const [resetUsername, setResetUsername] = useState("");
+  const [resetCodeData, setResetCodeData] = useState<PasswordResetCode | null>(null);
+  const [resetCodeBusy, setResetCodeBusy] = useState(false);
 
   useEffect(() => {
     if (!enrollData) { setQrDataUrl(null); return; }
@@ -294,6 +297,16 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
     } catch (renameError) {
       setError(errorMessage(renameError));
     } finally { setSaving(false); }
+  }
+
+  async function handleGenerateResetCode() {
+    if (!adminToken || !resetUsername.trim()) return;
+    setResetCodeBusy(true); setError(null); setNotice(null); setResetCodeData(null);
+    try {
+      setResetCodeData(await generatePasswordResetCode(apiUrl, token, adminToken, resetUsername.trim()));
+    } catch (resetError) {
+      setError(errorMessage(resetError));
+    } finally { setResetCodeBusy(false); }
   }
 
   function toggleSelected(sku: string) {
@@ -536,6 +549,18 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
             <label className="admin-field"><span>Nueva categoría</span><input value={categoryTo} onChange={(event) => setCategoryTo(event.target.value)} placeholder="Monturas del reino" maxLength={64} /></label>
             <div className="panel-actions"><Button variant="primary" icon={<Save size={16} aria-hidden="true" />} loading={saving} disabled={!categoryFrom.trim() || !categoryTo.trim()} onClick={() => void handleRenameCategory()}>Renombrar categoría</Button></div>
             <p className="form-hint">Mueve todos los productos de una categoría a otra. Después podrás editarlos individualmente.</p>
+          </Panel>
+          <Panel className="admin-settings-panel">
+            <div className="panel-heading"><div><p className="eyebrow">Cuentas</p><h3>Código de recuperación</h3></div><KeyRound size={18} aria-hidden="true" /></div>
+            <label className="admin-field"><span>Usuario de la cuenta</span><input value={resetUsername} onChange={(event) => setResetUsername(event.target.value)} placeholder="Nombre de cuenta" maxLength={16} autoComplete="off" /></label>
+            <div className="panel-actions"><Button variant="primary" icon={<KeyRound size={16} aria-hidden="true" />} loading={resetCodeBusy} disabled={!resetUsername.trim()} onClick={() => void handleGenerateResetCode()}>Generar código temporal</Button></div>
+            {resetCodeData && (
+              <div className="form-notice" role="status">
+                <Check size={17} aria-hidden="true" />
+                <span>Código para <strong>{resetCodeData.username}</strong>: <span className="inline-code">{resetCodeData.code}</span> · caduca a las {new Date(resetCodeData.expiresAt * 1000).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" })}. Compártelo por un canal privado.</span>
+              </div>
+            )}
+            <p className="form-hint">El jugador lo introduce en «¿Olvidaste tu contraseña?». Caduca en 15 minutos y solo sirve una vez; al restablecerla se cierran sus sesiones.</p>
           </Panel>
         </div>
       )}

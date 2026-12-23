@@ -8,6 +8,7 @@ import { BackgroundVideo } from "../BackgroundVideo";
 import { AuthTabs } from "./AuthTabs";
 import { LoginForm } from "./LoginForm";
 import { RegisterForm } from "./RegisterForm";
+import { ResetPasswordForm } from "./ResetPasswordForm";
 
 interface AuthScreenProps {
   apiUrl: string;
@@ -47,6 +48,12 @@ export function AuthScreen({ apiUrl, health, healthError, realm, notice, prefill
     return account;
   }
 
+  function handleRecovered(username: string) {
+    setLocalNotice(`La contraseña de ${username} se restableció. Inicia sesión con la nueva.`);
+    setLoginPrefill(username);
+    setMode("login");
+  }
+
   const visibleNotice = localNotice || notice;
   const apiWarning = healthError || (!health ? "Comprobando la conexión con la API del launcher." : null);
 
@@ -59,9 +66,9 @@ export function AuthScreen({ apiUrl, health, healthError, realm, notice, prefill
           <div className="auth-card-heading">
             <div className="seal-mini" aria-hidden="true"><BrandLogo className="seal-crest" /></div>
             <div>
-              <h2>{mode === "register" ? "Forja tu cuenta" : "Accede al reino"}</h2>
+              <h2>{mode === "register" ? "Forja tu cuenta" : mode === "reset" ? "Recupera tu cuenta" : "Accede al reino"}</h2>
               <p className="auth-subtitle">
-                {mode === "register" ? "Tu cuenta del servidor, lista en menos de un minuto." : "Usa las mismas credenciales que en el juego."}
+                {mode === "register" ? "Tu cuenta del servidor, lista en menos de un minuto." : mode === "reset" ? "Restablece la contraseña con un código temporal." : "Usa las mismas credenciales que en el juego."}
               </p>
             </div>
           </div>
@@ -80,7 +87,9 @@ export function AuthScreen({ apiUrl, health, healthError, realm, notice, prefill
           )}
 
           {mode === "login" ? (
-            <LoginForm key="login" initialUsername={loginPrefill} onLogin={onLogin} />
+            <LoginForm key="login" initialUsername={loginPrefill} onLogin={onLogin} onForgotPassword={() => switchMode("reset")} />
+          ) : mode === "reset" ? (
+            <ResetPasswordForm key="reset" apiUrl={apiUrl} initialUsername={loginPrefill} onRecovered={handleRecovered} />
           ) : (
             <RegisterForm key="register" onRegister={handleRegister} />
           )}
@@ -88,6 +97,8 @@ export function AuthScreen({ apiUrl, health, healthError, realm, notice, prefill
           <div className="auth-switch">
             {mode === "login" ? (
               <button type="button" onClick={() => switchMode("register")}>¿Aún no tienes cuenta? <span>Forja una ahora</span></button>
+            ) : mode === "reset" ? (
+              <button type="button" onClick={() => switchMode("login")}>¿Ya recordaste tu contraseña? <span>Inicia sesión</span></button>
             ) : (
               <button type="button" onClick={() => switchMode("login")}>¿Ya tienes cuenta? <span>Inicia sesión</span></button>
             )}

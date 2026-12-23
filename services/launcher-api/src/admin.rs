@@ -383,7 +383,10 @@ pub(crate) async fn unlock(
     }))
 }
 
-async fn require_admin_http(state: &AppState, headers: &HeaderMap) -> Result<u32, ApiError> {
+pub(crate) async fn require_admin_http(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<u32, ApiError> {
     let (_, account) = session_account(state, headers).await?;
     let token = headers
         .get("x-admin-token")

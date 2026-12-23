@@ -11,6 +11,12 @@ export interface AuthSession {
   account: Account;
 }
 
+export interface PasswordResetCode {
+  username: string;
+  code: string;
+  expiresAt: number;
+}
+
 export interface Health {
   ok: boolean;
   service: string;
@@ -200,6 +206,8 @@ export interface DistributionProgress {
   bytesDone: number;
   totalBytes: number;
   percent: number;
+  bytesPerSecond?: number;
+  etaSeconds?: number;
 }
 
 export interface GameStatus {
@@ -216,5 +224,5 @@ export interface LaunchResult {
   message: string;
 }
 
-export type AuthMode = "login" | "register";
+export type AuthMode = "login" | "register" | "reset";
 export type Section = "home" | "patches" | "shop" | "account" | "settings" | "admin";

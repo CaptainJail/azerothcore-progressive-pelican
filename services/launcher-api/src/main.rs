@@ -15,6 +15,7 @@ use axum::{
     Json, Router,
 };
 use num_bigint::BigUint;
+use rand::{distributions::Alphanumeric, Rng};
 use serde::{Deserialize, Serialize};
 use sha1::{Digest, Sha1};
 use sqlx::{mysql::MySqlPoolOptions, FromRow, MySqlPool};
@@ -33,13 +34,48 @@ mod shop;
 
 const SESSION_TTL_SECONDS: u64 = 60 * 60 * 24;
 const EXPANSION_WRATH: u8 = 2;
+const PASSWORD_RESET_TTL_SECONDS: u64 = 15 * 60;
+
+fn hash_token(token: &str) -> String {
+    hex::encode(<sha2::Sha256 as sha2::Digest>::digest(token.as_bytes()))
+}
+
+async fn ensure_auth_tables(pool: &MySqlPool) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "CREATE TABLE IF NOT EXISTS launcher_sessions (
+            token_hash CHAR(64) NOT NULL PRIMARY KEY,
+            account_id INT UNSIGNED NOT NULL,
+            expires_at BIGINT UNSIGNED NOT NULL,
+            created_at BIGINT UNSIGNED NOT NULL,
+            last_seen_at BIGINT UNSIGNED NOT NULL,
+            INDEX idx_launcher_sessions_account (account_id),
+            INDEX idx_launcher_sessions_expires (expires_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    )
+    .execute(pool)
+    .await?;
+    sqlx::query(
+        "CREATE TABLE IF NOT EXISTS launcher_password_resets (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            account_id INT UNSIGNED NOT NULL,
+            code_hash CHAR(64) NOT NULL,
+            expires_at BIGINT UNSIGNED NOT NULL,
+            used_at BIGINT UNSIGNED NULL,
+            created_at BIGINT UNSIGNED NOT NULL,
+            INDEX idx_launcher_password_resets_account (account_id),
+            INDEX idx_launcher_password_resets_code (code_hash)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
 
 #[derive(Clone)]
 struct AppState {
     auth_pool: MySqlPool,
     characters_pool: Option<MySqlPool>,
     realm_name: String,
-    sessions: Arc<Mutex<HashMap<String, Session>>>,
     data_dir: PathBuf,
     admin_token: Option<String>,
     max_upload_bytes: u64,
@@ -49,11 +85,6 @@ struct AppState {
     admin_min_gmlevel: u8,
     admin_sessions: Arc<Mutex<HashMap<String, admin::AdminSession>>>,
     admin_attempts: Arc<Mutex<HashMap<u32, admin::AttemptState>>>,
-}
-
-struct Session {
-    account_id: u32,
-    expires_at: u64,
 }
 
 #[derive(Debug)]
@@ -167,6 +198,50 @@ struct RegisterRequest {
 struct LoginRequest {
     username: String,
     password: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ChangePasswordRequest {
+    current_password: String,
+    new_password: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ResetPasswordRequest {
+    username: String,
+    code: String,
+    new_password: String,
+}
+
+#[derive(Deserialize)]
+struct AdminResetCodeRequest {
+    username: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AdminResetCodeResponse {
+    username: String,
+    code: String,
+    expires_at: u64,
+}
+
+#[derive(Serialize)]
+struct OkResponse {
+    ok: bool,
+}
+
+#[derive(FromRow)]
+struct PasswordResetRow {
+    id: u64,
+    account_id: u32,
+}
+
+#[derive(FromRow)]
+struct SessionAccountRow {
+    account_id: u32,
 }
 
 #[derive(FromRow)]
@@ -451,19 +526,24 @@ async fn login(
     }
 
     let token = Uuid::new_v4().simple().to_string();
-    let expires_at = now_seconds() + SESSION_TTL_SECONDS;
-    {
-        let mut sessions = state.sessions.lock().await;
-        let now = now_seconds();
-        sessions.retain(|_, session| session.expires_at > now);
-        sessions.insert(
-            token.clone(),
-            Session {
-                account_id: row.id,
-                expires_at,
-            },
-        );
-    }
+    let now = now_seconds();
+    let expires_at = now + SESSION_TTL_SECONDS;
+    let _ = sqlx::query("DELETE FROM launcher_sessions WHERE expires_at <= ?")
+        .bind(now)
+        .execute(&state.auth_pool)
+        .await;
+    sqlx::query("INSERT INTO launcher_sessions (token_hash, account_id, expires_at, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?)")
+        .bind(hash_token(&token))
+        .bind(row.id)
+        .bind(expires_at)
+        .bind(now)
+        .bind(now)
+        .execute(&state.auth_pool)
+        .await
+        .map_err(|err| {
+            error!("login session insert error: {err}");
+            ApiError::internal("No se pudo guardar la sesión en el servidor.")
+        })?;
 
     Ok(Json(AuthResponse {
         token,
@@ -487,17 +567,26 @@ async fn session_account(
     let token = token
         .ok_or_else(|| ApiError::unauthorized("Falta el token de sesión."))?
         .to_string();
-    let account_id = {
-        let mut sessions = state.sessions.lock().await;
-        let now = now_seconds();
-        sessions.retain(|_, session| session.expires_at > now);
-        sessions
-            .get(&token)
-            .map(|session| session.account_id)
-            .ok_or_else(|| {
-                ApiError::unauthorized("La sesión ha caducado. Vuelve a iniciar sesión.")
-            })?
-    };
+    let token_hash = hash_token(&token);
+    let now = now_seconds();
+    let session_row = sqlx::query_as::<_, SessionAccountRow>(
+        "SELECT account_id FROM launcher_sessions WHERE token_hash = ? AND expires_at > ? LIMIT 1",
+    )
+    .bind(&token_hash)
+    .bind(now)
+    .fetch_optional(&state.auth_pool)
+    .await
+    .map_err(|err| {
+        error!("session lookup error: {err}");
+        ApiError::internal("No se pudo comprobar la sesión.")
+    })?
+    .ok_or_else(|| ApiError::unauthorized("La sesión ha caducado. Vuelve a iniciar sesión."))?;
+    let account_id = session_row.account_id;
+    let _ = sqlx::query("UPDATE launcher_sessions SET last_seen_at = ? WHERE token_hash = ?")
+        .bind(now)
+        .bind(&token_hash)
+        .execute(&state.auth_pool)
+        .await;
     let row = sqlx::query_as::<_, AccountRow>(
         "SELECT id, username, expansion, email, salt, verifier, locked FROM account WHERE id = ? LIMIT 1",
     )
@@ -512,6 +601,180 @@ async fn session_account(
     Ok((token, row))
 }
 
+async fn logout(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<OkResponse>, ApiError> {
+    let (token, _) = session_account(&state, &headers).await?;
+    sqlx::query("DELETE FROM launcher_sessions WHERE token_hash = ?")
+        .bind(hash_token(&token))
+        .execute(&state.auth_pool)
+        .await
+        .map_err(|err| {
+            error!("logout delete error: {err}");
+            ApiError::internal("No se pudo cerrar la sesión en el servidor.")
+        })?;
+    Ok(Json(OkResponse { ok: true }))
+}
+
+async fn change_password(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(payload): Json<ChangePasswordRequest>,
+) -> Result<Json<OkResponse>, ApiError> {
+    let (token, row) = session_account(&state, &headers).await?;
+    validate_password(&payload.new_password)?;
+    let username = normalize_input(&row.username, "El usuario")?;
+    let current = normalize_input(&payload.current_password, "La contraseña actual")?;
+    let new_password = normalize_input(&payload.new_password, "La nueva contraseña")?;
+    if row.salt.len() != SALT_LENGTH as usize
+        || row.verifier.len() != PASSWORD_VERIFIER_LENGTH as usize
+    {
+        return Err(ApiError::internal(
+            "La cuenta tiene datos de contraseña dañados.",
+        ));
+    }
+    let salt: [u8; SALT_LENGTH as usize] = row
+        .salt
+        .as_slice()
+        .try_into()
+        .map_err(|_| ApiError::internal("La cuenta tiene datos de contraseña dañados."))?;
+    let candidate = calculate_verifier(username.as_ref(), current.as_ref(), &salt);
+    if candidate.as_slice() != row.verifier.as_slice() {
+        return Err(ApiError::bad_request(
+            "La contraseña actual no es correcta.",
+        ));
+    }
+    let verifier = SrpVerifier::from_username_and_password(username.clone(), new_password);
+    let new_salt = verifier.salt();
+    let new_verifier = verifier.password_verifier();
+    sqlx::query("UPDATE account SET salt = ?, verifier = ? WHERE id = ?")
+        .bind(&new_salt[..])
+        .bind(&new_verifier[..])
+        .bind(row.id)
+        .execute(&state.auth_pool)
+        .await
+        .map_err(|err| {
+            error!("change password update error: {err}");
+            ApiError::internal("No se pudo actualizar la contraseña.")
+        })?;
+    let _ = sqlx::query("DELETE FROM launcher_sessions WHERE account_id = ? AND token_hash <> ?")
+        .bind(row.id)
+        .bind(hash_token(&token))
+        .execute(&state.auth_pool)
+        .await;
+    info!("Contraseña actualizada para la cuenta {}", row.username);
+    Ok(Json(OkResponse { ok: true }))
+}
+
+async fn reset_password(
+    State(state): State<AppState>,
+    Json(payload): Json<ResetPasswordRequest>,
+) -> Result<Json<OkResponse>, ApiError> {
+    validate_password(&payload.new_password)?;
+    let username = normalize_input(&payload.username, "El usuario")?;
+    let new_password = normalize_input(&payload.new_password, "La nueva contraseña")?;
+    let code = payload.code.trim().to_uppercase();
+    if code.is_empty() {
+        return Err(ApiError::bad_request("Escribe el código de recuperación."));
+    }
+    let now = now_seconds();
+    let reset = sqlx::query_as::<_, PasswordResetRow>(
+        "SELECT r.id, r.account_id FROM launcher_password_resets r JOIN account a ON a.id = r.account_id WHERE a.username = ? AND r.code_hash = ? AND r.used_at IS NULL AND r.expires_at > ? ORDER BY r.id DESC LIMIT 1",
+    )
+    .bind(username.as_ref())
+    .bind(hash_token(&code))
+    .bind(now)
+    .fetch_optional(&state.auth_pool)
+    .await
+    .map_err(|err| {
+        error!("reset password lookup error: {err}");
+        ApiError::internal("No se pudo comprobar el código de recuperación.")
+    })?
+    .ok_or_else(|| ApiError::bad_request("El código de recuperación no es válido o ha caducado."))?;
+    let verifier = SrpVerifier::from_username_and_password(username.clone(), new_password);
+    let salt = verifier.salt();
+    let verifier_bytes = verifier.password_verifier();
+    sqlx::query("UPDATE account SET salt = ?, verifier = ? WHERE id = ?")
+        .bind(&salt[..])
+        .bind(&verifier_bytes[..])
+        .bind(reset.account_id)
+        .execute(&state.auth_pool)
+        .await
+        .map_err(|err| {
+            error!("reset password update error: {err}");
+            ApiError::internal("No se pudo actualizar la contraseña.")
+        })?;
+    let _ = sqlx::query("UPDATE launcher_password_resets SET used_at = ? WHERE id = ?")
+        .bind(now)
+        .bind(reset.id)
+        .execute(&state.auth_pool)
+        .await;
+    let _ = sqlx::query("DELETE FROM launcher_sessions WHERE account_id = ?")
+        .bind(reset.account_id)
+        .execute(&state.auth_pool)
+        .await;
+    info!(
+        "Contraseña restablecida con código temporal para la cuenta {}",
+        username.as_ref()
+    );
+    Ok(Json(OkResponse { ok: true }))
+}
+
+async fn admin_password_reset_code(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(payload): Json<AdminResetCodeRequest>,
+) -> Result<Json<AdminResetCodeResponse>, ApiError> {
+    admin::require_admin_http(&state, &headers).await?;
+    let username = normalize_input(&payload.username, "El usuario")?;
+    let account = sqlx::query_as::<_, AccountRow>(
+        "SELECT id, username, expansion, email, salt, verifier, locked FROM account WHERE username = ? LIMIT 1",
+    )
+    .bind(username.as_ref())
+    .fetch_optional(&state.auth_pool)
+    .await
+    .map_err(|err| {
+        error!("admin reset code lookup error: {err}");
+        ApiError::internal("No se pudo consultar la cuenta.")
+    })?
+    .ok_or_else(|| ApiError::not_found("No existe una cuenta con ese usuario."))?;
+    let now = now_seconds();
+    let expires_at = now + PASSWORD_RESET_TTL_SECONDS;
+    let code: String = rand::thread_rng()
+        .sample_iter(&Alphanumeric)
+        .take(8)
+        .map(char::from)
+        .collect::<String>()
+        .to_uppercase();
+    let _ = sqlx::query(
+        "UPDATE launcher_password_resets SET used_at = ? WHERE account_id = ? AND used_at IS NULL",
+    )
+    .bind(now)
+    .bind(account.id)
+    .execute(&state.auth_pool)
+    .await;
+    sqlx::query("INSERT INTO launcher_password_resets (account_id, code_hash, expires_at, created_at) VALUES (?, ?, ?, ?)")
+        .bind(account.id)
+        .bind(hash_token(&code))
+        .bind(expires_at)
+        .bind(now)
+        .execute(&state.auth_pool)
+        .await
+        .map_err(|err| {
+            error!("admin reset code insert error: {err}");
+            ApiError::internal("No se pudo generar el código de recuperación.")
+        })?;
+    info!(
+        "Código temporal de recuperación generado para la cuenta {}",
+        account.username
+    );
+    Ok(Json(AdminResetCodeResponse {
+        username: account.username,
+        code,
+        expires_at,
+    }))
+}
 async fn characters(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -589,6 +852,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         _ => None,
     };
 
+    if let Err(err) = ensure_auth_tables(&auth_pool).await {
+        warn!("No se pudieron preparar las tablas de sesiones/recuperación: {err}");
+    }
     let bind = env::var("LAUNCHER_API_BIND").unwrap_or_else(|_| "0.0.0.0:8080".to_string());
     let realm_name = env::var("REALM_NAME").unwrap_or_else(|_| "Progresivo".to_string());
     let data_dir =
@@ -623,7 +889,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         auth_pool,
         characters_pool,
         realm_name,
-        sessions: Arc::new(Mutex::new(HashMap::new())),
         data_dir,
         admin_token,
         max_upload_bytes,
@@ -639,6 +904,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/api/v1/health", get(health))
         .route("/api/v1/accounts/register", post(register))
         .route("/api/v1/accounts/login", post(login))
+        .route("/api/v1/accounts/logout", post(logout))
+        .route("/api/v1/accounts/change-password", post(change_password))
+        .route("/api/v1/accounts/reset-password", post(reset_password))
+        .route(
+            "/api/v1/admin/accounts/reset-code",
+            post(admin_password_reset_code),
+        )
         .route("/api/v1/characters", get(shop::characters))
         .route("/api/v1/shop/catalog", get(shop::catalog))
         .route(

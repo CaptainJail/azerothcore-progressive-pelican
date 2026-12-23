@@ -1,6 +1,6 @@
 import type { DistributionProgress } from "../../types";
 import type { SyncOperation } from "../../hooks/useGameDistribution";
-import { formatBytes, formatPercent } from "../../utils/format";
+import { formatBytes, formatEta, formatPercent, formatSpeed } from "../../utils/format";
 import { Panel } from "../ui/Panel";
 
 interface DownloadProgressPanelProps {
@@ -31,6 +31,12 @@ export function DownloadProgressPanel({ progress, operation }: DownloadProgressP
       {progress && progress.fileTotal > 0 && (
         <p className="small-muted">
           Archivo {Math.min(progress.fileIndex, progress.fileTotal)} de {progress.fileTotal} · {formatBytes(progress.bytesDone)} de {formatBytes(progress.totalBytes)}
+        </p>
+      )}
+      {progress && progress.phase === "downloading" && (formatSpeed(progress.bytesPerSecond) || formatEta(progress.etaSeconds)) && (
+        <p className="small-muted">
+          {formatSpeed(progress.bytesPerSecond)}{formatSpeed(progress.bytesPerSecond) && formatEta(progress.etaSeconds) ? " · " : ""}
+          {formatEta(progress.etaSeconds) ? `Tiempo restante: ${formatEta(progress.etaSeconds)}` : ""}
         </p>
       )}
     </Panel>

@@ -13,6 +13,8 @@ import { useGameStatus } from "../../hooks/useGameStatus";
 import { useCharacters } from "../../hooks/useCharacters";
 import { useAdminPermissions } from "../../hooks/useAdminPermissions";
 import { ErrorBoundary } from "../ui/ErrorBoundary";
+import { UpdateBanner } from "../ui/UpdateBanner";
+import { useLauncherUpdater } from "../../hooks/useLauncherUpdater";
 
 interface AppShellProps {
   session: AuthSession;
@@ -42,6 +44,7 @@ export function AppShell({ session, apiUrl, health, healthError, realm, gamePath
   });
   const { permissions, refresh: refreshPermissions } = useAdminPermissions(apiUrl, session.token);
   const isAdmin = permissions?.isAdmin === true;
+  const updater = useLauncherUpdater();
 
   useEffect(() => {
     if (!characters) return;
@@ -69,6 +72,7 @@ export function AppShell({ session, apiUrl, health, healthError, realm, gamePath
       <Sidebar session={session} health={health} realm={realm} section={section} gameStatus={gameStatus} isAdmin={isAdmin} shopEnabled={shopEnabled} launching={launching} onPlay={onPlay} onNavigate={setSection} onLogout={onLogout} />
       <main className="main-area" id="main-content" tabIndex={-1}>
         <Topbar section={section} health={health} healthError={healthError} onOpenSettings={() => setSection("settings")} characters={characters} charactersLoading={charactersLoading} charactersError={charactersError} selectedGuid={selectedGuid} onSelectCharacter={handleSelectCharacter} />
+        <UpdateBanner checking={updater.checking} available={updater.available} installing={updater.installing} version={updater.version} notes={updater.notes} progress={updater.progress} error={updater.error} onInstall={() => void updater.installUpdate()} onDismiss={updater.dismissUpdate} onRetry={() => void updater.checkForUpdates()} />
         <div className="main-content" key={section}>
           <ErrorBoundary key={section}>
           {section === "home" && (
@@ -76,7 +80,7 @@ export function AppShell({ session, apiUrl, health, healthError, realm, gamePath
           )}
           {section === "patches" && <GameSection gamePath={gamePath} apiUrl={apiUrl} onChooseFolder={onChooseFolder} onNavigate={setSection} onGameChanged={() => void refreshGameStatus()} />}
           {section === "shop" && shopEnabled && <ShopSection apiUrl={apiUrl} token={session.token} gamePath={gamePath} selectedCharacter={selectedCharacter} onRefreshCharacters={() => reloadCharacters()} />}
-          {section === "account" && <AccountSection session={session} characters={characters} loading={charactersLoading} error={charactersError} onReload={() => void reloadCharacters()} onLogout={onLogout} />}
+          {section === "account" && <AccountSection apiUrl={apiUrl} session={session} characters={characters} loading={charactersLoading} error={charactersError} onReload={() => void reloadCharacters()} onLogout={onLogout} />}
           {section === "admin" && <AdminSection apiUrl={apiUrl} token={session.token} permissions={permissions} onRefreshPermissions={() => void refreshPermissions()} />}
           {section === "settings" && (
             <SettingsSection apiUrl={apiUrl} health={health} healthError={healthError} onSaveApi={onSaveApi} onRefreshStatus={onRefreshStatus} gamePath={gamePath} onChooseFolder={onChooseFolder} onLogout={onLogout} />
