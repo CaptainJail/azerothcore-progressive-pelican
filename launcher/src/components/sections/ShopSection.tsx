@@ -13,10 +13,8 @@ export function ShopSection() {
         description="La tienda tendrá el mismo catálogo y las mismas reglas que el reino: oro del personaje, requisitos reales y ninguna compra que el servidor no pueda validar."
       />
       <Panel className="shop-hero-panel">
-        <span className="shop-hero-glow" aria-hidden="true" />
         <div className="shop-hero-copy">
           <div className="empty-glyph shop-glyph"><ShoppingBag size={32} aria-hidden="true" /></div>
-          <p className="eyebrow">Próxima fase</p>
           <h2>El catálogo aún no está conectado</h2>
           <p>Estamos moviendo la tienda al launcher. Aquí aparecerán las monturas, sus requisitos de logro o Hardcore, el saldo de oro y el estado de tus compras cuando el servicio del VPS esté publicado.</p>
         </div>

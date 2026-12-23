@@ -23,10 +23,7 @@ export function PatchesCard({ patches, localState, applicablePatches, loading, o
   return (
     <Panel className="patches-panel">
       <div className="panel-heading">
-        <div>
-          <p className="eyebrow">Actualizaciones</p>
-          <h3>Parches publicados</h3>
-        </div>
+        <h3>Parches publicados</h3>
         <button type="button" className="icon-button panel-icon-button" onClick={onRefresh} title="Volver a consultar parches" aria-label="Volver a consultar parches" disabled={loading || operation !== null}>
           <RefreshCw size={17} className={loading ? "spin" : ""} aria-hidden="true" />
         </button>

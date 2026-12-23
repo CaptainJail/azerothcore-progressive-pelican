@@ -6,7 +6,9 @@ import type {
   AuthSession,
   CharacterSummary,
   DistributionProgress,
+  GameStatus,
   Health,
+  LaunchResult,
   LocalState,
   RealmStatus,
   ReleaseManifest,
@@ -163,6 +165,33 @@ export async function updateGame(baseUrl: string, profile: string, targetDir: st
 export async function subscribeDistributionProgress(handler: (progress: DistributionProgress) => void): Promise<() => void> {
   if (!isTauri()) return () => undefined;
   return listen<DistributionProgress>("distribution-progress", (event) => handler(event.payload));
+}
+
+/* ------------------------- Juego instalado / lanzar ------------------------ */
+
+export async function getGameStatus(gamePath: string): Promise<GameStatus> {
+  if (!isTauri() || !gamePath) return { installed: false, executable: null, version: null, profile: null, gamePath };
+  return tauriCall<GameStatus>("game_status", { gamePath });
+}
+
+export async function getDefaultGamePath(): Promise<string | null> {
+  if (!isTauri()) return null;
+  return tauriCall<string | null>("game_default_path", {});
+}
+
+export async function saveGameCredentials(username: string, password: string): Promise<void> {
+  if (!isTauri()) return;
+  await tauriCall<void>("save_game_credentials", { username, password });
+}
+
+export async function forgetGameCredentials(username: string): Promise<void> {
+  if (!isTauri()) return;
+  await tauriCall<void>("forget_game_credentials", { username });
+}
+
+export async function launchGame(gamePath: string, username: string, password: string | null): Promise<LaunchResult> {
+  if (!isTauri()) throw new Error("El botón Jugar solo está disponible en la aplicación de escritorio.");
+  return tauriCall<LaunchResult>("launch_game", { gamePath, username, password });
 }
 
 export async function chooseGameDirectory(): Promise<string | null> {

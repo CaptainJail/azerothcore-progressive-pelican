@@ -1,4 +1,4 @@
-import { ArrowRight, Check, ScrollText } from "lucide-react";
+import { Check, ScrollText } from "lucide-react";
 import type { Account, Section } from "../../types";
 import { EXPANSION_NAMES } from "../../constants";
 import { Panel } from "../ui/Panel";
@@ -15,10 +15,7 @@ export function NextSteps({ account, gamePath, onNavigate }: NextStepsProps) {
   return (
     <Panel className="steps-panel">
       <div className="panel-heading">
-        <div>
-          <p className="eyebrow">Primeros pasos</p>
-          <h3>De la cuenta al mundo</h3>
-        </div>
+        <h3>De la cuenta al mundo</h3>
         <span className="panel-icon"><ScrollText size={19} aria-hidden="true" /></span>
       </div>
       <ol className="steps-list">
@@ -45,7 +42,7 @@ export function NextSteps({ account, gamePath, onNavigate }: NextStepsProps) {
         </li>
       </ol>
       <div className="steps-footer">
-        <Button variant="text" trailing={<ArrowRight size={15} aria-hidden="true" />} onClick={() => onNavigate("patches")}>
+        <Button variant="text" onClick={() => onNavigate("patches")}>
           Ir a Juego y parches
         </Button>
       </div>

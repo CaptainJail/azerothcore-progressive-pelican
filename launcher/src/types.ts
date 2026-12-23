@@ -80,5 +80,19 @@ export interface DistributionProgress {
   percent: number;
 }
 
+export interface GameStatus {
+  installed: boolean;
+  executable?: string | null;
+  version?: string | null;
+  profile?: string | null;
+  gamePath: string;
+}
+
+export interface LaunchResult {
+  pid: number;
+  autoLogin: boolean;
+  message: string;
+}
+
 export type AuthMode = "login" | "register";
 export type Section = "home" | "patches" | "shop" | "account" | "settings";

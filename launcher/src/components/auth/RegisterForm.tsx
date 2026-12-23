@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { AlertTriangle, ArrowRight, Eye, EyeOff, LockKeyhole, ScrollText, ShieldCheck, UserPlus, Users } from "lucide-react";
+import { AlertTriangle, Eye, EyeOff, LockKeyhole, ScrollText, ShieldCheck, UserPlus, Users } from "lucide-react";
 import { Button } from "../ui/Button";
 import { FormField } from "../ui/FormField";
 import { REALM_LABEL } from "../../constants";
@@ -70,7 +70,7 @@ export function RegisterForm({ onRegister }: RegisterFormProps) {
     <form className="auth-form" onSubmit={handleSubmit} noValidate>
       <FormField
         label="Usuario"
-        hint="4–16 · letras y números"
+        hint="4-16 · letras y números"
         name="username"
         autoComplete="username"
         value={username}
@@ -96,7 +96,7 @@ export function RegisterForm({ onRegister }: RegisterFormProps) {
       />
       <FormField
         label="Contraseña"
-        hint="6–16 · sin espacios"
+        hint="6-16 · sin espacios"
         name="password"
         type={showPassword ? "text" : "password"}
         autoComplete="new-password"
@@ -127,8 +127,8 @@ export function RegisterForm({ onRegister }: RegisterFormProps) {
           <AlertTriangle size={17} aria-hidden="true" /> <span>{formError}</span>
         </div>
       )}
-      <Button type="submit" variant="primary" block loading={submitting} icon={<UserPlus size={18} aria-hidden="true" />} trailing={<ArrowRight size={17} aria-hidden="true" />}>
-        {submitting ? "Creando tu cuenta en el reino…" : "Crear cuenta del servidor"}
+      <Button type="submit" variant="primary" block loading={submitting} icon={<UserPlus size={18} aria-hidden="true" />}>
+        {submitting ? "Creando tu cuenta en el reino." : "Crear cuenta del servidor"}
       </Button>
       <p className="form-hint">
         La cuenta se crea directamente en <strong>{REALM_LABEL}</strong> con expansión <strong>Wrath of the Lich King</strong>. El correo es opcional.

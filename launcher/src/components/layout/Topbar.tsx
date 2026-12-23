@@ -1,6 +1,6 @@
 import { Settings } from "lucide-react";
 import type { Health, Section } from "../../types";
-import { SECTION_META } from "../../constants";
+import { SECTION_META, SERVER_NAME } from "../../constants";
 import { Button } from "../ui/Button";
 import { StatusBadge } from "../ui/StatusBadge";
 
@@ -11,15 +11,15 @@ interface TopbarProps {
   onOpenSettings: () => void;
 }
 
-/** Cabecera del área principal: título de sección, estado y acceso a ajustes. */
+/** Cabecera del área principal: ubicación actual, estado y acceso a ajustes. */
 export function Topbar({ section, health, healthError, onOpenSettings }: TopbarProps) {
   const meta = SECTION_META[section];
   return (
     <header className="topbar">
-      <div>
-        <p className="eyebrow">Panel del reino</p>
-        <h2>{meta.label}</h2>
-        <p className="topbar-subtitle">{meta.subtitle}</p>
+      <div className="topbar-crumb">
+        <span className="topbar-realm">{SERVER_NAME}</span>
+        <span className="topbar-sep" aria-hidden="true">/</span>
+        <span className="topbar-section">{meta.label}</span>
       </div>
       <div className="topbar-actions">
         <div className="topbar-status">

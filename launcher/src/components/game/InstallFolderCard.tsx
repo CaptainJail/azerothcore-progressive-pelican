@@ -24,10 +24,7 @@ export function InstallFolderCard({ gamePath, localState, latest, desktop, opera
   return (
     <Panel className="client-card install-folder-card">
       <div className="panel-heading">
-        <div>
-          <p className="eyebrow">Carpeta de instalación</p>
-          <h3>{folderName || "Sin carpeta seleccionada"}</h3>
-        </div>
+        <h3>{folderName || "Sin carpeta seleccionada"}</h3>
         <span className="panel-icon"><FolderOpen size={19} aria-hidden="true" /></span>
       </div>
       <p className="folder-path">{gamePath || "Elige una carpeta vacía o la carpeta donde ya tengas tu World of Warcraft 3.3.5a."}</p>
@@ -40,7 +37,7 @@ export function InstallFolderCard({ gamePath, localState, latest, desktop, opera
         {latest && <span className="small-muted">Juego base más reciente: <strong>{latest.version}</strong></span>}
       </div>
       <div className="panel-actions">
-        <Button variant="primary" icon={<FolderOpen size={16} aria-hidden="true" />} onClick={onChooseFolder} disabled={operation !== null}>
+        <Button variant="quiet" icon={<FolderOpen size={16} aria-hidden="true" />} onClick={onChooseFolder} disabled={operation !== null}>
           {gamePath ? "Cambiar carpeta" : "Elegir carpeta"}
         </Button>
         <Button variant="quiet" icon={<Settings size={16} aria-hidden="true" />} onClick={() => onNavigate("settings")}>Ajustes</Button>

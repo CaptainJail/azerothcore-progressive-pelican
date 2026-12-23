@@ -1,18 +1,19 @@
 import { useState, type FormEvent } from "react";
-import { AlertTriangle, ArrowRight, Eye, EyeOff, LockKeyhole, LogIn, Users } from "lucide-react";
+import { AlertTriangle, Eye, EyeOff, LockKeyhole, LogIn, Users } from "lucide-react";
 import { Button } from "../ui/Button";
 import { FormField } from "../ui/FormField";
 import { errorMessage } from "../../utils/format";
 
 interface LoginFormProps {
   initialUsername?: string;
-  onLogin: (username: string, password: string) => Promise<void>;
+  onLogin: (username: string, password: string, remember: boolean) => Promise<void>;
 }
 
 /** Formulario de inicio de sesión con las credenciales del servidor. */
 export function LoginForm({ initialUsername = "", onLogin }: LoginFormProps) {
   const [username, setUsername] = useState(initialUsername);
   const [password, setPassword] = useState("");
+  const [remember, setRemember] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -27,7 +28,7 @@ export function LoginForm({ initialUsername = "", onLogin }: LoginFormProps) {
     }
     setSubmitting(true);
     try {
-      await onLogin(cleanUsername, password);
+      await onLogin(cleanUsername, password, remember);
     } catch (error) {
       setFormError(errorMessage(error));
     } finally {
@@ -75,13 +76,25 @@ export function LoginForm({ initialUsername = "", onLogin }: LoginFormProps) {
           </button>
         }
       />
+      <label className="remember-row">
+        <input
+          type="checkbox"
+          checked={remember}
+          onChange={(event) => setRemember(event.target.checked)}
+          disabled={submitting}
+        />
+        <span>
+          Recordar contraseña en este PC
+          <small>Se guarda cifrada en el Administrador de credenciales de Windows.</small>
+        </span>
+      </label>
       {formError && (
         <div className="form-error" role="alert">
           <AlertTriangle size={17} aria-hidden="true" /> <span>{formError}</span>
         </div>
       )}
-      <Button type="submit" variant="primary" block loading={submitting} icon={<LogIn size={18} aria-hidden="true" />} trailing={<ArrowRight size={17} aria-hidden="true" />}>
-        {submitting ? "Conectando con el reino…" : "Entrar al reino"}
+      <Button type="submit" variant="primary" block loading={submitting} icon={<LogIn size={18} aria-hidden="true" />}>
+        {submitting ? "Conectando con el reino." : "Entrar al reino"}
       </Button>
       <p className="form-hint">Tu cuenta y tus personajes se consultan en el servidor. La contraseña nunca se guarda en el launcher.</p>
     </form>

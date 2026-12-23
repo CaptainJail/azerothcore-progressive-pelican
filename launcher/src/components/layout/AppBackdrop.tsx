@@ -1,10 +1,12 @@
-/** Fondo ambiental con orbes de luz; puramente decorativo. */
+import { BackgroundVideo } from "../BackgroundVideo";
+
 export function AppBackdrop() {
   return (
     <div className="ambient-backdrop" aria-hidden="true">
-      <span className="ambient-orb orb-amber" />
-      <span className="ambient-orb orb-blue" />
-      <span className="ambient-grid" />
+      <BackgroundVideo />
+      <span className="atmo-scrim" />
+      <span className="atmo-glow" />
+      <span className="atmo-vignette" />
     </div>
   );
 }

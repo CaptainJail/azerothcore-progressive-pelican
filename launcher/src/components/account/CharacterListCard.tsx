@@ -14,10 +14,7 @@ export function CharacterListCard({ characters, loading, error, onReload }: Char
   return (
     <Panel className="characters-panel">
       <div className="panel-heading">
-        <div>
-          <p className="eyebrow">Hojas de personaje</p>
-          <h3>Personajes en el reino</h3>
-        </div>
+        <h3>Personajes en el reino</h3>
         <button type="button" className="icon-button panel-icon-button" onClick={onReload} title="Recargar personajes" aria-label="Recargar personajes" disabled={loading}>
           <RefreshCw size={17} className={loading ? "spin" : ""} aria-hidden="true" />
         </button>

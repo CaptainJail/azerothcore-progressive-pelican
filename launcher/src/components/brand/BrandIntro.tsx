@@ -24,10 +24,9 @@ export function BrandIntro({ apiUrl, health, healthError, realm, onCheckApi }: B
   const apiState: StatusState = healthError ? "offline" : health ? "online" : "pending";
   return (
     <section className="auth-brand" aria-label={`${SERVER_NAME}: presentación`}>
-      <div className="brand-aurora" aria-hidden="true" />
       <div className="brand-topline">
         <BrandLogo className="brand-crest" />
-        <div>
+        <div className="brand-id">
           <p className="eyebrow">{BRANDING.eyebrow}</p>
           <p className="brand-name">{SERVER_NAME}</p>
         </div>

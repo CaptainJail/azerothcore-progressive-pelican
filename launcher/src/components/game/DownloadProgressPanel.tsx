@@ -21,10 +21,7 @@ export function DownloadProgressPanel({ progress, operation }: DownloadProgressP
   return (
     <Panel className="progress-panel" aria-live="polite">
       <div className="progress-heading">
-        <div>
-          <p className="eyebrow">Progreso</p>
-          <h3>{title}</h3>
-        </div>
+        <h3>{title}</h3>
         <span className="progress-percent">{formatPercent(percent)}</span>
       </div>
       <div className="progress-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)} aria-label="Progreso de la descarga">

@@ -1,4 +1,4 @@
-import type { Account, Health, RealmStatus, Section } from "../../types";
+import type { Account, GameStatus, Health, RealmStatus, Section } from "../../types";
 import { GAME_LABEL } from "../../constants";
 import { HeroPanel } from "../home/HeroPanel";
 import { StatsGrid } from "../home/StatsGrid";
@@ -11,27 +11,29 @@ interface HomeSectionProps {
   healthError: string | null;
   realm: RealmStatus | null;
   gamePath: string;
+  gameStatus: GameStatus | null;
+  launching: boolean;
+  onPlay: () => void;
   onChooseFolder: () => void;
   onNavigate: (section: Section) => void;
 }
 
 /** Panel de inicio: bienvenida, estado del reino y primeros pasos. */
-export function HomeSection({ account, health, healthError, realm, gamePath, onChooseFolder, onNavigate }: HomeSectionProps) {
+export function HomeSection({ account, health, healthError, realm, gamePath, gameStatus, launching, onPlay, onChooseFolder, onNavigate }: HomeSectionProps) {
   return (
-    <div className="section-stack">
-      <HeroPanel account={account} gamePath={gamePath} onChooseFolder={onChooseFolder} onNavigate={onNavigate} />
-      <div className="section-heading-row">
-        <div>
-          <p className="eyebrow">Estado en tiempo real</p>
-          <h2>La forja, de un vistazo</h2>
-        </div>
-        <span className="small-muted">{health?.realm ? `${health.realm} · ${GAME_LABEL}` : GAME_LABEL}</span>
+    <div className="section-stack home-stack">
+      <div className="home-layout">
+        <HeroPanel account={account} gamePath={gamePath} gameStatus={gameStatus} launching={launching} onPlay={onPlay} onChooseFolder={onChooseFolder} onNavigate={onNavigate} />
+        <aside className="home-side" aria-label="Estado del reino y cuenta">
+          <div className="home-side-head">
+            <h2>La forja, de un vistazo</h2>
+            <span className="small-muted">{health?.realm ? `${health.realm} · ${GAME_LABEL}` : GAME_LABEL}</span>
+          </div>
+          <StatsGrid health={health} healthError={healthError} realm={realm} gamePath={gamePath} />
+          <AccountSummaryCard account={account} onNavigate={onNavigate} />
+        </aside>
       </div>
-      <StatsGrid health={health} healthError={healthError} realm={realm} gamePath={gamePath} />
-      <div className="two-column-grid">
-        <NextSteps account={account} gamePath={gamePath} onNavigate={onNavigate} />
-        <AccountSummaryCard account={account} onNavigate={onNavigate} />
-      </div>
+      <NextSteps account={account} gamePath={gamePath} onNavigate={onNavigate} />
     </div>
   );
 }

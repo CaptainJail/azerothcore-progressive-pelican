@@ -40,52 +40,57 @@ export const BRANDING = {
   },
   colors: {
     /** Fondo general de la aplicación. */
-    background: "#090d15",
+    background: "#070b12",
     /** Fondo de tarjetas y paneles. */
-    surface: "#182131",
+    surface: "#0f1826",
     /** Superficie elevada, inputs y tarjetas. */
-    surfaceRaised: "#222d40",
+    surfaceRaised: "#182538",
     /** Color de acento: títulos, bordes, iconos y adornos. */
-    accent: "#dcb46e",
+    accent: "#c9a25e",
     /** Acento claro para títulos destacados y hover. */
-    accentBright: "#f4d89a",
+    accentBright: "#f0d49a",
     /** Color de los botones principales. */
-    primary: "#a23c2b",
+    primary: "#9d2f22",
     /** Botón principal en hover. */
-    primaryHover: "#d86446",
+    primaryHover: "#c9482f",
     /** Texto principal. */
-    text: "#ebe2ce",
+    text: "#efe6d4",
     /** Texto secundario y explicaciones. */
-    muted: "#b2aa97",
+    muted: "#a9a696",
     /** Verde de estados en línea / éxito. */
-    success: "#81c99e",
+    success: "#7fd0a0",
     /** Rojo de errores / estados offline. */
-    danger: "#f08a73",
+    danger: "#f07c63",
+    /** Azul de escarcha: información, foco y detalles del reino helado. */
+    ice: "#7fb8dc",
+    /** Escarcha clara para textos y brillos fríos. */
+    iceBright: "#cfe9fa",
   },
   backgrounds: {
     auth: {
-      image: "",
-      color: "#080c14",
+      image: "/branding/hero-art.svg",
+      color: "#04070d",
       overlay:
-        "radial-gradient(ellipse 65% 80% at 12% 16%, rgba(155, 73, 45, 0.15), transparent 60%), radial-gradient(ellipse 60% 70% at 86% 90%, rgba(45, 69, 105, 0.28), transparent 62%)",
+        "linear-gradient(90deg, rgba(4, 7, 13, 0.5) 0%, rgba(4, 7, 13, 0.12) 36%, rgba(4, 7, 13, 0.42) 64%, rgba(4, 7, 13, 0.86) 100%), linear-gradient(180deg, rgba(4, 7, 13, 0.22) 0%, rgba(4, 7, 13, 0) 32%, rgba(4, 7, 13, 0.55) 100%)",
     } satisfies BrandBackground,
     brand: {
-      image: "",
-      color: "#0b111a",
+      image: "/branding/hero-art.svg",
+      color: "#04070d",
       overlay:
-        "radial-gradient(ellipse 65% 60% at 16% 60%, rgba(170, 83, 43, 0.13), transparent 68%), repeating-linear-gradient(115deg, transparent 0 78px, rgba(210, 163, 94, 0.035) 78px 79px), repeating-linear-gradient(25deg, transparent 0 130px, rgba(210, 163, 94, 0.028) 130px 131px)",
+        "linear-gradient(90deg, rgba(4, 7, 13, 0.62) 0%, rgba(4, 7, 13, 0.28) 55%, rgba(4, 7, 13, 0.7) 100%)",
     } satisfies BrandBackground,
     app: {
-      image: "",
-      color: "#090d15",
+      image: "/branding/hero-art.svg",
+      color: "#05090f",
       overlay:
-        "radial-gradient(ellipse 50% 60% at 92% 0%, rgba(50, 76, 117, 0.2), transparent 68%), radial-gradient(ellipse 48% 54% at 12% 100%, rgba(151, 67, 40, 0.12), transparent 70%)",
+        "linear-gradient(180deg, rgba(5, 9, 16, 0.88) 0%, rgba(5, 9, 16, 0.8) 42%, rgba(5, 9, 16, 0.92) 100%), radial-gradient(ellipse 70% 60% at 78% 0%, rgba(70, 122, 164, 0.14), transparent 70%)",
     } satisfies BrandBackground,
     hero: {
+      /** Vacío = el panel de inicio deja ver el video de fondo. Con una ruta, usa esa imagen. */
       image: "",
-      color: "#1b2638",
+      color: "#050a12",
       overlay:
-        "radial-gradient(ellipse 55% 80% at 88% 42%, rgba(162, 71, 39, 0.17), transparent 68%), repeating-linear-gradient(120deg, transparent 0 55px, rgba(237, 203, 146, 0.04) 55px 56px), repeating-linear-gradient(30deg, transparent 0 82px, rgba(237, 203, 146, 0.03) 82px 83px)",
+        "linear-gradient(90deg, rgba(4, 7, 13, 0.9) 0%, rgba(4, 7, 13, 0.62) 36%, rgba(4, 7, 13, 0.14) 64%, rgba(4, 7, 13, 0.3) 100%), linear-gradient(180deg, rgba(4, 7, 13, 0.4) 0%, rgba(4, 7, 13, 0) 28%, rgba(4, 7, 13, 0.86) 100%)",
     } satisfies BrandBackground,
   },
 } as const;
@@ -118,9 +123,14 @@ export function applyBranding(root: BrandRoot = document.documentElement): void 
   set("--ember-light", mix(colors.primary, 74, colors.text));
   set("--text", colors.text);
   set("--muted", colors.muted);
-  set("--muted-2", mix(colors.muted, 62, colors.background));
+  set("--muted-2", mix(colors.muted, 80, colors.background));
   set("--success", colors.success);
   set("--danger", colors.danger);
+  set("--ice", colors.ice);
+  set("--ice-bright", colors.iceBright);
+  set("--ice-deep", mix(colors.ice, 42, colors.background));
+  set("--ice-wash", mix(colors.ice, 10, "transparent"));
+  set("--line-ice", mix(colors.ice, 22, "transparent"));
 
   set("--panel-top", mix(colors.surface, 92, colors.background));
   set("--panel-bottom", mixBackground(92));
@@ -131,17 +141,19 @@ export function applyBranding(root: BrandRoot = document.documentElement): void 
   set("--ember-wash", mix(colors.primary, 26, "transparent"));
   set("--muted-wash", mix(colors.muted, 8, "transparent"));
 
-  const composeBackground = (entry: BrandBackground): string => {
+  const composeBackground = (entry: BrandBackground, fallbackImage = ""): string => {
+    const image = entry.image.trim() || fallbackImage.trim();
     const layers: string[] = [];
     if (entry.overlay.trim()) layers.push(entry.overlay.trim());
-    if (entry.image.trim()) layers.push(`url("${entry.image.trim()}")`);
+    if (image) layers.push(`url("${image}")`);
     layers.push("none");
     return layers.join(", ");
   };
 
   for (const name of ["auth", "brand", "app", "hero"] as const) {
     const entry = backgrounds[name];
-    set(`--bg-${name}`, composeBackground(entry));
+    // El panel de inicio sin imagen propia cae al arte de la app (p. ej. con movimiento reducido).
+    set(`--bg-${name}`, composeBackground(entry, name === "hero" ? backgrounds.app.image : ""));
     set(`--bg-${name}-color`, entry.color);
   }
 

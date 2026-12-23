@@ -3,49 +3,57 @@
    -------------------------------------------------------------------------- */
 :root {
   color-scheme: dark;
-  --ink: #090d15;
-  --ink-2: #0d121c;
-  --stone: #151b27;
-  --stone-2: #1c2433;
-  --stone-3: #263041;
-  --line: rgba(213, 169, 98, 0.24);
-  --line-strong: rgba(235, 191, 113, 0.54);
-  --line-soft: rgba(213, 169, 98, 0.14);
-  --gold: #dcb46e;
-  --gold-bright: #f4d89a;
-  --gold-deep: #8d6836;
-  --gold-wash: rgba(220, 180, 110, 0.08);
-  --ember: #a23c2b;
-  --ember-bright: #d86446;
-  --ember-deep: #64251c;
-  --ember-light: #d99a78;
-  --ember-wash: rgba(162, 60, 43, 0.24);
-  --muted-wash: rgba(178, 170, 151, 0.08);
-  --text: #ebe2ce;
-  --muted: #b2aa97;
-  --muted-2: #858a86;
-  --success: #81c99e;
-  --danger: #f08a73;
-  --panel-top: #1a2333;
-  --panel-bottom: #0d121c;
-  --field-top: #121a27;
-  --field-bottom: #080c14;
-  --font-display: "Cinzel", "Trajan Pro", Georgia, serif;
+  --ink: #070b12;
+  --ink-2: #0a1019;
+  --stone: #0f1826;
+  --stone-2: #182538;
+  --stone-3: #2a3a4e;
+  --line: rgba(201, 162, 94, 0.24);
+  --line-strong: rgba(201, 162, 94, 0.54);
+  --line-soft: rgba(201, 162, 94, 0.15);
+  --line-ice: rgba(127, 184, 220, 0.22);
+  --gold: #c9a25e;
+  --gold-bright: #f0d49a;
+  --gold-deep: #5a4526;
+  --gold-wash: rgba(201, 162, 94, 0.08);
+  --ember: #9d2f22;
+  --ember-bright: #c9482f;
+  --ember-deep: #3f130d;
+  --ember-light: #e0a78c;
+  --ember-wash: rgba(157, 47, 34, 0.24);
+  --muted-wash: rgba(169, 166, 150, 0.08);
+  --ice: #7fb8dc;
+  --ice-bright: #cfe9fa;
+  --ice-deep: #1c3449;
+  --ice-wash: rgba(127, 184, 220, 0.1);
+  --text: #efe6d4;
+  --muted: #a9a696;
+  --muted-2: #89877c;
+  --success: #7fd0a0;
+  --danger: #f07c63;
+  --panel-top: #101a28;
+  --panel-bottom: #080d15;
+  --field-top: #0c1420;
+  --field-bottom: #070b12;
+  --font-brand: "Forum", "Marcellus", Georgia, serif;
+  --font-display: "Marcellus", Georgia, serif;
+  --font-hero: "Almendra", "Marcellus", Georgia, serif;
   --font-body: "Alegreya Sans", "Trebuchet MS", sans-serif;
-  --radius-xl: 28px;
-  --radius-lg: 22px;
-  --radius-md: 16px;
-  --radius-sm: 12px;
-  --shadow-card: 0 24px 64px rgba(0, 0, 0, 0.28), inset 0 1px rgba(255, 246, 224, 0.055);
-  --shadow-float: 0 16px 40px rgba(0, 0, 0, 0.35);
+  --font-mono: "Cascadia Code", Consolas, "Courier New", monospace;
+  --radius-xl: 8px;
+  --radius-lg: 6px;
+  --radius-md: 4px;
+  --radius-sm: 3px;
+  --shadow-card: 0 18px 44px rgba(0, 0, 0, 0.42), inset 0 1px rgba(255, 246, 224, 0.05);
+  --shadow-float: 0 18px 44px rgba(0, 0, 0, 0.5);
   --bg-auth: none;
-  --bg-auth-color: #080c14;
+  --bg-auth-color: #04070d;
   --bg-brand: none;
-  --bg-brand-color: #0b111a;
+  --bg-brand-color: #04070d;
   --bg-app: none;
-  --bg-app-color: #090d15;
+  --bg-app-color: #05090f;
   --bg-hero: none;
-  --bg-hero-color: #1b2638;
+  --bg-hero-color: #050a12;
 }
 
 * {
@@ -64,7 +72,7 @@ body,
 
 body {
   margin: 0;
-  min-height: 100vh;
+  min-height: 100dvh;
   overflow-x: hidden;
   background: var(--ink);
   color: var(--text);
@@ -97,13 +105,13 @@ svg {
 }
 
 ::selection {
-  background: color-mix(in srgb, var(--gold) 30%, transparent);
+  background: color-mix(in srgb, var(--ice) 32%, transparent);
   color: var(--text);
 }
 
 :focus-visible {
-  outline: 2px solid var(--gold-bright);
-  outline-offset: 3px;
+  outline: 2px solid var(--ice-bright);
+  outline-offset: 2px;
 }
 
 h1,
@@ -121,29 +129,30 @@ h4 {
   margin: 0;
   color: var(--text);
   font-family: var(--font-display);
-  font-weight: 600;
+  font-weight: 400;
   letter-spacing: 0.005em;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
 }
 
 .eyebrow {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.42rem;
   margin: 0;
-  color: var(--gold);
+  color: var(--muted-2);
   font-family: var(--font-body);
-  font-size: 0.69rem;
-  font-weight: 700;
-  letter-spacing: 0.18em;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
   line-height: 1.35;
-  text-transform: uppercase;
 }
 
 .small-muted {
   margin: 0;
   color: var(--muted);
-  font-size: 0.86rem;
+  font-size: 0.88rem;
   line-height: 1.5;
 }
 
@@ -154,12 +163,12 @@ h4 {
 
 .inline-code {
   display: inline;
-  padding: 0.07rem 0.4rem;
-  border: 1px solid color-mix(in srgb, var(--gold) 20%, transparent);
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--ink) 65%, transparent);
-  color: var(--gold-bright);
-  font-family: "Cascadia Code", Consolas, "Courier New", monospace;
+  padding: 0.06rem 0.38rem;
+  border: 1px solid var(--line-ice);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ink) 70%, transparent);
+  color: var(--ice-bright);
+  font-family: var(--font-mono);
   font-size: 0.82em;
   overflow-wrap: anywhere;
 }
@@ -176,13 +185,13 @@ h4 {
   to { transform: rotate(360deg); }
 }
 
-@keyframes rise {
-  from { opacity: 0; transform: translateY(16px); }
+@keyframes fade-in {
+  from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
-@keyframes fade-in {
-  from { opacity: 0; transform: translateY(5px); }
+@keyframes rise {
+  from { opacity: 0; transform: translateY(14px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
@@ -191,12 +200,7 @@ h4 {
   50% { opacity: 1; }
 }
 
-@keyframes float-soft {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-8px); }
-}
-
-@keyframes drift-slow {
-  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
-  50% { transform: translate3d(24px, -18px, 0) scale(1.06); }
+@keyframes ember-drift {
+  0%, 100% { transform: translateY(8px); opacity: 0.55; }
+  50% { transform: translateY(-22px); opacity: 0.9; }
 }

@@ -1,4 +1,4 @@
-# Forja del Reino — Launcher 0.3.0
+# Forja del Reino — Launcher 0.4.0
 
 Launcher de escritorio del reino: crea y usa tu cuenta del servidor, descarga el juego completo y los parches alojados en la VPS, y servirá como acceso a la tienda de monturas.
 
@@ -27,8 +27,8 @@ npx tauri build --bundles nsis
 ```
 
 - Ejecutable release: `src-tauri/target/release/forja-launcher.exe`.
-- Instalador NSIS: `src-tauri/target/release/bundle/nsis/Forja del Reino_0.3.0_x64-setup.exe`.
-- Copia versionada para distribuir: `../dist/ForjaDelReino-0.3.0-x64-setup.exe`.
+- Instalador NSIS: `src-tauri/target/release/bundle/nsis/Forja del Reino_0.4.0_x64-setup.exe`.
+- Copia versionada para distribuir: `../dist/ForjaDelReino-0.4.0-x64-setup.exe`.
 
 La API se configura en **Ajustes** o con `VITE_API_BASE_URL` al compilar. Por defecto usa `https://coolify.weepluz.online/launcher-api`.
 
@@ -38,6 +38,13 @@ La API se configura en **Ajustes** o con `VITE_API_BASE_URL` al compilar. Por de
 - Endpoints de distribución: `/api/v1/distribution/{perfil}/latest-game`, `/api/v1/distribution/{perfil}/patches`, `/api/v1/files/{sha256}`.
 - Para publicar el juego real desde tu PC: `node tools/forja-publish.mjs game --source "C:\Juegos\WoW 3.3.5a" --version 1.0.0` con `FORJA_ADMIN_TOKEN` definido. Para parches: `patch --version 1.0.1 --base-version 1.0.0`.
 - El cliente del reino aún no está subido a la VPS; hasta que lo publiques con el publicador, el launcher mostrará «Todavía no hay juego publicado». La infraestructura de descarga ya fue probada de extremo a extremo con un release temporal.
+
+## Jugar y auto-login (0.4.0)
+
+- Al detectar `wow.exe` en la carpeta del juego aparecen **Jugar** en el sidebar y en Inicio.
+- La carpeta habitual `C:\Program Files\WoW 3.3.5a HD (esMX)` se detecta automáticamente si no hay una guardada; el realmlist apunta a `5.252.52.67`.
+- El auto-login escribe usuario/contraseña en la pantalla de acceso del cliente (Rust + Win32 `SendInput`), con el fallback manual si no puede enfocar la ventana.
+- La casilla opcional del login guarda la contraseña en el Administrador de credenciales de Windows; no se guarda en el frontend ni en archivos del launcher.
 
 Detalles completos en [docs/launcher.md](../docs/launcher.md).
 

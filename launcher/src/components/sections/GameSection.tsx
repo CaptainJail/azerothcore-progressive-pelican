@@ -11,10 +11,11 @@ interface GameSectionProps {
   apiUrl: string;
   onChooseFolder: () => void;
   onNavigate: (section: Section) => void;
+  onGameChanged?: () => void;
 }
 
 /** Sección de juego y parches: orquesta las tarjetas de descarga y actualización. */
-export function GameSection({ gamePath, apiUrl, onChooseFolder, onNavigate }: GameSectionProps) {
+export function GameSection({ gamePath, apiUrl, onChooseFolder, onNavigate, onGameChanged }: GameSectionProps) {
   const distribution = useGameDistribution(apiUrl, gamePath);
   const { latest, patches, localState, loading, error, operation, progress, notice, operationError, desktop, totalGameBytes, applicablePatches, refresh, install, update } = distribution;
 
@@ -45,7 +46,7 @@ export function GameSection({ gamePath, apiUrl, onChooseFolder, onNavigate }: Ga
           gamePath={gamePath}
           operation={operation}
           desktop={desktop}
-          onInstall={() => void install()}
+          onInstall={() => void install().finally(() => onGameChanged?.())}
           onRetry={() => void refresh()}
         />
       </div>
@@ -58,7 +59,7 @@ export function GameSection({ gamePath, apiUrl, onChooseFolder, onNavigate }: Ga
         operation={operation}
         desktop={desktop}
         onRefresh={() => void refresh()}
-        onUpdate={() => void update()}
+        onUpdate={() => void update().finally(() => onGameChanged?.())}
       />
     </div>
   );

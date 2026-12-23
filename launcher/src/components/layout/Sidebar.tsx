@@ -1,7 +1,8 @@
 import { Download, Home, LogOut, ShoppingBag, Users } from "lucide-react";
-import type { AuthSession, Health, RealmStatus, Section } from "../../types";
-import { EXPANSION_NAMES, REALM_LABEL, SERVER_NAME } from "../../constants";
+import type { AuthSession, GameStatus, Health, RealmStatus, Section } from "../../types";
+import { SERVER_NAME } from "../../constants";
 import { BrandLogo } from "../BrandLogo";
+import { PlayButton } from "../game/PlayButton";
 import { StatusBadge } from "../ui/StatusBadge";
 
 interface SidebarProps {
@@ -9,6 +10,9 @@ interface SidebarProps {
   health: Health | null;
   realm: RealmStatus | null;
   section: Section;
+  gameStatus: GameStatus | null;
+  launching: boolean;
+  onPlay: () => void;
   onNavigate: (section: Section) => void;
   onLogout: () => void;
 }
@@ -21,17 +25,14 @@ const NAV_ITEMS: Array<{ target: Section; label: string; icon: typeof Home }> = 
 ];
 
 /** Barra lateral: marca, navegación, estado y cuenta conectada. */
-export function Sidebar({ session, health, realm, section, onNavigate, onLogout }: SidebarProps) {
+export function Sidebar({ session, health, realm, section, gameStatus, launching, onPlay, onNavigate, onLogout }: SidebarProps) {
   const apiState = health?.ok ? "online" : "offline";
   const worldState = realm?.world === true ? "online" : realm?.world === false ? "offline" : "unknown";
   return (
     <aside className="sidebar">
       <div className="sidebar-brand">
         <BrandLogo className="sidebar-crest" />
-        <div>
-          <p className="sidebar-name">{SERVER_NAME}</p>
-          <p className="sidebar-realm">{REALM_LABEL} <span>· WotLK 3.3.5a</span></p>
-        </div>
+        <p className="sidebar-brand-name">{SERVER_NAME}</p>
       </div>
 
       <nav className="side-nav" aria-label="Secciones del launcher">
@@ -44,14 +45,18 @@ export function Sidebar({ session, health, realm, section, onNavigate, onLogout 
               type="button"
               className={`side-nav-button${active ? " active" : ""}`}
               aria-current={active ? "page" : undefined}
+              aria-label={item.label}
+              title={item.label}
               onClick={() => onNavigate(item.target)}
             >
-              <span className="side-nav-icon"><Icon size={18} aria-hidden="true" /></span>
-              <span>{item.label}</span>
+              <span className="side-nav-icon"><Icon size={20} aria-hidden="true" /></span>
+              <span className="side-nav-label">{item.label}</span>
             </button>
           );
         })}
       </nav>
+
+      {gameStatus?.installed && <PlayButton variant="sidebar" loading={launching} onClick={onPlay} />}
 
       <div className="sidebar-spacer" />
 
@@ -65,10 +70,11 @@ export function Sidebar({ session, health, realm, section, onNavigate, onLogout 
         <div className="avatar-rune" aria-hidden="true">{session.account.username.slice(0, 1)}</div>
         <div className="sidebar-account-copy">
           <span className="account-name">{session.account.username}</span>
-          <span className="account-sub">ID {session.account.id} · {EXPANSION_NAMES[session.account.expansion] ?? "WotLK"}</span>
+          <span className="account-sub">ID {session.account.id}</span>
         </div>
-        <button type="button" className="icon-button" onClick={onLogout} title="Cerrar sesión" aria-label="Cerrar sesión">
-          <LogOut size={17} aria-hidden="true" />
+        <button type="button" className="sidebar-logout" onClick={onLogout} title="Cerrar sesión" aria-label="Cerrar sesión">
+          <LogOut size={15} aria-hidden="true" />
+          <span>Salir</span>
         </button>
       </div>
     </aside>

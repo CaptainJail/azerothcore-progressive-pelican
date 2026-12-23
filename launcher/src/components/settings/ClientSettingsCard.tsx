@@ -14,15 +14,12 @@ export function ClientSettingsCard({ gamePath, onChooseFolder, onLogout }: Clien
   return (
     <Panel className="client-settings-card">
       <div className="panel-heading">
-        <div>
-          <p className="eyebrow">Cliente local</p>
-          <h3>Carpeta del juego</h3>
-        </div>
+        <h3>Carpeta del juego</h3>
         <span className="panel-icon"><HardDrive size={19} aria-hidden="true" /></span>
       </div>
       <p className="folder-path">{gamePath || "No hay una carpeta de World of Warcraft seleccionada."}</p>
       <div className="panel-actions">
-        <Button variant="primary" icon={<FolderOpen size={16} aria-hidden="true" />} onClick={onChooseFolder}>{gamePath ? "Cambiar carpeta" : "Elegir carpeta"}</Button>
+        <Button variant="quiet" icon={<FolderOpen size={16} aria-hidden="true" />} onClick={onChooseFolder}>{gamePath ? "Cambiar carpeta" : "Elegir carpeta"}</Button>
       </div>
       <hr className="divider" />
       <div className="about-block">

@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, Check, Sparkles } from "lucide-react";
+import { AlertTriangle, Check } from "lucide-react";
 import type { AuthMode, AuthSession, Health, RealmStatus } from "../../types";
 import { APP_VERSION, GAME_LABEL } from "../../constants";
 import { BrandIntro } from "../brand/BrandIntro";
+import { BrandLogo } from "../BrandLogo";
+import { BackgroundVideo } from "../BackgroundVideo";
 import { AuthTabs } from "./AuthTabs";
 import { LoginForm } from "./LoginForm";
 import { RegisterForm } from "./RegisterForm";
@@ -15,7 +17,7 @@ interface AuthScreenProps {
   notice: string | null;
   prefillUsername: string;
   initialMode?: AuthMode;
-  onLogin: (username: string, password: string) => Promise<void>;
+  onLogin: (username: string, password: string, remember?: boolean) => Promise<void>;
   onRegister: (username: string, password: string, email: string) => Promise<string>;
   onClearNotice: () => void;
   onCheckApi: () => void;
@@ -46,18 +48,17 @@ export function AuthScreen({ apiUrl, health, healthError, realm, notice, prefill
   }
 
   const visibleNotice = localNotice || notice;
-  const apiWarning = healthError || (!health ? "Comprobando la conexión con la API del launcher…" : null);
+  const apiWarning = healthError || (!health ? "Comprobando la conexión con la API del launcher." : null);
 
   return (
     <div className="auth-shell">
-      <div className="auth-grid-overlay" aria-hidden="true" />
+      <BackgroundVideo className="auth-video" />
       <BrandIntro apiUrl={apiUrl} health={health} healthError={healthError} realm={realm} onCheckApi={onCheckApi} />
       <section className="auth-panel" aria-label="Cuenta del servidor">
         <div className="auth-panel-inner auth-card">
           <div className="auth-card-heading">
-            <div className="seal-mini" aria-hidden="true"><Sparkles size={18} /></div>
+            <div className="seal-mini" aria-hidden="true"><BrandLogo className="seal-crest" /></div>
             <div>
-              <p className="eyebrow">{mode === "register" ? "Primer paso" : "Bienvenido de vuelta"}</p>
               <h2>{mode === "register" ? "Forja tu cuenta" : "Accede al reino"}</h2>
               <p className="auth-subtitle">
                 {mode === "register" ? "Tu cuenta del servidor, lista en menos de un minuto." : "Usa las mismas credenciales que en el juego."}

@@ -1,4 +1,4 @@
-# Launcher — Forja del Reino 0.3.0
+# Launcher — Forja del Reino 0.4.0
 
 Launcher de escritorio en **Tauri 2 + Rust** con interfaz **React + TypeScript**. Crea cuentas reales en el servidor, descarga el **juego completo** y los **parches** alojados en la VPS, y prepara la tienda de monturas. Sustituye al addon visual anterior.
 
@@ -13,6 +13,7 @@ launcher/src/
     useServerStatus.ts            ─ salud de la API y puertos del reino
     useGameDistribution.ts        ─ descarga del juego, parches, estado local y progreso
     useCharacters.ts              ─ personajes de la cuenta
+    useGameStatus.ts              ─ detecta wow.exe en la carpeta elegida
   components/
     BrandLogo.tsx  Crest.tsx
     brand/BrandIntro.tsx          ─ columna visual de bienvenida
@@ -27,11 +28,12 @@ launcher/src/
     sections/SettingsSection.tsx  ─ ajustes
     home/HeroPanel.tsx  StatsGrid.tsx  NextSteps.tsx  AccountSummaryCard.tsx
     game/InstallFolderCard.tsx  GameReleaseCard.tsx  DownloadProgressPanel.tsx  PatchesCard.tsx
+    game/PlayButton.tsx           ─ botón Jugar (sidebar e Inicio)
     shop/ShopFeatureCard.tsx
     account/AccountFactsCard.tsx  CharacterListCard.tsx
     settings/ApiSettingsCard.tsx  ClientSettingsCard.tsx
     ui/Button.tsx  Panel.tsx  FormField.tsx  StatusBadge.tsx  SectionIntro.tsx  Toast.tsx
-  styles/                         ─ tokens, ui, auth, shell, sections y responsive
+  styles/                         ─ tokens, ui, auth, shell, sections, responsive y launch
 ```
 
 Cada tarjeta, formulario y sección se edita en su propio archivo. El estado compartido está en los hooks; la composición en `sections/*`.
@@ -59,6 +61,16 @@ Instrucciones rápidas también en `launcher/public/branding/LEEME.txt`. Despué
 Endpoints de cuenta: `GET /api/v1/health`, `POST /api/v1/accounts/register`, `POST /api/v1/accounts/login`, `GET /api/v1/characters`.
 
 Endpoints de distribución: `GET /api/v1/distribution/{perfil}/latest-game`, `GET /api/v1/distribution/{perfil}/patches`, `GET|HEAD /api/v1/files/{sha256}`, y las rutas de administración `PUT /api/v1/admin/files/{sha256}` y `POST /api/v1/admin/releases`.
+
+## Jugar, auto-login y credenciales
+
+- Al iniciar el launcher sin una carpeta guardada, Rust busca el cliente en rutas habituales, incluida `C:\Program Files\WoW 3.3.5a HD (esMX)`, y detecta `wow.exe` (también `Wow.exe`/`wow-64.exe` por nombre, sin confundirlo con `patchmenu.exe`).
+- Con un ejecutable detectado aparecen dos botones **Jugar**: uno en el sidebar y otro en el hero de Inicio. Si el juego no está instalado, no se muestran. Esto se aplica igual si el cliente se descargó con el launcher: el estado se recalcula al terminar la instalación/actualización.
+- `launcher/src-tauri/src/game_launch.rs` prepara `WTF/Config.wtf` con `SET accountName` y `SET realmList "5.252.52.67"`, deja `realmlist.wtf` apuntando a `5.252.52.67` y lanza el ejecutable con su carpeta como directorio de trabajo.
+- El auto-login escribe la contraseña en la pantalla de acceso del cliente mediante `SendInput` de Windows: espera la ventana de WoW, la trae al primer plano (con `SwitchToThisWindow` y `AttachThreadInput` si otra app tiene el foco), escribe la contraseña y pulsa Enter. Si no puede garantizar el foco, no escribe nada y avisa; nunca envía la contraseña a otra ventana.
+- La contraseña se mantiene en memoria durante la sesión del launcher. La casilla **«Recordar contraseña en este PC»** del login la guarda opcionalmente como credencial genérica en el **Administrador de credenciales de Windows** (servicio `ForjaDelReino`, usuario de la cuenta) usando `keyring`. Si no se marca, se elimina la credencial guardada de ese usuario. Al reiniciar el launcher, Play recupera la contraseña desde Windows y sigue autenticando sin volver a pedirla.
+- Si no hay contraseña en memoria ni guardada, Jugar abre el juego con la cuenta precargada y pide escribir la contraseña en el cliente; nunca inventa ni expone la contraseña en el frontend.
+- En una instalación descargada por el launcher, el ejecutable debe venir incluido en el release (`wow.exe` en la raíz). El publisher incluye toda la carpeta de origen; los archivos de configuración de la cuenta se preparan localmente al pulsar Jugar.
 
 ## Subir el juego y los parches a la VPS
 
@@ -98,7 +110,8 @@ La tienda de monturas está presentada en la interfaz, pero el catálogo y las c
 - `cargo test` en `services/launcher-api`: 4 tests (SRP6, validaciones y rutas seguras de distribución).
 - Registro/login real contra MySQL del servidor: cuenta de prueba creada, login correcto, contraseña incorrecta 401, duplicado 409, validaciones 400; salt/verifier de 32 bytes y expansión 2 verificados en base de datos; cuenta eliminada al terminar.
 - Distribución real: publicados releases de prueba `0.0.1-qa` (juego completo) y `0.0.2-qa` (parche); el launcher nativo descargó los 3 archivos, verificó SHA-256, aplicó el parche, corrigió un archivo, creó otro y borró el indicado; estado local actualizado a `0.0.2-qa`. Después se eliminó el release de prueba y se rotó `ADMIN_TOKEN`.
-- `cargo test` en `launcher/src-tauri`: 2 tests de rutas y progreso; compilación debug/release.
+- `cargo test` en `launcher/src-tauri`: tests de rutas, progreso, upsert de `Config.wtf` y detección de ejecutables; compilación debug/release.
+- Auto-login real con el cliente HD `C:\Program Files\WoW 3.3.5a HD (esMX)`: cuenta temporal creada en la API, login en el launcher con «Recordar contraseña» marcado, Jugar desde el launcher release y llegada automática a la pantalla de selección de personaje; `connection.log` confirmó `LOGIN_STATE_AUTHENTICATED` y `COP_AUTHENTICATE AUTH_OK`. La contraseña se recuperó del Administrador de credenciales tras reiniciar el launcher. Después se restauró `Config.wtf`/`realmlist.wtf`, se eliminó la credencial de Windows y la cuenta temporal de la base de datos.
 - Revisión visual: 1440 px y 390 px sin errores de consola ni desbordamiento horizontal; revisión adicional en la app Tauri nativa.
 
 ## Notas

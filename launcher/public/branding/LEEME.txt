@@ -22,6 +22,16 @@ El `overlay` son capas CSS (degradados) que se dibujan encima de la imagen para 
 el texto siga leyéndose. Si la imagen ya es oscura, puedes vaciar `overlay: ""`.
 Las rutas empiezan por `/branding/` porque los archivos están en `public/branding/`.
 
+PANEL DE INICIO (hero)
+----------------------
+El panel grande de bienvenida muestra el video de fondo mientras
+`backgrounds.hero.image` esté vacío (`""`).
+Para ponerle una imagen propia en cualquier momento, copia el archivo en esta carpeta
+y escribe su ruta en `src/branding.ts`:
+    hero: { image: "/branding/fondo-hero.jpg", overlay: "...", color: "#050a12" }
+La imagen se coloca a toda la superficie (`cover`) y el `overlay` se dibuja encima;
+si la imagen no carga, el panel sigue mostrando el video de fondo.
+
 COLORES
 -------
 En `BRANDING.colors` cambia los valores hexadecimales:
@@ -30,6 +40,7 @@ En `BRANDING.colors` cambia los valores hexadecimales:
 - primary / primaryHover: botones principales y pestaña activa.
 - text / muted: textos.
 - success / danger: estados.
+- ice / iceBright: azul de escarcha (foco, detalles y estados fríos).
 Los derivados (paneles, inputs, hover, líneas) se calculan automáticamente.
 
 TEXTOS

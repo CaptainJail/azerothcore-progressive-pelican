@@ -23,10 +23,7 @@ export function GameReleaseCard({ latest, loading, error, totalGameBytes, gamePa
   return (
     <Panel className="release-card">
       <div className="panel-heading">
-        <div>
-          <p className="eyebrow">Juego completo</p>
-          <h3>{latest ? `Versión ${latest.version}` : "Cliente del reino"}</h3>
-        </div>
+        <h3>{latest ? `Versión ${latest.version}` : "Cliente del reino"}</h3>
         <span className="panel-icon"><HardDrive size={19} aria-hidden="true" /></span>
       </div>
       {loading && <div className="inline-state"><LoaderCircle size={18} className="spin" aria-hidden="true" /> Consultando releases en el servidor…</div>}

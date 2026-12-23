@@ -1,14 +1,18 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   API_STORAGE_KEY,
   DEFAULT_API_BASE_URL,
   GAME_PATH_STORAGE_KEY,
   SESSION_STORAGE_KEY,
   chooseGameDirectory,
+  forgetGameCredentials,
+  getDefaultGamePath,
+  launchGame,
   loginAccount,
   normalizeBaseUrl,
   readStoredSession,
   registerAccount,
+  saveGameCredentials,
 } from "./api";
 import type { AuthSession } from "./types";
 import { useServerStatus } from "./hooks/useServerStatus";
@@ -28,7 +32,19 @@ export default function App() {
   const [notice, setNotice] = useState<string | null>(null);
   const [prefillUsername, setPrefillUsername] = useState("");
   const [toast, setToast] = useState<string | null>(null);
+  const [launching, setLaunching] = useState(false);
+  // La contraseña vive solo en memoria mientras la sesión está abierta.
+  const gamePasswordRef = useRef<string | null>(null);
   const { health, healthError, realm, refresh } = useServerStatus(apiUrl);
+
+  useEffect(() => {
+    if (localStorage.getItem(GAME_PATH_STORAGE_KEY)) return;
+    void getDefaultGamePath().then((detected) => {
+      if (!detected) return;
+      setGamePath(detected);
+      localStorage.setItem(GAME_PATH_STORAGE_KEY, detected);
+    }).catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     if (!toast) return;
@@ -36,11 +52,18 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  async function handleLogin(username: string, password: string) {
+  async function handleLogin(username: string, password: string, remember = false) {
     const nextSession = await loginAccount(apiUrl, username, password);
     localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(nextSession));
     setSession(nextSession);
     setNotice(null);
+    gamePasswordRef.current = password;
+    try {
+      if (remember) await saveGameCredentials(nextSession.account.username, password);
+      else await forgetGameCredentials(nextSession.account.username);
+    } catch (credentialError) {
+      setToast(errorMessage(credentialError));
+    }
   }
 
   async function handleRegister(username: string, password: string, email: string): Promise<string> {
@@ -51,6 +74,7 @@ export default function App() {
 
   function handleLogout() {
     localStorage.removeItem(SESSION_STORAGE_KEY);
+    gamePasswordRef.current = null;
     setSession(null);
     setNotice(null);
   }
@@ -74,10 +98,27 @@ export default function App() {
     // La sesión pertenece al servidor anterior; no se reutiliza contra otra API.
     if (normalized !== apiUrl) {
       localStorage.removeItem(SESSION_STORAGE_KEY);
+      gamePasswordRef.current = null;
       setSession(null);
       setNotice("Dirección de API cambiada. Inicia sesión de nuevo para crear una sesión en el nuevo servidor.");
     }
     void refresh(normalized);
+  }
+
+  async function handlePlay() {
+    if (!session || !gamePath) {
+      setToast("Elige primero la carpeta del juego.");
+      return;
+    }
+    setLaunching(true);
+    try {
+      const result = await launchGame(gamePath, session.account.username, gamePasswordRef.current);
+      if (!result.autoLogin) setToast(result.message);
+    } catch (launchError) {
+      setToast(errorMessage(launchError));
+    } finally {
+      setLaunching(false);
+    }
   }
 
   return (
@@ -90,6 +131,8 @@ export default function App() {
           healthError={healthError}
           realm={realm}
           gamePath={gamePath}
+          launching={launching}
+          onPlay={() => void handlePlay()}
           onChooseFolder={() => void handleChooseFolder()}
           onLogout={handleLogout}
           onRefreshStatus={() => void refresh(apiUrl)}

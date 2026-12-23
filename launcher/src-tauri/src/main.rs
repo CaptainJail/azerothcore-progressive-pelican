@@ -11,6 +11,7 @@ use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::Value;
 
 mod distribution;
+mod game_launch;
 
 #[derive(Serialize, Deserialize)]
 struct Health {
@@ -194,6 +195,35 @@ async fn update_game(
     distribution::update_game(&app, &base_url, &profile, &target_dir).await
 }
 
+#[tauri::command]
+async fn game_status(game_path: String) -> game_launch::GameStatus {
+    game_launch::status(game_path).await
+}
+
+#[tauri::command]
+fn game_default_path() -> Option<String> {
+    game_launch::default_game_path()
+}
+
+#[tauri::command]
+fn save_game_credentials(username: String, password: String) -> Result<(), String> {
+    game_launch::save_credentials(&username, &password)
+}
+
+#[tauri::command]
+fn forget_game_credentials(username: String) -> Result<(), String> {
+    game_launch::forget_credentials(&username)
+}
+
+#[tauri::command]
+async fn launch_game(
+    game_path: String,
+    username: String,
+    password: Option<String>,
+) -> Result<game_launch::LaunchResult, String> {
+    game_launch::launch(game_path, username, password).await
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -208,7 +238,12 @@ fn main() {
             game_patches,
             game_state,
             install_game,
-            update_game
+            update_game,
+            game_status,
+            game_default_path,
+            save_game_credentials,
+            forget_game_credentials,
+            launch_game
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar Forja del Reino");

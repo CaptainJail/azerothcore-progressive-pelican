@@ -1,7 +1,7 @@
 import { BRANDING } from "./branding";
 import type { Section } from "./types";
 
-export const APP_VERSION = "0.3.0";
+export const APP_VERSION = "0.4.0";
 export const SERVER_NAME = BRANDING.appName;
 export const REALM_LABEL = BRANDING.realmName;
 export const GAME_LABEL = BRANDING.gameLabel;

@@ -28,10 +28,7 @@ export function ApiSettingsCard({ apiUrl, health, healthError, onSaveApi, onRefr
   return (
     <Panel className="api-settings-card">
       <div className="panel-heading">
-        <div>
-          <p className="eyebrow">Conexión</p>
-          <h3>API del reino</h3>
-        </div>
+        <h3>API del reino</h3>
         <span className="panel-icon"><Server size={19} aria-hidden="true" /></span>
       </div>
       <form className="settings-form" onSubmit={handleSubmit}>

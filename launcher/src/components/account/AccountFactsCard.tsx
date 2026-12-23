@@ -16,10 +16,7 @@ export function AccountFactsCard({ session, onLogout }: AccountFactsCardProps) {
   return (
     <Panel className="account-card">
       <div className="panel-heading">
-        <div>
-          <p className="eyebrow">Credenciales del reino</p>
-          <h3>{account.username}</h3>
-        </div>
+        <h3>{account.username}</h3>
         <span className="panel-icon"><ShieldCheck size={19} aria-hidden="true" /></span>
       </div>
       <dl className="account-facts">
