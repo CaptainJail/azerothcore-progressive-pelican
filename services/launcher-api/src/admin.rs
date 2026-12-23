@@ -668,11 +668,11 @@ pub(crate) struct DashboardResponse {
 
 async fn scalar_u64(state: &AppState, sql: &str) -> Result<u64, ApiError> {
     let pool = shop::characters_pool(state)?;
-    let row: Option<(u64,)> = sqlx::query_as(sql)
+    let row: Option<(i64,)> = sqlx::query_as(sql)
         .fetch_optional(pool)
         .await
         .map_err(|error| ApiError::internal(format!("No se pudo calcular la métrica: {error}")))?;
-    Ok(row.map(|value| value.0).unwrap_or(0))
+    Ok(row.map(|value| value.0.max(0) as u64).unwrap_or(0))
 }
 
 pub(crate) async fn dashboard(
@@ -683,31 +683,35 @@ pub(crate) async fn dashboard(
     let pool = shop::characters_pool(&state)?;
     let settings = load_settings(&state).await?;
     let bridge = bridge_status(&state).await?;
-    let catalog_total = scalar_u64(&state, "SELECT COUNT(*) FROM shop_items").await?;
-    let catalog_enabled =
-        scalar_u64(&state, "SELECT COUNT(*) FROM shop_items WHERE enabled = 1").await?;
+    let catalog_total =
+        scalar_u64(&state, "SELECT CAST(COUNT(*) AS SIGNED) FROM shop_items").await?;
+    let catalog_enabled = scalar_u64(
+        &state,
+        "SELECT CAST(COUNT(*) AS SIGNED) FROM shop_items WHERE enabled = 1",
+    )
+    .await?;
     let orders_pending = scalar_u64(
         &state,
-        "SELECT COUNT(*) FROM shop_orders WHERE status = 'pending'",
+        "SELECT CAST(COUNT(*) AS SIGNED) FROM shop_orders WHERE status = 'pending'",
     )
     .await?;
     let orders_failed = scalar_u64(
         &state,
-        "SELECT COUNT(*) FROM shop_orders WHERE status = 'failed'",
+        "SELECT CAST(COUNT(*) AS SIGNED) FROM shop_orders WHERE status = 'failed'",
     )
     .await?;
     let orders_completed = scalar_u64(
         &state,
-        "SELECT COUNT(*) FROM shop_orders WHERE status = 'completed'",
+        "SELECT CAST(COUNT(*) AS SIGNED) FROM shop_orders WHERE status = 'completed'",
     )
     .await?;
     let revenue_copper = scalar_u64(
         &state,
-        "SELECT CAST(COALESCE(SUM(price_copper), 0) AS UNSIGNED) FROM shop_orders WHERE status = 'completed'",
+        "SELECT CAST(COALESCE(SUM(price_copper), 0) AS SIGNED) FROM shop_orders WHERE status = 'completed'",
     )
     .await?;
-    let top_products: Vec<TopProduct> = sqlx::query_as::<_, (String, String, u64, u64)>(
-        "SELECT sku, item_name, COUNT(*), CAST(COALESCE(SUM(price_copper), 0) AS UNSIGNED) FROM shop_orders WHERE status = 'completed' GROUP BY sku, item_name ORDER BY COUNT(*) DESC LIMIT 5",
+    let top_products: Vec<TopProduct> = sqlx::query_as::<_, (String, String, i64, i64)>(
+        "SELECT sku, item_name, CAST(COUNT(*) AS SIGNED), CAST(COALESCE(SUM(price_copper), 0) AS SIGNED) FROM shop_orders WHERE status = 'completed' GROUP BY sku, item_name ORDER BY COUNT(*) DESC LIMIT 5",
     )
     .fetch_all(pool)
     .await
@@ -720,8 +724,8 @@ pub(crate) async fn dashboard(
     .map(|(sku, item_name, sold, revenue_copper)| TopProduct {
         sku,
         item_name,
-        sold,
-        revenue_copper,
+        sold: sold.max(0) as u64,
+        revenue_copper: revenue_copper.max(0) as u64,
     })
     .collect();
     let mut recent_orders = shop::admin_orders(&state).await?;
@@ -898,8 +902,8 @@ pub(crate) async fn delete_catalog_item(
 ) -> Result<Json<OrderActionResponse>, ApiError> {
     let actor = require_admin_http(&state, &headers).await?;
     let pool = shop::characters_pool(&state)?;
-    let used: Option<(u64,)> =
-        sqlx::query_as("SELECT COUNT(*) FROM shop_orders WHERE sku = ? LIMIT 1")
+    let used: Option<(i64,)> =
+        sqlx::query_as("SELECT CAST(COUNT(*) AS SIGNED) FROM shop_orders WHERE sku = ? LIMIT 1")
             .bind(&sku)
             .fetch_optional(pool)
             .await
