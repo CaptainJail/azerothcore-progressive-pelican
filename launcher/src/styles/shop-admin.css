@@ -364,6 +364,9 @@
 .ui-error-icon { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border: 1px solid color-mix(in srgb, var(--danger) 38%, transparent); color: var(--danger); }
 .ui-error-boundary h3 { margin: 0 0 0.35rem; font-family: var(--font-display); font-size: 1.25rem; font-weight: 400; }
 .ui-error-boundary p { margin: 0 0 0.7rem; color: var(--muted); font-size: 0.82rem; line-height: 1.5; }
+.ui-error-boundary .ui-error-detail { margin-bottom: 0.45rem; color: var(--danger); font-size: 0.78rem; overflow-wrap: anywhere; }
+.ui-error-stack { max-width: 100%; margin: 0 0 0.7rem; padding: 0.55rem 0.65rem; overflow-x: auto; border: 1px solid var(--line-ice); border-radius: var(--radius-sm); background: rgba(4, 8, 14, 0.7); color: var(--muted); font-family: var(--font-mono); font-size: 0.68rem; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ui-error-actions { display: flex; flex-wrap: wrap; gap: 0.45rem; }
 
 @media (max-width: 1120px) {
   .shop-layout { grid-template-columns: minmax(0, 1fr); }

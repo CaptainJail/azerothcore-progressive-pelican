@@ -1,4 +1,4 @@
-# Launcher — Forja del Reino 0.6.1
+# Launcher — Forja del Reino 0.6.2
 
 Launcher de escritorio en **Tauri 2 + Rust** con interfaz **React + TypeScript**. Crea cuentas reales en el servidor, descarga el **juego completo** y los **parches** alojados en la VPS, y prepara la tienda de monturas. Sustituye al addon visual anterior.
 
@@ -101,7 +101,7 @@ Endpoints de distribución: `GET /api/v1/distribution/{perfil}/latest-game`, `GE
 - **Operación**: `shop_settings` permite activar/desactivar la tienda y personalizar asunto/cuerpo del correo (`{item}`, `{quantity}`). `shop_admin_audit` registra las acciones administrativas.
 - **Panel**: pestañas Resumen (métricas, puente, más vendidos, auditoría), Catálogo (altas/edición, activación masiva, borrado seguro si no hay pedidos), Pedidos (filtros, reintento de fallidos, cancelación de pendientes) y Ajustes (mantenimiento, correo, renombrar categorías).
 - **Responsive**: se revisaron anchos 1280, 1024, 900, 768, 640 y 480 px sin desbordamiento horizontal; la ventana mínima de Tauri baja a 820×540.
-- **Estabilidad de la tienda (0.6.1)**: la vista previa 3D ya no arranca automáticamente al entrar; se carga al pulsar «Ver modelo 3D». El catálogo se pagina de 24 en 24 artículos y un `ErrorBoundary` evita que un fallo de render deje toda la app en negro. Mientras hay un canvas 3D activo se oculta el video de fondo para reducir carga GPU.
+- **Estabilidad de la tienda (0.6.2)**: la vista previa 3D ya no arranca automáticamente al entrar; se carga al pulsar «Ver modelo 3D». El catálogo se pagina de 24 en 24 artículos y un `ErrorBoundary` evita que un fallo de render deje toda la app en negro. Mientras hay un canvas 3D activo se oculta el video de fondo para reducir carga GPU.
 - La antigua tienda in-game, su addon y su configuración se retiraron del repositorio y del cliente; `start.sh` limpia restos antiguos en el volumen del juego.
 
 ## Subir el juego y los parches a la VPS
