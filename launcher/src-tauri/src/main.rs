@@ -47,6 +47,7 @@ struct CharacterSummary {
     #[serde(rename = "class")]
     class_id: u8,
     online: bool,
+    money: u64,
 }
 
 #[derive(Serialize, Deserialize)]
