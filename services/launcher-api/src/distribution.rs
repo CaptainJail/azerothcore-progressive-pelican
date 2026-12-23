@@ -5,7 +5,7 @@ use std::{
 
 use axum::{
     body::Body,
-    extract::{Path as AxumPath, State},
+    extract::{Path as AxumPath, Query, State},
     http::{header, HeaderMap, StatusCode},
     response::Response,
     Json,
@@ -13,7 +13,7 @@ use axum::{
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use tokio_util::io::ReaderStream;
 use tracing::{info, warn};
 use uuid::Uuid;
@@ -386,6 +386,171 @@ pub async fn upload_file(
     Ok(Json(UploadResponse {
         sha256: sha,
         size,
+        reused: false,
+    }))
+}
+
+#[derive(Deserialize)]
+pub struct ChunkQuery {
+    offset: u64,
+    total: u64,
+}
+
+#[derive(Serialize)]
+pub struct ChunkUploadResponse {
+    sha256: String,
+    size: u64,
+    complete: bool,
+    reused: bool,
+}
+
+/// Subida reanudable por bloques para evitar los límites de tiempo del proxy.
+pub async fn upload_chunk(
+    State(state): State<AppState>,
+    AxumPath(sha): AxumPath<String>,
+    Query(query): Query<ChunkQuery>,
+    headers: HeaderMap,
+    body: Body,
+) -> Result<Json<ChunkUploadResponse>, ApiError> {
+    require_admin(&state, &headers)?;
+    if !valid_sha(&sha) {
+        return Err(ApiError::bad_request(
+            "El SHA-256 debe ser hexadecimal en minúsculas de 64 caracteres.",
+        ));
+    }
+    if query.total > state.max_upload_bytes {
+        return Err(ApiError::bad_request(
+            "El archivo supera el tamaño máximo permitido por el servidor.",
+        ));
+    }
+    if query.offset > query.total {
+        return Err(ApiError::bad_request("El offset de subida no es válido."));
+    }
+    let directory = files_dir(&state);
+    let final_path = directory.join(&sha);
+    if let Ok(metadata) = tokio::fs::metadata(&final_path).await {
+        return Ok(Json(ChunkUploadResponse {
+            sha256: sha,
+            size: metadata.len(),
+            complete: true,
+            reused: true,
+        }));
+    }
+    let temporary = directory.join(format!(".chunk-{}.part", sha));
+    let mut file = if query.offset == 0 {
+        let _ = tokio::fs::remove_file(&temporary).await;
+        tokio::fs::OpenOptions::new()
+            .create(true)
+            .truncate(true)
+            .write(true)
+            .read(true)
+            .open(&temporary)
+            .await
+            .map_err(|error| {
+                ApiError::internal(format!("No se pudo crear el archivo temporal: {error}"))
+            })?
+    } else {
+        let mut file = tokio::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&temporary)
+            .await
+            .map_err(|_| {
+                ApiError::bad_request(
+                    "La subida anterior no está disponible; reinicia este archivo desde offset 0.",
+                )
+            })?;
+        let current = file
+            .metadata()
+            .await
+            .map(|metadata| metadata.len())
+            .unwrap_or(0);
+        if query.offset > current {
+            return Err(ApiError::bad_request(format!(
+                "Offset inválido: el servidor tiene {} bytes y se pidió continuar en {}.",
+                current, query.offset
+            )));
+        }
+        if query.offset < current {
+            file.set_len(query.offset).await.map_err(|error| {
+                ApiError::internal(format!("No se pudo recortar la subida parcial: {error}"))
+            })?;
+        }
+        file.seek(std::io::SeekFrom::Start(query.offset))
+            .await
+            .map_err(|error| {
+                ApiError::internal(format!("No se pudo posicionar la subida parcial: {error}"))
+            })?;
+        file
+    };
+    let mut stream = body.into_data_stream();
+    let mut written: u64 = 0;
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk
+            .map_err(|error| ApiError::bad_request(format!("La subida se interrumpió: {error}")))?;
+        written = written.saturating_add(chunk.len() as u64);
+        if query.offset.saturating_add(written) > query.total {
+            return Err(ApiError::bad_request(
+                "El bloque recibido excede el tamaño total declarado.",
+            ));
+        }
+        file.write_all(&chunk).await.map_err(|error| {
+            ApiError::internal(format!("No se pudo escribir el bloque: {error}"))
+        })?;
+    }
+    file.flush()
+        .await
+        .map_err(|error| ApiError::internal(format!("No se pudo guardar el bloque: {error}")))?;
+    let size = query.offset + written;
+    if size < query.total {
+        return Ok(Json(ChunkUploadResponse {
+            sha256: sha,
+            size,
+            complete: false,
+            reused: false,
+        }));
+    }
+    if size != query.total {
+        let _ = tokio::fs::remove_file(&temporary).await;
+        return Err(ApiError::bad_request(
+            "La subida no coincide con el tamaño total declarado.",
+        ));
+    }
+    drop(file);
+    let mut verify = tokio::fs::File::open(&temporary).await.map_err(|error| {
+        ApiError::internal(format!(
+            "No se pudo abrir la subida para verificar: {error}"
+        ))
+    })?;
+    let mut hasher = Sha256::new();
+    let mut buffer = vec![0_u8; 1024 * 1024];
+    loop {
+        let read = verify.read(&mut buffer).await.map_err(|error| {
+            ApiError::internal(format!("No se pudo verificar la subida: {error}"))
+        })?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
+    drop(verify);
+    if hex::encode(hasher.finalize()) != sha {
+        let _ = tokio::fs::remove_file(&temporary).await;
+        return Err(ApiError::bad_request(
+            "El SHA-256 recibido no coincide con el contenido del archivo.",
+        ));
+    }
+    if let Err(error) = tokio::fs::rename(&temporary, &final_path).await {
+        let _ = tokio::fs::remove_file(&temporary).await;
+        return Err(ApiError::internal(format!(
+            "No se pudo guardar el archivo: {error}"
+        )));
+    }
+    info!("Archivo de distribución almacenado por bloques: {sha} ({size} bytes)");
+    Ok(Json(ChunkUploadResponse {
+        sha256: sha,
+        size,
+        complete: true,
         reused: false,
     }))
 }

@@ -690,6 +690,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             put(distribution::upload_file),
         )
         .route(
+            "/api/v1/admin/files/{sha256}/chunk",
+            put(distribution::upload_chunk),
+        )
+        .route(
             "/api/v1/admin/releases",
             post(distribution::publish_release),
         )

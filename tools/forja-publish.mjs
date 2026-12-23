@@ -114,20 +114,63 @@ async function isStored(api, sha256) {
 }
 
 async function uploadFile(api, token, file, sha256) {
-  const response = await fetch(`${api}/api/v1/admin/files/${sha256}`, {
-    method: "PUT",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/octet-stream",
-      "Content-Length": String(file.size),
-    },
-    body: Readable.toWeb(fs.createReadStream(file.absolute)),
-    duplex: "half",
-  });
-  if (!response.ok) throw new Error(await readError(response, `No se pudo subir ${file.relative}`));
-  return response.json();
+  if (file.size === 0) {
+    const response = await fetch(`${api}/api/v1/admin/files/${sha256}`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/octet-stream", "Content-Length": "0" },
+      body: "",
+    });
+    if (!response.ok) throw new Error(await readError(response, `No se pudo subir ${file.relative}`));
+    return response.json();
+  }
+  // Bloques pequeños: cada petición termina dentro del timeout del proxy.
+  const CHUNK_SIZE = 8 * 1024 * 1024;
+  const handle = await fsp.open(file.absolute, "r");
+  try {
+    for (let offset = 0; offset < file.size; offset += CHUNK_SIZE) {
+      const length = Math.min(CHUNK_SIZE, file.size - offset);
+      const buffer = Buffer.allocUnsafe(length);
+      const { bytesRead } = await handle.read(buffer, 0, length, offset);
+      if (bytesRead !== length) throw new Error(`No se pudo leer ${file.relative} en offset ${offset}.`);
+      let lastError = null;
+      let completed = null;
+      for (let attempt = 1; attempt <= 3; attempt += 1) {
+        try {
+          const response = await fetch(`${api}/api/v1/admin/files/${sha256}/chunk?offset=${offset}&total=${file.size}`, {
+            method: "PUT",
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/octet-stream",
+              "Content-Length": String(length),
+            },
+            body: buffer,
+          });
+          if (!response.ok) {
+            const error = new Error(await readError(response, `No se pudo subir ${file.relative} (bloque ${offset})`));
+            if (response.status >= 500 && attempt < 3) {
+              lastError = error;
+              await new Promise((resolve) => setTimeout(resolve, attempt * 1500));
+              continue;
+            }
+            throw error;
+          }
+          completed = await response.json();
+          lastError = null;
+          break;
+        } catch (error) {
+          lastError = error;
+          if (attempt >= 3) throw error;
+          await new Promise((resolve) => setTimeout(resolve, attempt * 1500));
+        }
+      }
+      if (lastError) throw lastError;
+      if (completed?.complete) return completed;
+    }
+  } finally {
+    await handle.close();
+  }
+  throw new Error(`La subida de ${file.relative} terminó sin confirmación del servidor.`);
 }
-
 async function main() {
   const [command, ...rest] = process.argv.slice(2);
   if (command !== "game" && command !== "patch") {
