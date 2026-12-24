@@ -94,7 +94,7 @@ async fn templates(
     };
     let placeholders = vec!["?"; entries.len()].join(",");
     let sql = format!(
-        "SELECT entry, name, CAST(quality AS SIGNED) AS quality, CAST(item_level AS SIGNED) AS item_level FROM item_template WHERE entry IN ({placeholders})"
+        "SELECT entry, name, CAST(quality AS SIGNED) AS quality, CAST(ItemLevel AS SIGNED) AS item_level FROM item_template WHERE entry IN ({placeholders})"
     );
     let mut query = sqlx::query_as::<_, TemplateRow>(&sql);
     for entry in entries {
