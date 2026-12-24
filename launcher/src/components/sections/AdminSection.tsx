@@ -116,6 +116,9 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
   const [economyIconPreview, setEconomyIconPreview] = useState<string | null>(null);
   const [economyBuyGold, setEconomyBuyGold] = useState("");
   const [economySellGold, setEconomySellGold] = useState("");
+  const [economyVaultCapacity, setEconomyVaultCapacity] = useState(40);
+  const [economyTransferFeeGold, setEconomyTransferFeeGold] = useState("0.5");
+  const [economyGoldSendFeeGold, setEconomyGoldSendFeeGold] = useState("0.005");
   const [economyBusy, setEconomyBusy] = useState(false);
 
   useEffect(() => {
@@ -145,6 +148,9 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
       setEconomySettings(currentEconomy);
       setEconomyBuyGold(String(currentEconomy.buyRateCopper / 10000));
       setEconomySellGold(String(currentEconomy.sellRateCopper / 10000));
+      setEconomyVaultCapacity(currentEconomy.vaultCapacity);
+      setEconomyTransferFeeGold(String(currentEconomy.itemTransferFeeCopper / 10000));
+      setEconomyGoldSendFeeGold(String(currentEconomy.goldSendFeeCopper / 10000));
       setEconomyIconPreview(economyIconUrl(apiUrl, economyOverview.iconUrl));
     } catch (loadError) {
       setError(errorMessage(loadError));
@@ -332,6 +338,9 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
         sellRateCopper: Math.round(Number(economySellGold) * 10000),
         minFoc: economySettings.minFoc,
         maxFocPerOp: economySettings.maxFocPerOp,
+        vaultCapacity: Math.max(1, Math.floor(Number(economyVaultCapacity) || 40)),
+        itemTransferFeeCopper: Math.max(0, Math.round(Number(economyTransferFeeGold) * 10000) || 0),
+        goldSendFeeCopper: Math.max(0, Math.round(Number(economyGoldSendFeeGold) * 10000) || 0),
       });
       setEconomySettings(saved);
       setNotice("Ajustes de economía FOC guardados.");
@@ -626,6 +635,9 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
                 <label className="admin-field"><span>Oro por 1 FOC (al comprar FOC)</span><input type="number" min="0.0001" step="0.0001" value={economyBuyGold} onChange={(event) => setEconomyBuyGold(event.target.value)} /></label>
                 <label className="admin-field"><span>Oro por 1 FOC (al vender FOC)</span><input type="number" min="0.0001" step="0.0001" value={economySellGold} onChange={(event) => setEconomySellGold(event.target.value)} /></label>
                 <label className="admin-field"><span>Mínimo FOC por operación</span><input type="number" min="1" step="1" value={economySettings.minFoc} onChange={(event) => setEconomySettings({ ...economySettings, minFoc: Math.max(1, Math.floor(Number(event.target.value) || 1)) })} /></label>
+                <label className="admin-field"><span>Capacidad del baúl (objetos)</span><input type="number" min="1" max="500" step="1" value={economyVaultCapacity} onChange={(event) => setEconomyVaultCapacity(Number(event.target.value) || 1)} /></label>
+                <label className="admin-field"><span>Comisión por traspaso de objeto (oro)</span><input type="number" min="0" step="0.0001" value={economyTransferFeeGold} onChange={(event) => setEconomyTransferFeeGold(event.target.value)} /></label>
+                <label className="admin-field"><span>Comisión por envío de oro (oro)</span><input type="number" min="0" step="0.0001" value={economyGoldSendFeeGold} onChange={(event) => setEconomyGoldSendFeeGold(event.target.value)} /></label>
                 <label className="admin-field"><span>Máximo FOC por operación</span><input type="number" min="1" step="1" value={economySettings.maxFocPerOp} onChange={(event) => setEconomySettings({ ...economySettings, maxFocPerOp: Math.max(1, Math.floor(Number(event.target.value) || 1)) })} /></label>
               </div>
               <p className="form-hint">El oro se expresa en oro del juego (1 = 1 moneda de oro). La tasa de venta no puede superar a la de compra para evitar arbitraje.</p>

@@ -36,10 +36,10 @@ struct TemplateRow {
 }
 
 #[derive(Clone)]
-struct TemplateInfo {
-    name: String,
-    quality: u8,
-    item_level: u16,
+pub(crate) struct TemplateInfo {
+    pub(crate) name: String,
+    pub(crate) quality: u8,
+    pub(crate) item_level: u16,
 }
 
 #[derive(Serialize)]
@@ -51,16 +51,16 @@ struct InventoryItem {
     bag: u32,
     slot: u32,
     location: String,
-    name: String,
-    quality: u8,
-    item_level: u16,
+    pub(crate) name: String,
+    pub(crate) quality: u8,
+    pub(crate) item_level: u16,
     known: bool,
 }
 
 #[derive(FromRow)]
 struct OwnedCharacter {
     guid: u32,
-    name: String,
+    pub(crate) name: String,
 }
 
 async fn owned_character(
@@ -82,7 +82,7 @@ async fn owned_character(
     .ok_or_else(|| ApiError::forbidden("El personaje no pertenece a tu cuenta."))
 }
 
-async fn templates(
+pub(crate) async fn templates(
     state: &AppState,
     entries: &[u32],
 ) -> Result<HashMap<u32, TemplateInfo>, ApiError> {
@@ -215,9 +215,9 @@ struct AuctionItem {
     item_guid: u32,
     item_entry: u32,
     count: u32,
-    name: String,
-    quality: u8,
-    item_level: u16,
+    pub(crate) name: String,
+    pub(crate) quality: u8,
+    pub(crate) item_level: u16,
     buyout_price: u64,
     start_bid: u64,
     current_bid: u64,

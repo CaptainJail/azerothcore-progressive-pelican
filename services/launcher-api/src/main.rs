@@ -930,6 +930,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/api/v1/economy/overview", get(economy::overview))
         .route("/api/v1/economy/wallet", get(economy::wallet))
         .route("/api/v1/economy/exchange", post(economy::exchange))
+        .route("/api/v1/economy/vault", get(economy::vault))
+        .route(
+            "/api/v1/economy/vault/deposit",
+            post(economy::vault_deposit),
+        )
+        .route(
+            "/api/v1/economy/vault/withdraw",
+            post(economy::vault_withdraw),
+        )
+        .route(
+            "/api/v1/economy/items/transfer",
+            post(economy::item_transfer),
+        )
+        .route("/api/v1/economy/gold/send", post(economy::gold_send))
         .route("/api/v1/economy/icon", get(economy::get_icon))
         .route(
             "/api/v1/admin/economy/settings",

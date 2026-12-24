@@ -23,6 +23,9 @@ pub(crate) struct EconomySettings {
     min_foc: u64,
     max_foc_per_op: u64,
     icon_version: u32,
+    vault_capacity: u32,
+    item_transfer_fee_copper: u64,
+    gold_send_fee_copper: u64,
 }
 
 #[derive(FromRow)]
@@ -34,6 +37,9 @@ struct EconomySettingsRow {
     min_foc: i64,
     max_foc_per_op: i64,
     icon_version: i64,
+    vault_capacity: i64,
+    item_transfer_fee_copper: i64,
+    gold_send_fee_copper: i64,
 }
 
 #[derive(FromRow)]
@@ -47,9 +53,14 @@ struct WalletRow {
 pub(crate) struct EconomyOperation {
     id: u64,
     character_guid: u32,
+    #[serde(rename = "targetGuid")]
+    target_guid: Option<u32>,
+    #[serde(rename = "itemGuid")]
+    item_guid: Option<u64>,
     kind: String,
     amount_foc: u64,
     amount_copper: u64,
+    fee_copper: u64,
     status: String,
     error: Option<String>,
     created_at: u64,
@@ -82,9 +93,12 @@ pub(crate) struct LedgerEntry {
 struct OperationRow {
     id: i64,
     character_guid: i64,
+    target_guid: Option<i64>,
+    item_guid: Option<i64>,
     kind: String,
     amount_foc: i64,
     amount_copper: i64,
+    fee_copper: i64,
     status: String,
     error: Option<String>,
     created_at: i64,
@@ -106,7 +120,7 @@ pub async fn ensure_tables(pool: &MySqlPool) -> Result<(), sqlx::Error> {
 
 async fn load_settings(pool: &MySqlPool) -> Result<EconomySettings, ApiError> {
     let row = sqlx::query_as::<_, EconomySettingsRow>(
-        "SELECT enabled, name, CAST(buy_rate_copper AS SIGNED) AS buy_rate_copper, CAST(sell_rate_copper AS SIGNED) AS sell_rate_copper, CAST(min_foc AS SIGNED) AS min_foc, CAST(max_foc_per_op AS SIGNED) AS max_foc_per_op, CAST(icon_version AS SIGNED) AS icon_version FROM economy_settings WHERE id = 1",
+        "SELECT enabled, name, CAST(buy_rate_copper AS SIGNED) AS buy_rate_copper, CAST(sell_rate_copper AS SIGNED) AS sell_rate_copper, CAST(min_foc AS SIGNED) AS min_foc, CAST(max_foc_per_op AS SIGNED) AS max_foc_per_op, CAST(icon_version AS SIGNED) AS icon_version, CAST(vault_capacity AS SIGNED) AS vault_capacity, CAST(item_transfer_fee_copper AS SIGNED) AS item_transfer_fee_copper, CAST(gold_send_fee_copper AS SIGNED) AS gold_send_fee_copper FROM economy_settings WHERE id = 1",
     )
     .fetch_one(pool)
     .await
@@ -122,6 +136,9 @@ async fn load_settings(pool: &MySqlPool) -> Result<EconomySettings, ApiError> {
         min_foc: row.min_foc.max(0) as u64,
         max_foc_per_op: row.max_foc_per_op.max(0) as u64,
         icon_version: row.icon_version.max(0) as u32,
+        vault_capacity: row.vault_capacity.max(0) as u32,
+        item_transfer_fee_copper: row.item_transfer_fee_copper.max(0) as u64,
+        gold_send_fee_copper: row.gold_send_fee_copper.max(0) as u64,
     })
 }
 
@@ -161,9 +178,12 @@ pub(crate) async fn overview(
         .map(|row| EconomyOperation {
             id: row.id.max(0) as u64,
             character_guid: row.character_guid.max(0) as u32,
+            target_guid: row.target_guid.map(|value| value.max(0) as u32),
+            item_guid: row.item_guid.map(|value| value.max(0) as u64),
             kind: row.kind,
             amount_foc: row.amount_foc.max(0) as u64,
             amount_copper: row.amount_copper.max(0) as u64,
+            fee_copper: row.fee_copper.max(0) as u64,
             status: row.status,
             error: row.error,
             created_at: row.created_at.max(0) as u64,
@@ -347,9 +367,12 @@ pub(crate) async fn exchange(
         return Ok(Json(EconomyOperation {
             id,
             character_guid: payload.character_guid,
+            target_guid: None,
+            item_guid: None,
             kind: kind.to_string(),
             amount_foc: amount,
             amount_copper: copper,
+            fee_copper: 0,
             status: "pending".to_string(),
             error: None,
             created_at: super::now_seconds(),
@@ -376,9 +399,12 @@ pub(crate) async fn exchange(
     Ok(Json(EconomyOperation {
         id,
         character_guid: payload.character_guid,
+        target_guid: None,
+        item_guid: None,
         kind: kind.to_string(),
         amount_foc: amount,
         amount_copper: copper,
+        fee_copper: 0,
         status: "pending".to_string(),
         error: None,
         created_at: super::now_seconds(),
@@ -406,6 +432,302 @@ pub(crate) async fn get_icon(State(state): State<AppState>) -> Response {
     }
 }
 
+/* --------------------------- Fase 3: baúl y traspasos --------------------------- */
+
+const MAX_GOLD_SEND_COPPER: u64 = 2_000_000_000;
+
+#[derive(FromRow)]
+struct VaultRow {
+    item_guid: i64,
+    item_entry: u32,
+    count: i64,
+    stored_by_guid: u32,
+    stored_at: i64,
+}
+
+async fn owned_character_id(pool: &MySqlPool, account_id: u32, guid: u32) -> Result<(), ApiError> {
+    let row: Option<(u32,)> =
+        sqlx::query_as("SELECT guid FROM characters WHERE guid = ? AND account = ? LIMIT 1")
+            .bind(guid)
+            .bind(account_id)
+            .fetch_optional(pool)
+            .await
+            .map_err(|err| {
+                error!("economy character lookup error: {err}");
+                ApiError::internal("No se pudo comprobar el personaje.")
+            })?;
+    if row.is_none() {
+        return Err(ApiError::forbidden(
+            "El personaje no pertenece a tu cuenta.",
+        ));
+    }
+    Ok(())
+}
+
+async fn target_character(pool: &MySqlPool, name: &str) -> Result<(u32, String), ApiError> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() || trimmed.len() > 64 {
+        return Err(ApiError::bad_request(
+            "Escribe el nombre del personaje destinatario.",
+        ));
+    }
+    sqlx::query_as::<_, (u32, String)>(
+        "SELECT guid, CAST(name AS CHAR) AS name FROM characters WHERE name = ? LIMIT 1",
+    )
+    .bind(trimmed)
+    .fetch_optional(pool)
+    .await
+    .map_err(|err| {
+        error!("economy recipient lookup error: {err}");
+        ApiError::internal("No se pudo buscar el personaje destinatario.")
+    })?
+    .ok_or_else(|| ApiError::not_found("No existe ningún personaje con ese nombre."))
+}
+
+async fn ensure_item_available(
+    pool: &MySqlPool,
+    character_guid: u32,
+    item_guid: u64,
+) -> Result<(), ApiError> {
+    let row: Option<(u32,)> = sqlx::query_as(
+        "SELECT ci.guid FROM character_inventory ci WHERE ci.guid = ? AND ci.item = ? AND NOT (ci.bag = 0 AND ci.slot IN (19,20,21,22,63,64,65,66,67,68)) LIMIT 1",
+    )
+    .bind(character_guid)
+    .bind(item_guid)
+    .fetch_optional(pool)
+    .await
+    .map_err(|err| {
+        error!("economy item lookup error: {err}");
+        ApiError::internal("No se pudo consultar el objeto.")
+    })?;
+    if row.is_none() {
+        return Err(ApiError::bad_request(
+            "El objeto ya no está en el inventario de ese personaje.",
+        ));
+    }
+    let pending: Option<(u32,)> = sqlx::query_as(
+        "SELECT id FROM economy_operations WHERE item_guid = ? AND status = 'pending' LIMIT 1",
+    )
+    .bind(item_guid)
+    .fetch_optional(pool)
+    .await
+    .map_err(|err| {
+        ApiError::internal(format!("No se pudo comprobar el estado del objeto: {err}"))
+    })?;
+    if pending.is_some() {
+        return Err(ApiError::conflict(
+            "Ese objeto ya tiene una operación en curso.",
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) async fn vault(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let (_, account) = session_account(&state, &headers).await?;
+    let pool = super::shop::characters_pool(&state)?;
+    let settings = load_settings(pool).await?;
+    let rows = sqlx::query_as::<_, VaultRow>(
+        "SELECT CAST(item_guid AS SIGNED) AS item_guid, item_entry, CAST(count AS SIGNED) AS count, stored_by_guid, CAST(UNIX_TIMESTAMP(stored_at) AS SIGNED) AS stored_at FROM economy_vault_items WHERE account_id = ? ORDER BY id DESC",
+    )
+    .bind(account.id)
+    .fetch_all(pool)
+    .await
+    .map_err(|err| {
+        error!("vault lookup error: {err}");
+        ApiError::internal("No se pudo consultar el baúl.")
+    })?;
+    let mut entries: Vec<u32> = rows.iter().map(|row| row.item_entry).collect();
+    entries.sort_unstable();
+    entries.dedup();
+    let info = super::inventory::templates(&state, &entries).await?;
+    let items: Vec<serde_json::Value> = rows.into_iter().map(|row| {
+        let template = info.get(&row.item_entry);
+        serde_json::json!({
+            "itemGuid": row.item_guid.max(0) as u64,
+            "itemEntry": row.item_entry,
+            "count": row.count.max(1) as u32,
+            "name": template.map(|value| value.name.clone()).unwrap_or_else(|| format!("Objeto #{}", row.item_entry)),
+            "quality": template.map(|value| value.quality).unwrap_or(0),
+            "itemLevel": template.map(|value| value.item_level).unwrap_or(0),
+            "storedByGuid": row.stored_by_guid,
+            "storedAt": row.stored_at.max(0) as u64,
+        })
+    }).collect();
+    Ok(Json(serde_json::json!({
+        "capacity": settings.vault_capacity,
+        "used": items.len(),
+        "items": items,
+    })))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct VaultDepositRequest {
+    character_guid: u32,
+    item_guid: u64,
+}
+
+pub(crate) async fn vault_deposit(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(payload): Json<VaultDepositRequest>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let (_, account) = session_account(&state, &headers).await?;
+    let pool = super::shop::characters_pool(&state)?;
+    owned_character_id(pool, account.id, payload.character_guid).await?;
+    ensure_item_available(pool, payload.character_guid, payload.item_guid).await?;
+    let result = sqlx::query(
+        "INSERT INTO economy_operations (account_id, character_guid, item_guid, kind, amount_foc, amount_copper, fee_copper, status) VALUES (?, ?, ?, 'vault_deposit', 0, 0, 0, 'pending')",
+    )
+    .bind(account.id)
+    .bind(payload.character_guid)
+    .bind(payload.item_guid)
+    .execute(pool)
+    .await
+    .map_err(|err| ApiError::internal(format!("No se pudo crear la operación de baúl: {err}")))?;
+    Ok(Json(
+        serde_json::json!({ "id": result.last_insert_id(), "status": "pending" }),
+    ))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct VaultWithdrawRequest {
+    character_guid: u32,
+    item_guid: u64,
+}
+
+pub(crate) async fn vault_withdraw(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(payload): Json<VaultWithdrawRequest>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let (_, account) = session_account(&state, &headers).await?;
+    let pool = super::shop::characters_pool(&state)?;
+    owned_character_id(pool, account.id, payload.character_guid).await?;
+    let in_vault: Option<(u32,)> = sqlx::query_as(
+        "SELECT id FROM economy_vault_items WHERE item_guid = ? AND account_id = ? LIMIT 1",
+    )
+    .bind(payload.item_guid)
+    .bind(account.id)
+    .fetch_optional(pool)
+    .await
+    .map_err(|err| ApiError::internal(format!("No se pudo consultar el baúl: {err}")))?;
+    if in_vault.is_none() {
+        return Err(ApiError::not_found("Ese objeto no está en tu baúl."));
+    }
+    let pending: Option<(u32,)> = sqlx::query_as(
+        "SELECT id FROM economy_operations WHERE item_guid = ? AND status = 'pending' LIMIT 1",
+    )
+    .bind(payload.item_guid)
+    .fetch_optional(pool)
+    .await
+    .map_err(|err| ApiError::internal(format!("No se pudo comprobar el objeto: {err}")))?;
+    if pending.is_some() {
+        return Err(ApiError::conflict(
+            "Ese objeto ya tiene una operación en curso.",
+        ));
+    }
+    let result = sqlx::query(
+        "INSERT INTO economy_operations (account_id, character_guid, target_guid, item_guid, kind, amount_foc, amount_copper, fee_copper, status) VALUES (?, ?, ?, ?, 'vault_withdraw', 0, 0, 0, 'pending')",
+    )
+    .bind(account.id)
+    .bind(payload.character_guid)
+    .bind(payload.character_guid)
+    .bind(payload.item_guid)
+    .execute(pool)
+    .await
+    .map_err(|err| ApiError::internal(format!("No se pudo crear la operación de baúl: {err}")))?;
+    Ok(Json(
+        serde_json::json!({ "id": result.last_insert_id(), "status": "pending" }),
+    ))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ItemTransferRequest {
+    character_guid: u32,
+    target_name: String,
+    item_guid: u64,
+}
+
+pub(crate) async fn item_transfer(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(payload): Json<ItemTransferRequest>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let (_, account) = session_account(&state, &headers).await?;
+    let pool = super::shop::characters_pool(&state)?;
+    let settings = load_settings(pool).await?;
+    owned_character_id(pool, account.id, payload.character_guid).await?;
+    let (target_guid, target_name) = target_character(pool, &payload.target_name).await?;
+    if target_guid == payload.character_guid {
+        return Err(ApiError::bad_request(
+            "El personaje origen y el destinatario no pueden ser el mismo.",
+        ));
+    }
+    ensure_item_available(pool, payload.character_guid, payload.item_guid).await?;
+    let result = sqlx::query(
+        "INSERT INTO economy_operations (account_id, character_guid, target_guid, item_guid, kind, amount_foc, amount_copper, fee_copper, status) VALUES (?, ?, ?, ?, 'item_transfer', 0, 0, ?, 'pending')",
+    )
+    .bind(account.id)
+    .bind(payload.character_guid)
+    .bind(target_guid)
+    .bind(payload.item_guid)
+    .bind(settings.item_transfer_fee_copper)
+    .execute(pool)
+    .await
+    .map_err(|err| ApiError::internal(format!("No se pudo crear el traspaso: {err}")))?;
+    Ok(Json(
+        serde_json::json!({ "id": result.last_insert_id(), "status": "pending", "targetName": target_name, "feeCopper": settings.item_transfer_fee_copper }),
+    ))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct GoldSendRequest {
+    character_guid: u32,
+    target_name: String,
+    amount_copper: u64,
+}
+
+pub(crate) async fn gold_send(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(payload): Json<GoldSendRequest>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let (_, account) = session_account(&state, &headers).await?;
+    let pool = super::shop::characters_pool(&state)?;
+    let settings = load_settings(pool).await?;
+    if payload.amount_copper == 0 || payload.amount_copper > MAX_GOLD_SEND_COPPER {
+        return Err(ApiError::bad_request(
+            "La cantidad de oro a enviar no es válida.",
+        ));
+    }
+    owned_character_id(pool, account.id, payload.character_guid).await?;
+    let (target_guid, target_name) = target_character(pool, &payload.target_name).await?;
+    if target_guid == payload.character_guid {
+        return Err(ApiError::bad_request("No puedes enviarte oro a ti mismo."));
+    }
+    let result = sqlx::query(
+        "INSERT INTO economy_operations (account_id, character_guid, target_guid, kind, amount_foc, amount_copper, fee_copper, status) VALUES (?, ?, ?, 'gold_send', 0, ?, ?, 'pending')",
+    )
+    .bind(account.id)
+    .bind(payload.character_guid)
+    .bind(target_guid)
+    .bind(payload.amount_copper)
+    .bind(settings.gold_send_fee_copper)
+    .execute(pool)
+    .await
+    .map_err(|err| ApiError::internal(format!("No se pudo crear el envío de oro: {err}")))?;
+    Ok(Json(
+        serde_json::json!({ "id": result.last_insert_id(), "status": "pending", "targetName": target_name, "feeCopper": settings.gold_send_fee_copper }),
+    ))
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SettingsEdit {
@@ -415,6 +737,12 @@ pub(crate) struct SettingsEdit {
     sell_rate_copper: u64,
     min_foc: u64,
     max_foc_per_op: u64,
+    #[serde(default)]
+    vault_capacity: u64,
+    #[serde(default)]
+    item_transfer_fee_copper: u64,
+    #[serde(default)]
+    gold_send_fee_copper: u64,
 }
 
 pub(crate) async fn admin_get_settings(
@@ -461,9 +789,19 @@ pub(crate) async fn admin_save_settings(
             "Los límites por operación no son válidos.",
         ));
     }
+    if payload.vault_capacity < 1 || payload.vault_capacity > 500 {
+        return Err(ApiError::bad_request(
+            "La capacidad del baúl debe estar entre 1 y 500 objetos.",
+        ));
+    }
+    if payload.item_transfer_fee_copper > 1_000_000_000
+        || payload.gold_send_fee_copper > 1_000_000_000
+    {
+        return Err(ApiError::bad_request("Las comisiones no son válidas."));
+    }
     let pool = super::shop::characters_pool(&state)?;
     sqlx::query(
-        "UPDATE economy_settings SET enabled = ?, name = ?, buy_rate_copper = ?, sell_rate_copper = ?, min_foc = ?, max_foc_per_op = ?, updated_by = ? WHERE id = 1",
+        "UPDATE economy_settings SET enabled = ?, name = ?, buy_rate_copper = ?, sell_rate_copper = ?, min_foc = ?, max_foc_per_op = ?, vault_capacity = ?, item_transfer_fee_copper = ?, gold_send_fee_copper = ?, updated_by = ? WHERE id = 1",
     )
     .bind(payload.enabled)
     .bind(name)
@@ -471,6 +809,9 @@ pub(crate) async fn admin_save_settings(
     .bind(payload.sell_rate_copper)
     .bind(payload.min_foc)
     .bind(payload.max_foc_per_op)
+    .bind(payload.vault_capacity)
+    .bind(payload.item_transfer_fee_copper)
+    .bind(payload.gold_send_fee_copper)
     .bind(actor)
     .execute(pool)
     .await

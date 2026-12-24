@@ -92,14 +92,20 @@ export interface EconomySettings {
   minFoc: number;
   maxFocPerOp: number;
   iconVersion: number;
+  vaultCapacity: number;
+  itemTransferFeeCopper: number;
+  goldSendFeeCopper: number;
 }
 
 export interface EconomyOperation {
   id: number;
   characterGuid: number;
+  targetGuid?: number | null;
+  itemGuid?: number | null;
   kind: string;
   amountFoc: number;
   amountCopper: number;
+  feeCopper?: number;
   status: string;
   error: string | null;
   createdAt: number;
@@ -169,6 +175,23 @@ export interface AuctionHouseResponse {
   now: number;
   items: AuctionHouseItem[];
   readOnly: boolean;
+}
+
+export interface VaultItem {
+  itemGuid: number;
+  itemEntry: number;
+  count: number;
+  name: string;
+  quality: number;
+  itemLevel: number;
+  storedByGuid: number;
+  storedAt: number;
+}
+
+export interface VaultResponse {
+  capacity: number;
+  used: number;
+  items: VaultItem[];
 }
 
 export interface ShopRequirements {

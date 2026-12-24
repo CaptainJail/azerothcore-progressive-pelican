@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { AlertTriangle, Backpack, Clock, Coins, LoaderCircle, RefreshCw, Search, ShoppingCart } from "lucide-react";
-import type { AuctionHouseItem, AuctionHouseResponse, CharacterSummary, InventoryItem, InventoryResponse } from "../../types";
-import { getAuctionHouse, getCharacterInventory } from "../../api";
+import { AlertTriangle, Archive, Backpack, Check, Clock, Coins, LoaderCircle, RefreshCw, Search, ShoppingCart } from "lucide-react";
+import type { AuctionHouseItem, AuctionHouseResponse, CharacterSummary, InventoryItem, InventoryResponse, VaultResponse } from "../../types";
+import { depositToVault, getAuctionHouse, getCharacterInventory, getVault, transferItem, withdrawFromVault } from "../../api";
 import { errorMessage, formatMoney } from "../../utils/format";
 import { Panel } from "../ui/Panel";
 import { Button } from "../ui/Button";
@@ -32,7 +32,7 @@ function houseName(houseId: number): string {
 
 /** Inventario de solo lectura del personaje y espejo de la Casa de Subastas. */
 export function InventorySection({ apiUrl, token, selectedCharacter }: InventorySectionProps) {
-  const [tab, setTab] = useState<"inventory" | "auctions">("inventory");
+  const [tab, setTab] = useState<"inventory" | "vault" | "auctions">("inventory");
   const [inventory, setInventory] = useState<InventoryResponse | null>(null);
   const [auctions, setAuctions] = useState<AuctionHouseResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -41,6 +41,56 @@ export function InventorySection({ apiUrl, token, selectedCharacter }: Inventory
   const [query, setQuery] = useState("");
   const [searchApplied, setSearchApplied] = useState("");
   const [nowTick, setNowTick] = useState(Math.floor(Date.now() / 1000));
+  const [vault, setVault] = useState<VaultResponse | null>(null);
+  const [actionBusy, setActionBusy] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const loadVault = useCallback(async () => {
+    try {
+      setVault(await getVault(apiUrl, token));
+    } catch (loadError) {
+      setError(errorMessage(loadError));
+    }
+  }, [apiUrl, token]);
+
+  useEffect(() => {
+    if (tab === "vault") void loadVault();
+  }, [tab, loadVault]);
+
+  async function handleDeposit(item: InventoryItem) {
+    if (!selectedCharacter) return;
+    setActionBusy(`deposit-${item.itemGuid}`); setError(null); setNotice(null);
+    try {
+      const result = await depositToVault(apiUrl, token, selectedCharacter.guid, item.itemGuid);
+      setNotice(`Operación #${result.id} enviada: guardando ${item.name} en el baúl…`);
+      window.setTimeout(() => { void loadInventory(); void loadVault(); }, 1800);
+    } catch (actionError) { setError(errorMessage(actionError)); }
+    finally { setActionBusy(null); }
+  }
+
+  async function handleTransfer(item: InventoryItem) {
+    if (!selectedCharacter) return;
+    const target = window.prompt(`Nombre del personaje destinatario para «${item.name}».\nAmbos personajes deben estar desconectados del juego:`, "");
+    if (!target?.trim()) return;
+    setActionBusy(`transfer-${item.itemGuid}`); setError(null); setNotice(null);
+    try {
+      const result = await transferItem(apiUrl, token, selectedCharacter.guid, target.trim(), item.itemGuid);
+      setNotice(`Traspaso #${result.id} a ${result.targetName} enviado. Comisión: ${formatMoney(result.feeCopper)}.`);
+      window.setTimeout(() => { void loadInventory(); }, 1800);
+    } catch (actionError) { setError(errorMessage(actionError)); }
+    finally { setActionBusy(null); }
+  }
+
+  async function handleWithdraw(item: VaultResponse["items"][number]) {
+    if (!selectedCharacter) return;
+    setActionBusy(`withdraw-${item.itemGuid}`); setError(null); setNotice(null);
+    try {
+      const result = await withdrawFromVault(apiUrl, token, selectedCharacter.guid, item.itemGuid);
+      setNotice(`Operación #${result.id} enviada: retirando ${item.name} al personaje ${selectedCharacter.name}…`);
+      window.setTimeout(() => { void loadVault(); void loadInventory(); }, 1800);
+    } catch (actionError) { setError(errorMessage(actionError)); }
+    finally { setActionBusy(null); }
+  }
 
   const loadInventory = useCallback(async () => {
     if (!selectedCharacter) { setInventory(null); return; }
@@ -97,10 +147,12 @@ export function InventorySection({ apiUrl, token, selectedCharacter }: Inventory
 
       <div className="inventory-tabs" role="tablist" aria-label="Inventario o Casa de Subastas">
         <button type="button" role="tab" aria-selected={tab === "inventory"} className={tab === "inventory" ? "active" : ""} onClick={() => setTab("inventory")}><Backpack size={16} aria-hidden="true" /> Inventario del personaje</button>
+        <button type="button" role="tab" aria-selected={tab === "vault"} className={tab === "vault" ? "active" : ""} onClick={() => setTab("vault")}><Archive size={16} aria-hidden="true" /> Baúl del launcher</button>
         <button type="button" role="tab" aria-selected={tab === "auctions"} className={tab === "auctions" ? "active" : ""} onClick={() => setTab("auctions")}><ShoppingCart size={16} aria-hidden="true" /> Casa de Subastas</button>
       </div>
 
       {error && <div className="form-error" role="alert"><AlertTriangle size={17} aria-hidden="true" /><span>{error}</span></div>}
+      {notice && <div className="form-notice" role="status"><Check size={17} aria-hidden="true" /><span>{notice}</span></div>}
 
       {tab === "inventory" && (
         <>
@@ -129,11 +181,47 @@ export function InventorySection({ apiUrl, token, selectedCharacter }: Inventory
                       <strong title={item.name}>{item.name}</strong>
                       <p>{QUALITY_NAMES[item.quality] ?? "Común"}{item.count > 1 ? ` · x${item.count}` : ""}</p>
                       <small>#{item.itemEntry} · ranura {item.slot}{item.bag ? ` (bolsa ${item.bag})` : ""}</small>
+                      {!selectedCharacter.online ? (
+                        <div className="inventory-item-actions">
+                          <button type="button" disabled={actionBusy !== null} onClick={() => void handleDeposit(item)}>{actionBusy === `deposit-${item.itemGuid}` ? "Guardando…" : "Guardar en baúl"}</button>
+                          <button type="button" disabled={actionBusy !== null} onClick={() => void handleTransfer(item)}>{actionBusy === `transfer-${item.itemGuid}` ? "Enviando…" : "Enviar a personaje…"}</button>
+                        </div>
+                      ) : (
+                        <small className="inventory-item-locked">Desconecta el personaje para mover objetos</small>
+                      )}
                     </Panel>
                   ))}
                 </div>
               )}
             </>
+          )}
+        </>
+      )}
+
+      {tab === "vault" && (
+        <>
+          <Panel className="inventory-summary">
+            <div className="inventory-summary-title"><span className="panel-icon"><Archive size={19} aria-hidden="true" /></span><div><p className="eyebrow">Almacenamiento compartido</p><h3>Baúl del launcher</h3></div></div>
+            <div className="inventory-summary-actions"><span className="small-muted">{vault ? `${vault.used} / ${vault.capacity} objetos` : "Cargando…"}</span><Button variant="quiet" icon={<RefreshCw size={15} aria-hidden="true" />} onClick={() => void loadVault()}>Actualizar</Button></div>
+          </Panel>
+          {!selectedCharacter || selectedCharacter.online ? (
+            <p className="form-hint">Para sacar objetos del baúl, selecciona un personaje desconectado en la barra superior. Los objetos se entregan en su mochila.</p>
+          ) : (
+            <p className="form-hint">Los objetos se retirarán a <strong>{selectedCharacter.name}</strong>. Debe estar desconectado y tener una ranura libre en la mochila.</p>
+          )}
+          {!vault || vault.items.length === 0 ? (
+            <Panel><p className="small-muted">El baúl está vacío. Guarda objetos desde la pestaña Inventario del personaje.</p></Panel>
+          ) : (
+            <div className="inventory-grid">
+              {vault.items.map((item) => (
+                <Panel key={item.itemGuid} className={`inventory-item quality-${item.quality}`}>
+                  <div className="inventory-item-head"><span className="inventory-item-badge">{item.itemLevel > 0 ? item.itemLevel : item.itemEntry}</span><span className="inventory-item-location">Baúl</span></div>
+                  <strong title={item.name}>{item.name}</strong>
+                  <p>{item.count > 1 ? `x${item.count} · ` : ""}#{item.itemEntry}</p>
+                  <button type="button" className="inventory-vault-button" disabled={actionBusy !== null || !selectedCharacter || selectedCharacter.online} onClick={() => void handleWithdraw(item)}>{actionBusy === `withdraw-${item.itemGuid}` ? "Retirando…" : selectedCharacter ? `Retirar a ${selectedCharacter.name}` : "Selecciona un personaje"}</button>
+                </Panel>
+              ))}
+            </div>
           )}
         </>
       )}

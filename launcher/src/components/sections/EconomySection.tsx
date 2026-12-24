@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { AlertTriangle, ArrowDownUp, Check, Coins, LoaderCircle, RefreshCw } from "lucide-react";
 import type { CharacterSummary, EconomyOverview } from "../../types";
-import { economyIconUrl, exchangeFoc, getEconomyOverview } from "../../api";
+import { economyIconUrl, exchangeFoc, getEconomyOverview, sendGold } from "../../api";
 import { errorMessage, formatDate, formatMoney } from "../../utils/format";
 import { Panel } from "../ui/Panel";
 import { Button } from "../ui/Button";
@@ -24,6 +24,10 @@ const STATUS_LABEL: Record<string, string> = {
 function kindLabel(kind: string): string {
   if (kind === "exchange_gold_to_foc") return "Oro → FOC";
   if (kind === "exchange_foc_to_gold") return "FOC → Oro";
+  if (kind === "gold_send") return "Envío de oro";
+  if (kind === "vault_deposit") return "Guardar en baúl";
+  if (kind === "vault_withdraw") return "Retirar del baúl";
+  if (kind === "item_transfer") return "Traspaso de objeto";
   return kind;
 }
 
@@ -36,6 +40,9 @@ export function EconomySection({ apiUrl, token, selectedCharacter, onRefreshChar
   const [direction, setDirection] = useState<"gold_to_foc" | "foc_to_gold">("gold_to_foc");
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);
+  const [goldTarget, setGoldTarget] = useState("");
+  const [goldAmount, setGoldAmount] = useState("");
+  const [sendingGold, setSendingGold] = useState(false);
   const wasPendingRef = useRef(false);
 
   const load = useCallback(async () => {
@@ -90,6 +97,25 @@ export function EconomySection({ apiUrl, token, selectedCharacter, onRefreshChar
     } finally {
       setBusy(false);
     }
+  }
+
+  async function handleSendGold(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedCharacter || sendingGold) return;
+    const copper = Math.round(Number(goldAmount) * 10000);
+    if (!goldTarget.trim() || !Number.isFinite(copper) || copper <= 0) {
+      setError("Escribe el personaje destinatario y una cantidad de oro válida.");
+      return;
+    }
+    setSendingGold(true); setError(null); setNotice(null);
+    try {
+      const result = await sendGold(apiUrl, token, selectedCharacter.guid, goldTarget.trim(), copper);
+      setNotice(`Envío #${result.id} a ${result.targetName} preparado. Comisión: ${formatMoney(result.feeCopper)}. Llegará por correo del juego.`);
+      setGoldTarget(""); setGoldAmount("");
+      await load();
+    } catch (sendError) {
+      setError(errorMessage(sendError));
+    } finally { setSendingGold(false); }
   }
 
   const settings = overview?.settings;
@@ -173,6 +199,21 @@ export function EconomySection({ apiUrl, token, selectedCharacter, onRefreshChar
           </div>
 
           <Panel className="economy-history-card">
+            <div className="economy-gold-send">
+              <div className="panel-heading"><div><p className="eyebrow">Correo del juego</p><h3>Enviar oro a un personaje</h3></div><span className="panel-icon"><Coins size={19} aria-hidden="true" /></span></div>
+              {!selectedCharacter ? (
+                <p className="form-hint">Selecciona el personaje emisor en la barra superior.</p>
+              ) : (
+                <form className="economy-form" onSubmit={handleSendGold}>
+                  <p className="small-muted">Se descontará el oro de <strong>{selectedCharacter.name}</strong> y se enviará por correo real de WoW. Comisión: {formatMoney(settings.goldSendFeeCopper)}.</p>
+                  <div className="economy-admin-grid">
+                    <label className="admin-field"><span>Personaje destinatario</span><input value={goldTarget} onChange={(event) => setGoldTarget(event.target.value)} placeholder="Nombre exacto" maxLength={64} /></label>
+                    <label className="admin-field"><span>Oro a enviar</span><input type="number" min="0.0001" step="0.0001" value={goldAmount} onChange={(event) => setGoldAmount(event.target.value)} placeholder="0" /></label>
+                  </div>
+                  <div className="panel-actions"><Button type="submit" variant="primary" loading={sendingGold} disabled={!goldTarget.trim() || !goldAmount}>Enviar oro por correo</Button></div>
+                </form>
+              )}
+            </div>
             <div className="panel-heading">
               <div><p className="eyebrow">Movimientos</p><h3>Historial de cambios</h3></div>
               <Button variant="quiet" icon={<RefreshCw size={15} aria-hidden="true" />} onClick={() => void load()}>Actualizar</Button>

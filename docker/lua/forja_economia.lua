@@ -171,9 +171,159 @@ local function processFocToGold(id, accountId, guid, copper, foc)
     log(string.format("FOC→Oro op #%d: -%d FOC, +%d cobre (cuenta %d)", id, foc, copper, accountId))
 end
 
+local function isOnline(guid)
+    return findOnlinePlayer(guid) ~= nil
+end
+
+local function freeBackpackSlot(guid)
+    for slot = 23, 38 do
+        local row = CharDBQuery(string.format("SELECT 1 FROM character_inventory WHERE guid=%d AND bag=0 AND slot=%d LIMIT 1", guid, slot))
+        if not row then return slot end
+    end
+    return nil
+end
+
+local function itemAtCharacter(guid, itemGuid)
+    local row = CharDBQuery(string.format(
+        "SELECT CAST(ii.count AS CHAR) AS c, ii.itemEntry, ci.bag, ci.slot FROM character_inventory ci JOIN item_instance ii ON ii.guid=ci.item WHERE ci.guid=%d AND ci.item=%d LIMIT 1",
+        guid, itemGuid))
+    if not row then return nil end
+    local isBag = CharDBQuery(string.format(
+        "SELECT 1 FROM character_inventory WHERE guid=%d AND item=%d AND bag=0 AND slot IN (19,20,21,22,63,64,65,66,67,68) LIMIT 1",
+        guid, itemGuid))
+    return {
+        count = math.max(1, math.floor(tonumber(getText(row, 0)) or 1)),
+        itemEntry = asInt(getUInt(row, 1)),
+        bag = asInt(getUInt(row, 2)),
+        slot = asInt(getUInt(row, 3)),
+        isBag = isBag ~= nil,
+    }
+end
+
+local function processVaultDeposit(id, accountId, sourceGuid, itemGuid)
+    if isOnline(sourceGuid) then return failOperation(id, "Desconecta el personaje del juego para guardar objetos en el baúl.") end
+    local character = characterInfo(sourceGuid)
+    if not character then return failOperation(id, "El personaje ya no existe.") end
+    if character.accountId ~= accountId then return failOperation(id, "El personaje no pertenece a la cuenta.") end
+    local item = itemAtCharacter(sourceGuid, itemGuid)
+    if not item then return failOperation(id, "El objeto ya no está en el inventario del personaje.") end
+    if item.isBag then return failOperation(id, "No se pueden guardar bolsas equipadas en el baúl.") end
+    local settings = CharDBQuery("SELECT CAST(vault_capacity AS CHAR) AS cap FROM economy_settings WHERE id=1 LIMIT 1")
+    local capacity = settings and math.floor(tonumber(getText(settings, 0)) or 0) or 0
+    local countRow = CharDBQuery(string.format("SELECT COUNT(*) AS c FROM economy_vault_items WHERE account_id=%d", accountId))
+    local used = countRow and asInt(getUInt(countRow, 0)) or 0
+    if used >= capacity then return failOperation(id, "El baúl está lleno (" .. capacity .. " objetos).") end
+    local success, err = pcall(function()
+        CharDBQuery(string.format(
+            "INSERT INTO economy_vault_items (account_id, item_guid, item_entry, count, stored_by_guid) VALUES (%d, %d, %d, %d, %d)",
+            accountId, itemGuid, item.itemEntry, item.count, sourceGuid))
+        CharDBQuery(string.format("DELETE FROM character_inventory WHERE guid=%d AND item=%d", sourceGuid, itemGuid))
+    end)
+    if not success then
+        CharDBQuery(string.format("DELETE FROM economy_vault_items WHERE item_guid=%d AND account_id=%d AND stored_by_guid=%d", itemGuid, accountId, sourceGuid))
+        return failOperation(id, "No se pudo guardar el objeto en el baúl: " .. tostring(err))
+    end
+    completeOperation(id)
+    log(string.format("Baúl: objeto %d guardado por cuenta %d desde personaje %d", itemGuid, accountId, sourceGuid))
+end
+
+local function processVaultWithdraw(id, accountId, targetGuid, itemGuid)
+    if isOnline(targetGuid) then return failOperation(id, "Desconecta el personaje del juego para sacar objetos del baúl.") end
+    local character = characterInfo(targetGuid)
+    if not character then return failOperation(id, "El personaje ya no existe.") end
+    if character.accountId ~= accountId then return failOperation(id, "El personaje no pertenece a la cuenta.") end
+    local vaultRow = CharDBQuery(string.format("SELECT item_entry FROM economy_vault_items WHERE account_id=%d AND item_guid=%d LIMIT 1", accountId, itemGuid))
+    if not vaultRow then return failOperation(id, "El objeto ya no está en el baúl.") end
+    local slot = freeBackpackSlot(targetGuid)
+    if not slot then return failOperation(id, "La mochila del personaje está llena. Libera una ranura e inténtalo de nuevo.") end
+    local success, err = pcall(function()
+        CharDBQuery(string.format("INSERT INTO character_inventory (guid, bag, slot, item) VALUES (%d, 0, %d, %d)", targetGuid, slot, itemGuid))
+        CharDBQuery(string.format("DELETE FROM economy_vault_items WHERE account_id=%d AND item_guid=%d", accountId, itemGuid))
+    end)
+    if not success then
+        CharDBQuery(string.format("DELETE FROM character_inventory WHERE guid=%d AND item=%d", targetGuid, itemGuid))
+        return failOperation(id, "No se pudo entregar el objeto desde el baúl: " .. tostring(err))
+    end
+    completeOperation(id)
+    log(string.format("Baúl: objeto %d retirado por cuenta %d al personaje %d", itemGuid, accountId, targetGuid))
+end
+
+local function processItemTransfer(id, accountId, sourceGuid, targetGuid, itemGuid, fee)
+    if isOnline(sourceGuid) then return failOperation(id, "Desconecta el personaje emisor para transferir objetos.") end
+    if isOnline(targetGuid) then return failOperation(id, "El personaje destinatario debe estar desconectado para recibir el objeto.") end
+    local source = characterInfo(sourceGuid)
+    if not source or source.accountId ~= accountId then return failOperation(id, "El personaje emisor no pertenece a la cuenta.") end
+    local target = characterInfo(targetGuid)
+    if not target then return failOperation(id, "El personaje destinatario ya no existe.") end
+    local item = itemAtCharacter(sourceGuid, itemGuid)
+    if not item then return failOperation(id, "El objeto ya no está en el inventario del personaje emisor.") end
+    if item.isBag then return failOperation(id, "No se pueden transferir bolsas equipadas.") end
+    local targetSlot = freeBackpackSlot(targetGuid)
+    if not targetSlot then return failOperation(id, "La mochila del personaje destinatario está llena.") end
+    if source.money < fee then return failOperation(id, "No tienes oro suficiente para pagar la comisión de " .. fee .. " de cobre.") end
+    if fee > 0 then
+        CharDBQuery(string.format("UPDATE characters SET money = money - %d WHERE guid=%d AND money >= %d", fee, sourceGuid, fee))
+        local after = characterMoney(sourceGuid)
+        if after == nil or after > source.money - fee then
+            return failOperation(id, "No se pudo cobrar la comisión de transferencia.")
+        end
+    end
+    local success, err = pcall(function()
+        CharDBQuery(string.format("DELETE FROM character_inventory WHERE guid=%d AND item=%d", sourceGuid, itemGuid))
+        CharDBQuery(string.format("INSERT INTO character_inventory (guid, bag, slot, item) VALUES (%d, 0, %d, %d)", targetGuid, targetSlot, itemGuid))
+    end)
+    if not success then
+        CharDBQuery(string.format("DELETE FROM character_inventory WHERE guid=%d AND item=%d", targetGuid, itemGuid))
+        CharDBQuery(string.format("INSERT IGNORE INTO character_inventory (guid, bag, slot, item) VALUES (%d, %d, %d, %d)", sourceGuid, item.bag, item.slot, itemGuid))
+        if fee > 0 then CharDBQuery(string.format("UPDATE characters SET money = money + %d WHERE guid=%d", fee, sourceGuid)) end
+        return failOperation(id, "No se pudo transferir el objeto: " .. tostring(err))
+    end
+    if fee > 0 then
+        CharDBQuery(string.format(
+            "INSERT INTO economy_ledger (account_id, character_guid, kind, foc_delta, gold_delta, ref_id) VALUES (%d, %d, 'item_transfer_fee', 0, -%d, %d)",
+            accountId, sourceGuid, fee, id))
+    end
+    completeOperation(id)
+    log(string.format("Transferencia: objeto %d de %d a %d (comisión %d cobre)", itemGuid, sourceGuid, targetGuid, fee))
+end
+
+local function processGoldSend(id, accountId, sourceGuid, targetGuid, amount, fee)
+    local source = characterInfo(sourceGuid)
+    if not source or source.accountId ~= accountId then return failOperation(id, "El personaje emisor no pertenece a la cuenta.") end
+    local targetRow = CharDBQuery(string.format("SELECT CAST(name AS CHAR) AS name FROM characters WHERE guid=%d LIMIT 1", targetGuid))
+    if not targetRow then return failOperation(id, "El personaje destinatario ya no existe.") end
+    local total = amount + fee
+    if source.money < total then return failOperation(id, "No tienes oro suficiente para enviar " .. amount .. " más " .. fee .. " de comisión.") end
+    local player = source.player
+    if player then
+        player:ModifyMoney(-total)
+        if asInt(player:GetCoinage()) > source.money - total then
+            return failOperation(id, "No se pudo descontar el oro del personaje.")
+        end
+    else
+        CharDBQuery(string.format("UPDATE characters SET money = money - %d WHERE guid=%d AND money >= %d", total, sourceGuid, total))
+        local after = characterMoney(sourceGuid)
+        if after == nil or after > source.money - total then
+            return failOperation(id, "No se pudo descontar el oro del personaje.")
+        end
+    end
+    local okMail, mailErr = pcall(SendMail, "Oro enviado desde Forge of Azeroth", "Un jugador te ha enviado oro desde el launcher del reino.", targetGuid, sourceGuid, 41, 0, amount, 0)
+    if not okMail then
+        addGold(sourceGuid, player, total)
+        return failOperation(id, "No se pudo crear el correo del juego; se devolvió el oro. " .. tostring(mailErr))
+    end
+    if fee > 0 then
+        CharDBQuery(string.format(
+            "INSERT INTO economy_ledger (account_id, character_guid, kind, foc_delta, gold_delta, ref_id) VALUES (%d, %d, 'gold_send_fee', 0, -%d, %d)",
+            accountId, sourceGuid, fee, id))
+    end
+    completeOperation(id)
+    log(string.format("Envío de oro: %d cobre de %d a %d (comisión %d)", amount, sourceGuid, targetGuid, fee))
+end
+
 local function ProcessEconomyOperations()
     local ok, result = pcall(CharDBQuery,
-        "SELECT id, account_id, character_guid, kind, CAST(amount_foc AS CHAR) AS foc_text, CAST(amount_copper AS CHAR) AS copper_text " ..
+        "SELECT id, account_id, character_guid, target_guid, CAST(item_guid AS CHAR) AS item_text, kind, CAST(amount_foc AS CHAR) AS foc_text, CAST(amount_copper AS CHAR) AS copper_text, CAST(fee_copper AS CHAR) AS fee_text " ..
         "FROM economy_operations WHERE status='pending' ORDER BY id LIMIT " .. BATCH)
     if not ok or not result then return end
     local operations = {}
@@ -182,9 +332,12 @@ local function ProcessEconomyOperations()
             id = getUInt(result, 0),
             accountId = getUInt(result, 1),
             guid = getUInt(result, 2),
-            kind = getText(result, 3),
-            foc = math.floor(tonumber(getText(result, 4)) or 0),
-            copper = math.floor(tonumber(getText(result, 5)) or 0),
+            targetGuid = getUInt(result, 3),
+            itemGuid = math.floor(tonumber(getText(result, 4)) or 0),
+            kind = getText(result, 5),
+            foc = math.floor(tonumber(getText(result, 6)) or 0),
+            copper = math.floor(tonumber(getText(result, 7)) or 0),
+            fee = math.floor(tonumber(getText(result, 8)) or 0),
         }
     until not result:NextRow()
     for _, op in ipairs(operations) do
@@ -193,6 +346,14 @@ local function ProcessEconomyOperations()
                 processGoldToFoc(op.id, op.accountId, op.guid, op.copper, op.foc)
             elseif op.kind == "exchange_foc_to_gold" then
                 processFocToGold(op.id, op.accountId, op.guid, op.copper, op.foc)
+            elseif op.kind == "vault_deposit" then
+                processVaultDeposit(op.id, op.accountId, op.guid, op.itemGuid)
+            elseif op.kind == "vault_withdraw" then
+                processVaultWithdraw(op.id, op.accountId, op.targetGuid, op.itemGuid)
+            elseif op.kind == "item_transfer" then
+                processItemTransfer(op.id, op.accountId, op.guid, op.targetGuid, op.itemGuid, op.fee)
+            elseif op.kind == "gold_send" then
+                processGoldSend(op.id, op.accountId, op.guid, op.targetGuid, op.copper, op.fee)
             else
                 failOperation(op.id, "Tipo de operación económica no soportado.")
             end

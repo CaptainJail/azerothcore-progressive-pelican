@@ -4,6 +4,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import type {
   AuctionHouseResponse,
   InventoryResponse,
+  VaultResponse,
   Account,
   AdminEnrollResponse,
   AdminDashboard,
@@ -473,4 +474,24 @@ export async function getCharacterInventory(baseUrl: string, token: string, char
 export async function getAuctionHouse(baseUrl: string, token: string, query = ""): Promise<AuctionHouseResponse> {
   const search = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : "";
   return browserRequest<AuctionHouseResponse>(baseUrl, `/api/v1/auction-house${search}`, { headers: authHeaders(token) });
+}
+
+export async function getVault(baseUrl: string, token: string): Promise<VaultResponse> {
+  return browserRequest<VaultResponse>(baseUrl, "/api/v1/economy/vault", { headers: authHeaders(token) });
+}
+
+export async function depositToVault(baseUrl: string, token: string, characterGuid: number, itemGuid: number): Promise<{ id: number; status: string }> {
+  return browserRequest<{ id: number; status: string }>(baseUrl, "/api/v1/economy/vault/deposit", { method: "POST", headers: { ...authHeaders(token), "Content-Type": "application/json" }, body: JSON.stringify({ characterGuid, itemGuid }) });
+}
+
+export async function withdrawFromVault(baseUrl: string, token: string, characterGuid: number, itemGuid: number): Promise<{ id: number; status: string }> {
+  return browserRequest<{ id: number; status: string }>(baseUrl, "/api/v1/economy/vault/withdraw", { method: "POST", headers: { ...authHeaders(token), "Content-Type": "application/json" }, body: JSON.stringify({ characterGuid, itemGuid }) });
+}
+
+export async function transferItem(baseUrl: string, token: string, characterGuid: number, targetName: string, itemGuid: number): Promise<{ id: number; status: string; targetName: string; feeCopper: number }> {
+  return browserRequest(baseUrl, "/api/v1/economy/items/transfer", { method: "POST", headers: { ...authHeaders(token), "Content-Type": "application/json" }, body: JSON.stringify({ characterGuid, targetName, itemGuid }) });
+}
+
+export async function sendGold(baseUrl: string, token: string, characterGuid: number, targetName: string, amountCopper: number): Promise<{ id: number; status: string; targetName: string; feeCopper: number }> {
+  return browserRequest(baseUrl, "/api/v1/economy/gold/send", { method: "POST", headers: { ...authHeaders(token), "Content-Type": "application/json" }, body: JSON.stringify({ characterGuid, targetName, amountCopper }) });
 }

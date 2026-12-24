@@ -61,3 +61,11 @@
   .inventory-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
   .inventory-summary-actions { width: 100%; justify-content: space-between; }
 }
+
+.inventory-item-actions { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.35rem; }
+.inventory-item-actions button, .inventory-vault-button { padding: 0.25rem 0.45rem; border: 1px solid var(--line-ice); border-radius: var(--radius-sm); background: rgba(16, 30, 48, 0.75); color: var(--text); font-size: 0.61rem; }
+.inventory-item-actions button:hover:not(:disabled), .inventory-vault-button:hover:not(:disabled) { border-color: var(--line-strong); color: var(--gold-bright); }
+.inventory-item-actions button:disabled, .inventory-vault-button:disabled { opacity: 0.45; cursor: default; }
+.inventory-item-locked { color: var(--gold) !important; }
+.inventory-vault-button { margin-top: 0.35rem; width: 100%; }
+.economy-gold-send { display: grid; gap: 0.7rem; padding-bottom: 0.85rem; margin-bottom: 0.4rem; border-bottom: 1px solid var(--line-ice); }
