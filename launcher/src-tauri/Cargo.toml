@@ -1,8 +1,8 @@
 [package]
 name = "forja-launcher"
-version = "0.7.5"
-description = "Launcher de Forja del Reino"
-authors = ["Forja del Reino"]
+version = "0.8.0"
+description = "Launcher de Forge of Azeroth"
+authors = ["Forge of Azeroth"]
 edition = "2021"
 
 [build-dependencies]

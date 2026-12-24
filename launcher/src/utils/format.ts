@@ -46,6 +46,18 @@ export function formatEta(seconds: number | undefined): string {
   return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 }
 
+export function formatXp(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) return "0";
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(2)}M`;
+  if (value >= 10_000) return `${(value / 1000).toFixed(1)}k`;
+  return Math.floor(value).toLocaleString("es");
+}
+
+export function xpPercent(intoLevel: number, forNextLevel: number): number {
+  if (!Number.isFinite(forNextLevel) || forNextLevel <= 0) return 100;
+  return Math.max(0, Math.min(100, Math.round((Math.max(0, intoLevel) / forNextLevel) * 100)));
+}
+
 export function moneyParts(copperValue: number): { gold: number; silver: number; copper: number } {
   const copper = Math.max(0, Math.floor(Number.isFinite(copperValue) ? copperValue : 0));
   return { gold: Math.floor(copper / 10000), silver: Math.floor((copper % 10000) / 100), copper: copper % 100 };

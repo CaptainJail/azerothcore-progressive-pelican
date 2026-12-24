@@ -49,6 +49,11 @@ struct CharacterSummary {
     class_id: u8,
     online: bool,
     money: u64,
+    xp: u32,
+    #[serde(rename = "xpIntoLevel")]
+    xp_into_level: u32,
+    #[serde(rename = "xpForNextLevel")]
+    xp_for_next_level: u32,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -253,5 +258,5 @@ fn main() {
             viewer::viewer_stop
         ])
         .run(tauri::generate_context!())
-        .expect("error al iniciar Forja del Reino");
+        .expect("error al iniciar Forge of Azeroth");
 }

@@ -1,0 +1,88 @@
+name: Build and publish launcher
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "launcher/**"
+      - ".github/workflows/launcher-release.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            launcher/package-lock.json
+            launcher/src-tauri/resources/viewer/package-lock.json
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: launcher/src-tauri -> target
+
+      - name: Install launcher dependencies
+        working-directory: launcher
+        run: npm ci
+
+      - name: Install bundled viewer dependencies
+        working-directory: launcher/src-tauri/resources/viewer
+        run: npm ci --omit=dev
+
+      - name: Assign automatic release version
+        id: version
+        shell: pwsh
+        run: |
+          $confPath = 'launcher/src-tauri/tauri.conf.json'
+          $conf = Get-Content -LiteralPath $confPath -Raw | ConvertFrom-Json
+          $base = [version]$conf.version
+          $version = "$($base.Major).$($base.Minor).${{ github.run_number }}"
+          $conf.version = $version
+          $conf | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $confPath -Encoding utf8NoBOM
+          $pkgPath = 'launcher/package.json'
+          $pkg = Get-Content -LiteralPath $pkgPath -Raw | ConvertFrom-Json
+          $pkg.version = $version
+          $pkg | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $pkgPath -Encoding utf8NoBOM
+          $cargoPath = 'launcher/src-tauri/Cargo.toml'
+          $cargo = Get-Content -LiteralPath $cargoPath -Raw
+          $cargo = $cargo -replace '(?m)^version = "[^"]+"', ('version = "' + $version + '"')
+          Set-Content -LiteralPath $cargoPath -Value $cargo -Encoding utf8NoBOM
+          $constantsPath = 'launcher/src/constants.ts'
+          $constants = Get-Content -LiteralPath $constantsPath -Raw
+          $constants = $constants -replace 'APP_VERSION = "[^"]+"', ('APP_VERSION = "' + $version + '"')
+          Set-Content -LiteralPath $constantsPath -Value $constants -Encoding utf8NoBOM
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Building Forge of Azeroth $version"
+
+      - name: Build and publish signed release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: launcher
+          tagName: v__VERSION__
+          releaseName: "Forge of Azeroth __VERSION__"
+          releaseBody: "Launcher de Forge of Azeroth ${{ steps.version.outputs.version }}. Cambios de la rama main: ${{ github.sha }}"
+          releaseDraft: false
+          prerelease: false
+          includeUpdaterJson: true
+          updaterJsonPreferNsis: true
+          args: --bundles nsis

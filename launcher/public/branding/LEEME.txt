@@ -1,4 +1,4 @@
-PERSONALIZAR LA MARCA — Forja del Reino
+PERSONALIZAR LA MARCA — Forge of Azeroth
 ========================================
 
 Todo se edita en `src/branding.ts`.

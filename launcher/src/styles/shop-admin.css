@@ -63,6 +63,11 @@
 .character-pill-copy { display: grid; gap: 0.05rem; min-width: 0; line-height: 1.2; }
 .character-pill-copy strong { overflow: hidden; color: var(--text); font-size: 0.82rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .character-pill-copy small { color: var(--muted-2); font-size: 0.63rem; white-space: nowrap; }
+.character-pill-xp { display: flex; align-items: center; gap: 0.28rem; min-width: 0; }
+.character-xp-track { flex: none; width: 54px; height: 4px; overflow: hidden; border-radius: 999px; background: rgba(255, 255, 255, 0.09); }
+.character-xp-track > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--gold), var(--gold-bright)); }
+.character-pill-xp em { color: var(--muted); font-size: 0.56rem; font-style: normal; line-height: 1.1; white-space: nowrap; }
+.character-option-xp { color: var(--gold) !important; font-size: 0.58rem !important; }
 .character-pill-split { width: 1px; height: 24px; background: var(--line-ice); }
 .character-pill-gold { display: inline-flex; align-items: center; }
 .character-pill > svg { flex: none; color: var(--muted-2); transition: transform 160ms ease; }

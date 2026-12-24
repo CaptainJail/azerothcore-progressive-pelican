@@ -20,6 +20,34 @@ pub struct CharacterSummary {
     pub class_id: u8,
     pub online: bool,
     pub money: u64,
+    pub xp: u32,
+    #[serde(rename = "xpIntoLevel")]
+    pub xp_into_level: u32,
+    #[serde(rename = "xpForNextLevel")]
+    pub xp_for_next_level: u32,
+}
+
+const XP_FOR_LEVEL: [u32; 80] = [
+    0, 400, 900, 1400, 2100, 2800, 3600, 4500, 5400, 6500, 7600, 8700, 9800, 11000, 12300, 13600,
+    15000, 16400, 17800, 19300, 20800, 22400, 24000, 25500, 27200, 28900, 30500, 32200, 33900,
+    36300, 38800, 41600, 44600, 48000, 51400, 55000, 58700, 62400, 66200, 70200, 74300, 78500,
+    82800, 87100, 91600, 96300, 101000, 105800, 110700, 115700, 120900, 126100, 131500, 137000,
+    142500, 148200, 154000, 159900, 165800, 172000, 290000, 317000, 349000, 386000, 428000, 475000,
+    527000, 585000, 648000, 717000, 1523800, 1539600, 1555700, 1571800, 1587900, 1604200, 1620700,
+    1637400, 1653900, 1670800,
+];
+
+fn xp_progress(level: u8, xp: u32) -> (u32, u32) {
+    if level >= 80 {
+        return (0, 0);
+    }
+    let level_index = level as usize;
+    let mut base = 0_u32;
+    for previous in 1..level_index {
+        base = base.saturating_add(XP_FOR_LEVEL[previous]);
+    }
+    let needed = XP_FOR_LEVEL[level_index];
+    (xp.saturating_sub(base).min(needed), needed)
 }
 
 #[derive(FromRow)]
@@ -31,6 +59,7 @@ struct CharacterListRow {
     class: i64,
     online: i64,
     money: i64,
+    xp: i64,
 }
 
 #[derive(FromRow)]
@@ -289,6 +318,9 @@ fn summary_from_info(info: &CharacterInfo) -> CharacterSummary {
         class_id: info.class_id,
         online: info.online != 0,
         money: info.money,
+        xp: 0,
+        xp_into_level: 0,
+        xp_for_next_level: 0,
     }
 }
 
@@ -304,7 +336,8 @@ pub(crate) async fn characters(
          CAST(CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN s.race ELSE c.race END AS SIGNED) AS race, \
          CAST(CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN s.class ELSE c.class END AS SIGNED) AS class, \
          CAST(CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN 1 ELSE c.online END AS SIGNED) AS online, \
-         CAST(CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN s.money ELSE c.money END AS SIGNED) AS money \
+         CAST(CASE WHEN s.online = 1 AND s.updated_at >= UNIX_TIMESTAMP() - 12 THEN s.money ELSE c.money END AS SIGNED) AS money, \
+         CAST(c.xp AS SIGNED) AS xp \
          FROM characters c LEFT JOIN shop_character_state s ON s.guid = c.guid \
          WHERE c.account = ? ORDER BY c.level DESC, c.name ASC",
     )
@@ -314,14 +347,22 @@ pub(crate) async fn characters(
     .map_err(|error| ApiError::internal(format!("No se pudieron consultar los personajes: {error}")))?;
     Ok(Json(
         rows.into_iter()
-            .map(|row| CharacterSummary {
-                guid: row.guid,
-                name: row.name,
-                level: row.level.clamp(0, u8::MAX as i64) as u8,
-                race: row.race.clamp(0, u8::MAX as i64) as u8,
-                class_id: row.class.clamp(0, u8::MAX as i64) as u8,
-                online: row.online != 0,
-                money: row.money.max(0) as u64,
+            .map(|row| {
+                let level = row.level.clamp(0, u8::MAX as i64) as u8;
+                let xp = row.xp.max(0) as u32;
+                let (xp_into_level, xp_for_next_level) = xp_progress(level, xp);
+                CharacterSummary {
+                    guid: row.guid,
+                    name: row.name,
+                    level,
+                    race: row.race.clamp(0, u8::MAX as i64) as u8,
+                    class_id: row.class.clamp(0, u8::MAX as i64) as u8,
+                    online: row.online != 0,
+                    money: row.money.max(0) as u64,
+                    xp,
+                    xp_into_level,
+                    xp_for_next_level,
+                }
             })
             .collect(),
     ))

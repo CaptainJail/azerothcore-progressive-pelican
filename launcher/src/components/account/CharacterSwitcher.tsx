@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Users } from "lucide-react";
 import type { CharacterSummary } from "../../types";
 import { MoneyAmount } from "../ui/MoneyAmount";
+import { formatXp, xpPercent } from "../../utils/format";
 
 interface CharacterSwitcherProps {
   characters: CharacterSummary[] | null;
@@ -59,6 +60,14 @@ export function CharacterSwitcher({ characters, selectedGuid, loading, error, on
         <span className="character-pill-copy">
           <strong>{selected.name}</strong>
           <small>Nv. {selected.level} · {selected.online ? "En línea" : "Desconectado"}</small>
+          {selected.xpForNextLevel > 0 ? (
+            <span className="character-pill-xp" title={`XP para el siguiente nivel: ${selected.xpIntoLevel.toLocaleString("es")} / ${selected.xpForNextLevel.toLocaleString("es")}`}>
+              <span className="character-xp-track"><span style={{ width: `${xpPercent(selected.xpIntoLevel, selected.xpForNextLevel)}%` }} /></span>
+              <em>{formatXp(selected.xpIntoLevel)} / {formatXp(selected.xpForNextLevel)} XP</em>
+            </span>
+          ) : (
+            <span className="character-pill-xp max"><em>Nivel máximo</em></span>
+          )}
         </span>
         <span className="character-pill-split" aria-hidden="true" />
         <span className="character-pill-gold">
@@ -84,6 +93,7 @@ export function CharacterSwitcher({ characters, selectedGuid, loading, error, on
                 <span className="character-option-copy">
                   <strong>{character.name}</strong>
                   <small>Nv. {character.level} · {character.online ? "En línea" : "Desconectado"}</small>
+                  {character.xpForNextLevel > 0 && <small className="character-option-xp">XP {formatXp(character.xpIntoLevel)} / {formatXp(character.xpForNextLevel)}</small>}
                 </span>
                 <MoneyAmount copper={character.money} compact />
                 {active && <Check size={15} className="character-option-check" aria-hidden="true" />}

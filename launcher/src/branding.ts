@@ -36,7 +36,7 @@ export const BRANDING = {
   logo: {
     /** Icono principal de la aplicación; también se usa como favicon y logo de la interfaz. */
     src: "/app-icon.png" as string | null,
-    alt: "Icono de Forja del Reino",
+    alt: "Icono de Forge of Azeroth",
   },
   colors: {
     /** Fondo general de la aplicación. */

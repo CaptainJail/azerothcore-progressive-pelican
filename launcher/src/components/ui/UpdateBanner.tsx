@@ -14,7 +14,7 @@ export function UpdateBanner({ available, installing, version, notes, progress, 
     <div className={`update-banner${error ? " error" : ""}`} role="status" aria-live="polite">
       <span className="update-banner-icon">{error ? <AlertTriangle size={18} aria-hidden="true" /> : <Download size={18} aria-hidden="true" />}</span>
       <div className="update-banner-copy">
-        <strong>{installing ? `Instalando Forja del Reino ${version ?? ""}…` : error ? "No se pudo instalar la actualización" : `Nueva versión ${version ?? ""} disponible`}</strong>
+        <strong>{installing ? `Instalando Forge of Azeroth ${version ?? ""}…` : error ? "No se pudo instalar la actualización" : `Nueva versión ${version ?? ""} disponible`}</strong>
         {error ? <small>{error}</small> : installing ? <small>{progress > 0 ? `${progress}% descargado` : "Preparando descarga…"}</small> : notes ? <small>{notes.slice(0, 180)}</small> : <small>La actualización es firmada y se aplica al reiniciar el launcher.</small>}
         {installing && <div className="update-banner-track"><div style={{ width: `${progress}%` }} /></div>}
       </div>

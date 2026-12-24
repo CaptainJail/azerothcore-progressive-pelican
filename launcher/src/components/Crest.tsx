@@ -9,7 +9,7 @@ export function Crest({ className }: CrestProps) {
       className={className}
       viewBox="0 0 128 128"
       role="img"
-      aria-label="Sello de la Forja del Reino"
+      aria-label="Sello de Forge of Azeroth"
     >
       <defs>
         <linearGradient id="crestGold" x1="0" y1="0" x2="0.8" y2="1">

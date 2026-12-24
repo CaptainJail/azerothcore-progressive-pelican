@@ -39,6 +39,9 @@ export interface CharacterSummary {
   class: number;
   online: boolean;
   money: number;
+  xp: number;
+  xpIntoLevel: number;
+  xpForNextLevel: number;
 }
 
 export interface ShopRequirements {

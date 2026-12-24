@@ -26,7 +26,7 @@ export function HomeSection({ account, health, healthError, realm, gamePath, gam
         <HeroPanel account={account} gamePath={gamePath} gameStatus={gameStatus} launching={launching} onPlay={onPlay} onChooseFolder={onChooseFolder} onNavigate={onNavigate} />
         <aside className="home-side" aria-label="Estado del reino y cuenta">
           <div className="home-side-head">
-            <h2>La forja, de un vistazo</h2>
+            <h2>Forge of Azeroth, de un vistazo</h2>
             <span className="small-muted">{health?.realm ? `${health.realm} · ${GAME_LABEL}` : GAME_LABEL}</span>
           </div>
           <StatsGrid health={health} healthError={healthError} realm={realm} gamePath={gamePath} />

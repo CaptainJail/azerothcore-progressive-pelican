@@ -95,7 +95,7 @@ fn http_client() -> &'static Client {
             .connect_timeout(Duration::from_secs(12))
             // Las descargas del cliente pueden tardar; el progreso y la cancelación de la ventana las cortan.
             .timeout(Duration::from_secs(6 * 60 * 60))
-            .user_agent("ForjaDelReinoLauncher/0.2.0")
+            .user_agent("ForgeOfAzerothLauncher/0.8.0")
             .build()
             .expect("no se pudo crear el cliente HTTP de distribución")
     })
@@ -732,7 +732,7 @@ pub async fn update_game(app: &AppHandle, base_url: &str, profile: &str, target_
     let root = PathBuf::from(target_dir);
     ensure_writable_directory(&root).await?;
     let Some(mut state) = local_state(target_dir).await? else {
-        return Err("Esta carpeta aún no tiene una instalación de Forja del Reino. Usa «Instalar o reparar juego» primero.".to_string());
+        return Err("Esta carpeta aún no tiene una instalación de Forge of Azeroth. Usa «Instalar o reparar juego» primero.".to_string());
     };
     if state.profile != profile {
         return Err(format!("La carpeta contiene una instalación del perfil {} y no de {profile}.", state.profile));
