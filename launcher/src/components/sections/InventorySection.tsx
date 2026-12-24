@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { AlertTriangle, Archive, Backpack, Check, Clock, Coins, LoaderCircle, RefreshCw, Search, ShoppingCart } from "lucide-react";
 import type { AuctionHouseItem, AuctionHouseResponse, CharacterSummary, InventoryItem, InventoryResponse, VaultResponse } from "../../types";
-import { depositToVault, getAuctionHouse, getCharacterInventory, getVault, transferItem, withdrawFromVault } from "../../api";
+import { depositToVault, getAuctionHouse, getCharacterInventory, getVault, getViewerStatus, transferItem, withdrawFromVault } from "../../api";
 import { errorMessage, formatMoney } from "../../utils/format";
 import { Panel } from "../ui/Panel";
 import { Button } from "../ui/Button";
@@ -11,6 +11,7 @@ interface InventorySectionProps {
   apiUrl: string;
   token: string;
   selectedCharacter: CharacterSummary | null;
+  gamePath: string;
 }
 
 const LOCATIONS = ["Todo", "Equipo", "Mochila", "Bolsa", "Banco", "Llavero"];
@@ -31,7 +32,7 @@ function houseName(houseId: number): string {
 }
 
 /** Inventario de solo lectura del personaje y espejo de la Casa de Subastas. */
-export function InventorySection({ apiUrl, token, selectedCharacter }: InventorySectionProps) {
+export function InventorySection({ apiUrl, token, selectedCharacter, gamePath }: InventorySectionProps) {
   const [tab, setTab] = useState<"inventory" | "vault" | "auctions">("inventory");
   const [inventory, setInventory] = useState<InventoryResponse | null>(null);
   const [auctions, setAuctions] = useState<AuctionHouseResponse | null>(null);
@@ -44,6 +45,22 @@ export function InventorySection({ apiUrl, token, selectedCharacter }: Inventory
   const [vault, setVault] = useState<VaultResponse | null>(null);
   const [actionBusy, setActionBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [iconBase, setIconBase] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    if (!gamePath) { setIconBase(null); return; }
+    void getViewerStatus(gamePath).then((status) => {
+      if (active && status.state === "ready" && status.baseUrl) setIconBase(status.baseUrl);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [gamePath]);
+
+  function iconSrc(raw?: string | null): string | null {
+    if (!iconBase || !raw) return null;
+    const clean = raw.replace(/\\/g, "/").split("/").pop()?.replace(/\.blp$/i, "").trim();
+    return clean ? `${iconBase}/icons/${encodeURIComponent(clean)}.png` : null;
+  }
 
   const loadVault = useCallback(async () => {
     try {
@@ -177,7 +194,7 @@ export function InventorySection({ apiUrl, token, selectedCharacter }: Inventory
                 <div className="inventory-grid">
                   {visibleItems.map((item: InventoryItem) => (
                     <Panel key={item.itemGuid} className={`inventory-item quality-${item.quality}`}>
-                      <div className="inventory-item-head"><span className="inventory-item-badge">{item.itemLevel > 0 ? item.itemLevel : item.itemEntry}</span><span className="inventory-item-location">{item.location}</span></div>
+                      <div className="inventory-item-head">{iconSrc(item.icon) ? <img className="inventory-item-icon" src={iconSrc(item.icon)!} alt="" loading="lazy" /> : <span className="inventory-item-badge">{item.itemLevel > 0 ? item.itemLevel : item.itemEntry}</span>}<span className="inventory-item-location">{item.location}</span></div>
                       <strong title={item.name}>{item.name}</strong>
                       <p>{QUALITY_NAMES[item.quality] ?? "Común"}{item.count > 1 ? ` · x${item.count}` : ""}</p>
                       <small>#{item.itemEntry} · ranura {item.slot}{item.bag ? ` (bolsa ${item.bag})` : ""}</small>
@@ -215,7 +232,7 @@ export function InventorySection({ apiUrl, token, selectedCharacter }: Inventory
             <div className="inventory-grid">
               {vault.items.map((item) => (
                 <Panel key={item.itemGuid} className={`inventory-item quality-${item.quality}`}>
-                  <div className="inventory-item-head"><span className="inventory-item-badge">{item.itemLevel > 0 ? item.itemLevel : item.itemEntry}</span><span className="inventory-item-location">Baúl</span></div>
+                  <div className="inventory-item-head">{iconSrc(item.icon) ? <img className="inventory-item-icon" src={iconSrc(item.icon)!} alt="" loading="lazy" /> : <span className="inventory-item-badge">{item.itemLevel > 0 ? item.itemLevel : item.itemEntry}</span>}<span className="inventory-item-location">Baúl</span></div>
                   <strong title={item.name}>{item.name}</strong>
                   <p>{item.count > 1 ? `x${item.count} · ` : ""}#{item.itemEntry}</p>
                   <button type="button" className="inventory-vault-button" disabled={actionBusy !== null || !selectedCharacter || selectedCharacter.online} onClick={() => void handleWithdraw(item)}>{actionBusy === `withdraw-${item.itemGuid}` ? "Retirando…" : selectedCharacter ? `Retirar a ${selectedCharacter.name}` : "Selecciona un personaje"}</button>

@@ -90,7 +90,7 @@ export function AppShell({ session, apiUrl, health, healthError, realm, gamePath
           {section === "patches" && <GameSection gamePath={gamePath} apiUrl={apiUrl} onChooseFolder={onChooseFolder} onNavigate={setSection} onGameChanged={() => void refreshGameStatus()} />}
           {section === "shop" && shopEnabled && <ShopSection apiUrl={apiUrl} token={session.token} gamePath={gamePath} selectedCharacter={selectedCharacter} onRefreshCharacters={() => reloadCharacters()} />}
           {section === "economy" && <EconomySection apiUrl={apiUrl} token={session.token} selectedCharacter={selectedCharacter} onRefreshCharacters={() => reloadCharacters()} />}
-          {section === "inventory" && <InventorySection apiUrl={apiUrl} token={session.token} selectedCharacter={selectedCharacter} />}
+          {section === "inventory" && <InventorySection apiUrl={apiUrl} token={session.token} selectedCharacter={selectedCharacter} gamePath={gamePath} />}
           {section === "account" && <AccountSection apiUrl={apiUrl} session={session} characters={characters} loading={charactersLoading} error={charactersError} onReload={() => void reloadCharacters()} onLogout={onLogout} />}
           {section === "admin" && <AdminSection apiUrl={apiUrl} token={session.token} permissions={permissions} onRefreshPermissions={() => void refreshPermissions()} />}
           {section === "settings" && (

@@ -1,5 +1,6 @@
 import http from 'node:http';
 import { createMiddleware } from './node_modules/@roboto_/wotlk-viewer-server/dist/index.js';
+import { createIconProvider } from './icons.mjs';
 
 const [clientDir, portText] = process.argv.slice(2);
 const port = Number(portText || 17893);
@@ -10,7 +11,28 @@ if (!clientDir) {
 
 try {
   const middleware = await createMiddleware({ clientDir });
-  const server = http.createServer((request, response) => middleware(request, response));
+  const iconPng = await createIconProvider(clientDir);
+  const server = http.createServer(async (request, response) => {
+    const pathname = new URL(request.url || '/', 'http://127.0.0.1').pathname;
+    if (pathname.startsWith('/icons/')) {
+      const raw = decodeURIComponent(pathname.slice('/icons/'.length)).replace(/\.png$/i, '');
+      try {
+        const png = /^[a-zA-Z0-9_]{1,80}$/.test(raw) ? await iconPng(raw) : null;
+        if (png) {
+          response.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': png.length, 'Cache-Control': 'public, max-age=86400', 'Access-Control-Allow-Origin': '*' });
+          response.end(png);
+        } else {
+          response.writeHead(404, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          response.end('{"error":"icono no encontrado"}');
+        }
+      } catch {
+        response.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+        response.end('{"error":"icono no disponible"}');
+      }
+      return;
+    }
+    middleware(request, response);
+  });
   server.on('error', (error) => {
     console.error('[forja-viewer] error de servidor:', error.message);
     process.exit(1);

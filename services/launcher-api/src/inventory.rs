@@ -33,6 +33,7 @@ struct TemplateRow {
     name: String,
     quality: i64,
     item_level: i64,
+    icon: Option<String>,
 }
 
 #[derive(Clone)]
@@ -40,6 +41,7 @@ pub(crate) struct TemplateInfo {
     pub(crate) name: String,
     pub(crate) quality: u8,
     pub(crate) item_level: u16,
+    pub(crate) icon: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -51,16 +53,17 @@ struct InventoryItem {
     bag: u32,
     slot: u32,
     location: String,
-    pub(crate) name: String,
-    pub(crate) quality: u8,
-    pub(crate) item_level: u16,
+    name: String,
+    quality: u8,
+    item_level: u16,
+    icon: Option<String>,
     known: bool,
 }
 
 #[derive(FromRow)]
 struct OwnedCharacter {
     guid: u32,
-    pub(crate) name: String,
+    name: String,
 }
 
 async fn owned_character(
@@ -94,7 +97,7 @@ pub(crate) async fn templates(
     };
     let placeholders = vec!["?"; entries.len()].join(",");
     let sql = format!(
-        "SELECT entry, name, CAST(quality AS SIGNED) AS quality, CAST(ItemLevel AS SIGNED) AS item_level FROM item_template WHERE entry IN ({placeholders})"
+        "SELECT t.entry AS entry, t.name AS name, CAST(t.quality AS SIGNED) AS quality, CAST(t.ItemLevel AS SIGNED) AS item_level, d.InventoryIcon_1 AS icon FROM item_template t LEFT JOIN itemdisplayinfo_dbc d ON d.ID = t.displayid WHERE t.entry IN ({placeholders})"
     );
     let mut query = sqlx::query_as::<_, TemplateRow>(&sql);
     for entry in entries {
@@ -113,6 +116,7 @@ pub(crate) async fn templates(
                     name: row.name,
                     quality: row.quality.clamp(0, 6) as u8,
                     item_level: row.item_level.clamp(0, u16::MAX as i64) as u16,
+                    icon: row.icon,
                 },
             )
         })
@@ -183,6 +187,7 @@ pub(crate) async fn inventory(
                     .unwrap_or_else(|| format!("Objeto #{}", row.item_entry)),
                 quality: template.map(|value| value.quality).unwrap_or(0),
                 item_level: template.map(|value| value.item_level).unwrap_or(0),
+                icon: template.and_then(|value| value.icon.clone()),
                 known: template.is_some(),
             }
         })

@@ -69,3 +69,6 @@
 .inventory-item-locked { color: var(--gold) !important; }
 .inventory-vault-button { margin-top: 0.35rem; width: 100%; }
 .economy-gold-send { display: grid; gap: 0.7rem; padding-bottom: 0.85rem; margin-bottom: 0.4rem; border-bottom: 1px solid var(--line-ice); }
+
+.inventory-item-icon { width: 40px; height: 40px; border: 1px solid var(--line-ice); border-radius: 6px; object-fit: cover; background: #08101c; }
+

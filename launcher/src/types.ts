@@ -147,6 +147,7 @@ export interface InventoryItem {
   name: string;
   quality: number;
   itemLevel: number;
+  icon?: string | null;
   known: boolean;
 }
 
@@ -184,6 +185,7 @@ export interface VaultItem {
   name: string;
   quality: number;
   itemLevel: number;
+  icon?: string | null;
   storedByGuid: number;
   storedAt: number;
 }
