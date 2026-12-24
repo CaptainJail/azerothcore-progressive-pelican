@@ -17,7 +17,9 @@ try {
     if (pathname.startsWith('/icons/')) {
       const raw = decodeURIComponent(pathname.slice('/icons/'.length)).replace(/\.png$/i, '');
       try {
-        const png = /^[a-zA-Z0-9_]{1,80}$/.test(raw) ? await iconPng(raw) : null;
+        const png = /^display\\/[0-9]{1,10}$/.test(raw)
+          ? await iconPng.byDisplayId(raw.slice('display/'.length))
+          : /^[a-zA-Z0-9_]{1,80}$/.test(raw) ? await iconPng(raw) : null;
         if (png) {
           response.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': png.length, 'Cache-Control': 'public, max-age=86400', 'Access-Control-Allow-Origin': '*' });
           response.end(png);

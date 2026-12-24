@@ -61,6 +61,9 @@ export function InventorySection({ apiUrl, token, selectedCharacter, gamePath }:
     const clean = raw.replace(/\\/g, "/").split("/").pop()?.replace(/\.blp$/i, "").trim();
     return clean ? `${iconBase}/icons/${encodeURIComponent(clean)}.png` : null;
   }
+  function displayIconSrc(displayId?: number): string | null {
+    return iconBase && displayId && displayId > 0 ? `${iconBase}/icons/display/${displayId}.png` : null;
+  }
 
   const loadVault = useCallback(async () => {
     try {
@@ -194,7 +197,7 @@ export function InventorySection({ apiUrl, token, selectedCharacter, gamePath }:
                 <div className="inventory-grid">
                   {visibleItems.map((item: InventoryItem) => (
                     <Panel key={item.itemGuid} className={`inventory-item quality-${item.quality}`}>
-                      <div className="inventory-item-head">{iconSrc(item.icon) ? <img className="inventory-item-icon" src={iconSrc(item.icon)!} alt="" loading="lazy" /> : <span className="inventory-item-badge">{item.itemLevel > 0 ? item.itemLevel : item.itemEntry}</span>}<span className="inventory-item-location">{item.location}</span></div>
+                      <div className="inventory-item-head">{displayIconSrc(item.displayId) ? <img className="inventory-item-icon" src={displayIconSrc(item.displayId)!} alt="" loading="lazy" /> : <span className="inventory-item-badge">{item.itemLevel > 0 ? item.itemLevel : item.itemEntry}</span>}<span className="inventory-item-location">{item.location}</span></div>
                       <strong title={item.name}>{item.name}</strong>
                       <p>{QUALITY_NAMES[item.quality] ?? "Común"}{item.count > 1 ? ` · x${item.count}` : ""}</p>
                       <small>#{item.itemEntry} · ranura {item.slot}{item.bag ? ` (bolsa ${item.bag})` : ""}</small>
@@ -232,7 +235,7 @@ export function InventorySection({ apiUrl, token, selectedCharacter, gamePath }:
             <div className="inventory-grid">
               {vault.items.map((item) => (
                 <Panel key={item.itemGuid} className={`inventory-item quality-${item.quality}`}>
-                  <div className="inventory-item-head">{iconSrc(item.icon) ? <img className="inventory-item-icon" src={iconSrc(item.icon)!} alt="" loading="lazy" /> : <span className="inventory-item-badge">{item.itemLevel > 0 ? item.itemLevel : item.itemEntry}</span>}<span className="inventory-item-location">Baúl</span></div>
+                  <div className="inventory-item-head">{displayIconSrc(item.displayId) ? <img className="inventory-item-icon" src={displayIconSrc(item.displayId)!} alt="" loading="lazy" /> : <span className="inventory-item-badge">{item.itemLevel > 0 ? item.itemLevel : item.itemEntry}</span>}<span className="inventory-item-location">Baúl</span></div>
                   <strong title={item.name}>{item.name}</strong>
                   <p>{item.count > 1 ? `x${item.count} · ` : ""}#{item.itemEntry}</p>
                   <button type="button" className="inventory-vault-button" disabled={actionBusy !== null || !selectedCharacter || selectedCharacter.online} onClick={() => void handleWithdraw(item)}>{actionBusy === `withdraw-${item.itemGuid}` ? "Retirando…" : selectedCharacter ? `Retirar a ${selectedCharacter.name}` : "Selecciona un personaje"}</button>

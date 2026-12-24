@@ -552,7 +552,7 @@ pub(crate) async fn vault(
             "name": template.map(|value| value.name.clone()).unwrap_or_else(|| format!("Objeto #{}", row.item_entry)),
             "quality": template.map(|value| value.quality).unwrap_or(0),
             "itemLevel": template.map(|value| value.item_level).unwrap_or(0),
-            "icon": template.and_then(|value| value.icon.clone()),
+            "displayId": template.map(|value| value.display_id).unwrap_or(0),
             "storedByGuid": row.stored_by_guid,
             "storedAt": row.stored_at.max(0) as u64,
         })

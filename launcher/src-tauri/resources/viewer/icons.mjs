@@ -104,7 +104,7 @@ export async function createIconProvider(cacheDir) {
     }
     return null;
   }
-  return async function iconPng(rawName) {
+  async function iconPng(rawName) {
     const name = normalizeIconName(rawName);
     if (!name) return null;
     const pngPath = join(iconCache, `${name}.png`);
@@ -119,5 +119,47 @@ export async function createIconProvider(cacheDir) {
     } catch {
       return null;
     }
+  }
+  let displayPromise = null;
+  async function displayIcons() {
+    if (displayPromise) return displayPromise;
+    displayPromise = (async () => {
+      const map = new Map();
+      if (!clientDir || !existsSync(join(clientDir, 'Data'))) return map;
+      try {
+        const chain = await archiveChain(join(clientDir, 'Data'), locale);
+        for (const entry of chain) {
+          try {
+            const archive = await getArchive(entry.path);
+            const buf = await archive.read('DBFilesClient\\ItemDisplayInfo.dbc').catch(() => null);
+            if (!buf || buf.length < 20 || buf.toString('ascii', 0, 4) !== 'WDBC') continue;
+            const records = buf.readUInt32LE(4);
+            const fields = buf.readUInt32LE(8);
+            const stringSize = buf.readUInt32LE(16);
+            if (fields <= 5 || records === 0) continue;
+            const strings = 20 + records * fields * 4;
+            for (let i = 0; i < records; i += 1) {
+              const id = buf.readUInt32LE(20 + (i * fields) * 4);
+              const offset = buf.readUInt32LE(20 + (i * fields + 5) * 4);
+              if (offset >= stringSize) continue;
+              const end = buf.indexOf(0, strings + offset);
+              const value = buf.toString('latin1', strings + offset, end < 0 ? strings + stringSize : end);
+              if (value) map.set(id, value);
+            }
+            break;
+          } catch { /* probar siguiente archivo del cliente */ }
+        }
+      } catch { /* sin DBC: se usará el respaldo visual del launcher */ }
+      return map;
+    })();
+    return displayPromise;
+  }
+  iconPng.byDisplayId = async (displayId) => {
+    const id = Number(displayId);
+    if (!Number.isInteger(id) || id <= 0) return null;
+    const icons = await displayIcons();
+    const name = icons.get(id);
+    return name ? iconPng(name) : null;
   };
+  return iconPng;
 }

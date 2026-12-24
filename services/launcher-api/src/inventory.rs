@@ -33,7 +33,7 @@ struct TemplateRow {
     name: String,
     quality: i64,
     item_level: i64,
-    icon: Option<String>,
+    display_id: i64,
 }
 
 #[derive(Clone)]
@@ -41,7 +41,7 @@ pub(crate) struct TemplateInfo {
     pub(crate) name: String,
     pub(crate) quality: u8,
     pub(crate) item_level: u16,
-    pub(crate) icon: Option<String>,
+    pub(crate) display_id: u32,
 }
 
 #[derive(Serialize)]
@@ -56,7 +56,7 @@ struct InventoryItem {
     name: String,
     quality: u8,
     item_level: u16,
-    icon: Option<String>,
+    display_id: u32,
     known: bool,
 }
 
@@ -97,7 +97,7 @@ pub(crate) async fn templates(
     };
     let placeholders = vec!["?"; entries.len()].join(",");
     let sql = format!(
-        "SELECT t.entry AS entry, t.name AS name, CAST(t.quality AS SIGNED) AS quality, CAST(t.ItemLevel AS SIGNED) AS item_level, d.InventoryIcon_1 AS icon FROM item_template t LEFT JOIN itemdisplayinfo_dbc d ON d.ID = t.displayid WHERE t.entry IN ({placeholders})"
+        "SELECT t.entry AS entry, t.name AS name, CAST(t.quality AS SIGNED) AS quality, CAST(t.ItemLevel AS SIGNED) AS item_level, CAST(t.displayid AS SIGNED) AS display_id FROM item_template t WHERE t.entry IN ({placeholders})"
     );
     let mut query = sqlx::query_as::<_, TemplateRow>(&sql);
     for entry in entries {
@@ -116,7 +116,7 @@ pub(crate) async fn templates(
                     name: row.name,
                     quality: row.quality.clamp(0, 6) as u8,
                     item_level: row.item_level.clamp(0, u16::MAX as i64) as u16,
-                    icon: row.icon,
+                    display_id: row.display_id.max(0) as u32,
                 },
             )
         })
@@ -187,7 +187,7 @@ pub(crate) async fn inventory(
                     .unwrap_or_else(|| format!("Objeto #{}", row.item_entry)),
                 quality: template.map(|value| value.quality).unwrap_or(0),
                 item_level: template.map(|value| value.item_level).unwrap_or(0),
-                icon: template.and_then(|value| value.icon.clone()),
+                display_id: template.map(|value| value.display_id).unwrap_or(0),
                 known: template.is_some(),
             }
         })
