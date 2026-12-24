@@ -41,13 +41,8 @@ fn xp_progress(level: u8, xp: u32) -> (u32, u32) {
     if level >= 80 {
         return (0, 0);
     }
-    let level_index = level as usize;
-    let mut base = 0_u32;
-    for previous in 1..level_index {
-        base = base.saturating_add(XP_FOR_LEVEL[previous]);
-    }
-    let needed = XP_FOR_LEVEL[level_index];
-    (xp.saturating_sub(base).min(needed), needed)
+    let needed = XP_FOR_LEVEL[level as usize];
+    (xp.min(needed), needed)
 }
 
 #[derive(FromRow)]
