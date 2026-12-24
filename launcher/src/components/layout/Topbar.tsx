@@ -1,5 +1,6 @@
-import { Settings } from "lucide-react";
+import { Sparkles, Settings, LoaderCircle, AlertTriangle } from "lucide-react";
 import type { CharacterSummary, Health, Section } from "../../types";
+import type { PortraitStatus } from "../../hooks/useCharacterPortrait";
 import { SECTION_META, SERVER_NAME } from "../../constants";
 import { Button } from "../ui/Button";
 import { StatusBadge } from "../ui/StatusBadge";
@@ -15,11 +16,19 @@ interface TopbarProps {
   charactersError: string | null;
   selectedGuid: number | null;
   onSelectCharacter: (guid: number) => void;
+  avatarUrl: string | null;
+  portraitStatus: PortraitStatus;
+  portraitMessage: string | null;
+  onGeneratePortrait: () => void;
 }
 
 /** Cabecera del área principal: ubicación actual, estado y acceso a ajustes. */
-export function Topbar({ section, health, healthError, onOpenSettings, characters, charactersLoading, charactersError, selectedGuid, onSelectCharacter }: TopbarProps) {
+export function Topbar({ section, health, healthError, onOpenSettings, characters, charactersLoading, charactersError, selectedGuid, onSelectCharacter, avatarUrl, portraitStatus, portraitMessage, onGeneratePortrait }: TopbarProps) {
   const meta = SECTION_META[section];
+  const portraitBusy = portraitStatus === "loading" || portraitStatus === "preparing" || portraitStatus === "generating";
+  const portraitLabel = portraitBusy
+    ? portraitStatus === "preparing" ? "Preparando modelos…" : portraitStatus === "generating" ? "Renderizando retrato…" : "Preparando retrato…"
+    : avatarUrl ? "Retrato 3D" : "Crear retrato 3D";
   return (
     <header className="topbar">
       <div className="topbar-crumb">
@@ -28,13 +37,24 @@ export function Topbar({ section, health, healthError, onOpenSettings, character
         <span className="topbar-section">{meta.label}</span>
       </div>
       <div className="topbar-actions">
-        <CharacterSwitcher characters={characters} selectedGuid={selectedGuid} loading={charactersLoading} error={charactersError} onSelect={onSelectCharacter} />
+        <CharacterSwitcher characters={characters} selectedGuid={selectedGuid} loading={charactersLoading} error={charactersError} onSelect={onSelectCharacter} avatarUrl={avatarUrl} />
         {/* El estado del reino vive en la barra lateral; aquí solo asoma si hay un problema. */}
         {!health?.ok && (
           <div className="topbar-status">
             <StatusBadge state={healthError ? "offline" : "pending"} label={healthError ? "Servidor sin conexión" : "Conectando"} />
           </div>
         )}
+        <button
+          type="button"
+          className={`portrait-button${avatarUrl ? " has-avatar" : ""}${portraitStatus === "error" ? " error" : ""}`}
+          onClick={onGeneratePortrait}
+          disabled={portraitBusy || !selectedGuid}
+          title={portraitMessage || (avatarUrl ? "Regenerar retrato 3D del personaje" : "Crear un retrato 3D cacheado del personaje seleccionado")}
+          aria-label={portraitLabel}
+        >
+          {portraitBusy ? <LoaderCircle size={18} className="spin" aria-hidden="true" /> : portraitStatus === "error" ? <AlertTriangle size={18} aria-hidden="true" /> : avatarUrl ? <img src={avatarUrl} alt="" /> : <Sparkles size={18} aria-hidden="true" />}
+          <span>{portraitLabel}</span>
+        </button>
         <Button variant="icon" icon={<Settings size={18} aria-hidden="true" />} title="Abrir ajustes" aria-label="Abrir ajustes" onClick={onOpenSettings} />
       </div>
     </header>

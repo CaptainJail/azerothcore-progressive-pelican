@@ -29,6 +29,7 @@ use wow_srp::{
 };
 
 mod admin;
+mod appearance;
 mod distribution;
 mod friends;
 mod shop;
@@ -913,6 +914,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             post(admin_password_reset_code),
         )
         .route("/api/v1/characters", get(shop::characters))
+        .route("/api/v1/characters/{guid}/appearance", get(appearance::get))
         .route("/api/v1/friends", get(friends::list))
         .route(
             "/api/v1/friends/messages",

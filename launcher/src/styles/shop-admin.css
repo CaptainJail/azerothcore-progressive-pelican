@@ -383,18 +383,27 @@
 .ui-error-stack { max-width: 100%; margin: 0 0 0.7rem; padding: 0.55rem 0.65rem; overflow-x: auto; border: 1px solid var(--line-ice); border-radius: var(--radius-sm); background: rgba(4, 8, 14, 0.7); color: var(--muted); font-family: var(--font-mono); font-size: 0.68rem; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ui-error-actions { display: flex; flex-wrap: wrap; gap: 0.45rem; }
 
-/* Amigos de WoW ------------------------------------------------------------ */
+/* Layout principal: sidebar + contenido + amigos -------------------------- */
 
-.friends-dock { position: fixed; top: 78px; right: 12px; z-index: 25; display: flex; flex-direction: column; align-items: flex-end; gap: 0.4rem; max-width: calc(100vw - 24px); }
-.friends-toggle { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 34px; padding: 0.35rem 0.6rem; border: 1px solid var(--line-ice); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--ink) 88%, transparent); color: var(--text); font-size: 0.72rem; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3); backdrop-filter: blur(10px); }
+.app-shell { grid-template-columns: 116px minmax(0, 1fr) auto; }
+.topbar-actions { flex-wrap: nowrap; gap: 0.45rem; }
+.topbar .character-switcher { min-width: 0; }
+
+/* Amigos de WoW: tercera columna, colapsable a rail ---------------------- */
+
+.friends-dock { position: sticky; top: 0; align-self: start; display: flex; flex-direction: column; gap: 0.55rem; width: 46px; height: 100dvh; padding: 0.85rem 0.4rem; overflow: hidden; border-left: 1px solid color-mix(in srgb, var(--ice) 12%, transparent); background: linear-gradient(180deg, rgba(8, 14, 24, 0.93), rgba(4, 8, 14, 0.97)); box-shadow: -10px 0 30px rgba(0, 0, 0, 0.22); backdrop-filter: blur(14px); transition: width 180ms ease, padding 180ms ease; z-index: 4; }
+.friends-dock.open { width: 312px; padding: 0.85rem 0.65rem; }
+.friends-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; flex: none; width: 100%; min-height: 36px; padding: 0.35rem 0.5rem; border: 1px solid var(--line-ice); border-radius: var(--radius-sm); background: rgba(18, 31, 48, 0.8); color: var(--text); font-size: 0.72rem; white-space: nowrap; }
 .friends-toggle:hover { border-color: var(--line-strong); color: var(--gold-bright); }
+.friends-dock.open .friends-toggle { justify-content: flex-start; }
+.friends-dock:not(.open) .friends-toggle span { display: none; }
 .friends-toggle em { display: inline-grid; place-items: center; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; background: var(--success); color: #06110b; font-size: 0.62rem; font-style: normal; font-weight: 700; }
-.friends-panel { display: flex; flex-direction: column; width: 312px; max-height: calc(100dvh - 128px); overflow: hidden; border: 1px solid var(--line-ice); border-radius: var(--radius-md); background: linear-gradient(180deg, rgba(13, 24, 39, 0.98), rgba(6, 11, 19, 0.98)); box-shadow: 0 16px 38px rgba(0, 0, 0, 0.42); }
+.friends-panel { display: flex; flex-direction: column; flex: 1; min-height: 0; width: 100%; overflow: hidden; border: 1px solid var(--line-ice); border-radius: var(--radius-md); background: linear-gradient(180deg, rgba(13, 24, 39, 0.98), rgba(6, 11, 19, 0.98)); }
 .friends-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 0.5rem; padding: 0.75rem 0.8rem 0.55rem; border-bottom: 1px solid var(--line-ice); }
 .friends-heading .eyebrow { margin: 0 0 0.15rem; font-size: 0.58rem; }
 .friends-heading h3 { display: flex; align-items: center; gap: 0.35rem; margin: 0; font-family: var(--font-display); font-size: 1.15rem; font-weight: 400; }
 .friends-count { color: var(--muted); font-size: 0.62rem; white-space: nowrap; }
-.friends-list { display: flex; flex-direction: column; gap: 0.25rem; max-height: 215px; overflow-y: auto; padding: 0.5rem; border-bottom: 1px solid var(--line-ice); }
+.friends-list { display: flex; flex-direction: column; gap: 0.25rem; flex: none; max-height: 215px; overflow-y: auto; padding: 0.5rem; border-bottom: 1px solid var(--line-ice); }
 .friend-row { display: flex; align-items: center; gap: 0.45rem; width: 100%; padding: 0.4rem 0.45rem; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: var(--text); text-align: left; }
 .friend-row:hover { border-color: var(--line-ice); background: var(--ice-wash); }
 .friend-row.active { border-color: var(--line); background: var(--gold-wash); }
@@ -406,17 +415,17 @@
 .friend-online-label { flex: none; color: var(--success); font-size: 0.57rem; }
 .friends-inline { display: flex; align-items: center; gap: 0.4rem; padding: 0.45rem; color: var(--muted); font-size: 0.7rem; }
 .friends-empty { margin: 0; padding: 0.65rem 0.55rem; color: var(--muted); font-size: 0.7rem; line-height: 1.45; }
-.friends-conversation { display: flex; flex-direction: column; min-height: 0; }
+.friends-conversation { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .friends-conversation-head { display: flex; align-items: center; gap: 0.35rem; padding: 0.55rem 0.75rem 0.4rem; color: var(--gold-bright); font-size: 0.72rem; }
 .friends-conversation-head strong { color: var(--text); font-size: 0.78rem; }
 .friends-conversation-head span { margin-left: auto; color: var(--muted); font-size: 0.59rem; }
 .friends-conversation-head span.online { color: var(--success); }
-.friends-messages { display: flex; flex-direction: column; gap: 0.35rem; min-height: 70px; max-height: 230px; overflow-y: auto; padding: 0.25rem 0.65rem 0.45rem; }
+.friends-messages { display: flex; flex: 1; flex-direction: column; gap: 0.35rem; min-height: 70px; max-height: 35dvh; overflow-y: auto; padding: 0.25rem 0.65rem 0.45rem; }
 .friend-message { align-self: flex-start; max-width: 88%; padding: 0.38rem 0.5rem; border: 1px solid var(--line-ice); border-radius: 0.55rem 0.55rem 0.55rem 0.15rem; background: rgba(18, 35, 54, 0.82); }
 .friend-message.mine { align-self: flex-end; border-color: color-mix(in srgb, var(--gold) 38%, transparent); border-radius: 0.55rem 0.55rem 0.15rem 0.55rem; background: var(--gold-wash); }
 .friend-message p { margin: 0; color: var(--text); font-size: 0.72rem; line-height: 1.4; overflow-wrap: anywhere; white-space: pre-wrap; }
 .friend-message small { display: block; margin-top: 0.18rem; color: var(--muted); font-size: 0.55rem; text-align: right; }
-.friends-compose { display: flex; align-items: flex-end; gap: 0.35rem; padding: 0.45rem 0.6rem 0.2rem; border-top: 1px solid var(--line-ice); }
+.friends-compose { display: flex; align-items: flex-end; gap: 0.35rem; flex: none; padding: 0.45rem 0.6rem 0.2rem; border-top: 1px solid var(--line-ice); }
 .friends-compose textarea { flex: 1; min-height: 38px; max-height: 90px; resize: vertical; padding: 0.4rem 0.5rem; border: 1px solid var(--line-ice); border-radius: var(--radius-sm); background: rgba(4, 9, 16, 0.75); color: var(--text); font: inherit; font-size: 0.72rem; line-height: 1.35; }
 .friends-compose textarea:focus { outline: none; border-color: var(--line-strong); }
 .friends-send { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); border-radius: var(--radius-sm); background: var(--gold-wash); color: var(--gold-bright); }
@@ -425,15 +434,33 @@
 .friends-hint { margin: 0; padding: 0.1rem 0.65rem 0.55rem; color: var(--muted); font-size: 0.59rem; }
 .friends-error { display: flex; align-items: flex-start; gap: 0.35rem; padding: 0.5rem 0.65rem; border-top: 1px solid color-mix(in srgb, var(--danger) 35%, transparent); color: var(--danger); font-size: 0.65rem; line-height: 1.4; }
 
-@media (min-width: 1181px) {
-  .app-shell:has(.friends-dock.open) .main-content { padding-right: 350px; }
+/* Botón de retrato 3D, avatar y render fuera de pantalla ------------------ */
+
+.portrait-button { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 40px; padding: 0.3rem 0.65rem 0.3rem 0.4rem; border: 1px solid color-mix(in srgb, var(--gold) 72%, transparent); border-radius: var(--radius-sm); background: linear-gradient(135deg, rgba(201, 162, 94, 0.28), rgba(35, 24, 13, 0.9)); color: var(--gold-bright); box-shadow: 0 0 0 1px rgba(255, 231, 174, 0.08), 0 0 18px rgba(201, 162, 94, 0.15); font-size: 0.72rem; font-weight: 600; white-space: nowrap; transition: transform 150ms ease, border-color 150ms ease, box-shadow 150ms ease; }
+.portrait-button:hover:not(:disabled) { border-color: var(--gold-bright); box-shadow: 0 0 22px rgba(201, 162, 94, 0.28); transform: translateY(-1px); }
+.portrait-button:disabled { opacity: 0.72; cursor: default; }
+.portrait-button.error { border-color: color-mix(in srgb, var(--danger) 70%, transparent); color: var(--danger); box-shadow: none; }
+.portrait-button img { flex: none; width: 28px; height: 28px; border: 1px solid color-mix(in srgb, var(--gold) 60%, transparent); border-radius: 50%; object-fit: cover; background: #0a121e; }
+.character-pill-avatar { overflow: hidden; }
+.character-pill-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.portrait-render-host { position: fixed; left: -9999px; top: 0; width: 320px; height: 320px; overflow: hidden; opacity: 0; pointer-events: none; }
+.portrait-render-host canvas { display: block; width: 320px !important; height: 320px !important; }
+
+@media (max-width: 1280px) {
+  .portrait-button span { display: none; }
+  .portrait-button { padding: 0.3rem; }
+  .friends-dock.open { width: 282px; }
 }
 
-@media (max-width: 1180px) {
-  .friends-dock { top: 70px; right: 8px; }
-  .friends-panel { width: min(312px, calc(100vw - 16px)); max-height: calc(100dvh - 110px); }
+@media (max-width: 980px) {
+  .topbar-actions { flex-wrap: wrap; justify-content: flex-end; }
+  .friends-dock { position: fixed; top: 70px; right: 8px; z-index: 25; align-items: flex-end; width: auto; height: auto; max-width: calc(100vw - 16px); padding: 0; overflow: visible; border: 0; background: transparent; box-shadow: none; backdrop-filter: none; }
+  .friends-dock.open { width: auto; padding: 0; }
+  .friends-toggle { width: auto; background: color-mix(in srgb, var(--ink) 88%, transparent); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3); backdrop-filter: blur(10px); }
+  .friends-dock:not(.open) .friends-toggle span { display: inline; }
+  .friends-dock.open .friends-toggle { justify-content: center; }
+  .friends-panel { width: min(312px, calc(100vw - 16px)); max-height: calc(100dvh - 110px); flex: none; box-shadow: 0 16px 38px rgba(0, 0, 0, 0.42); }
 }
-
 @media (max-width: 1120px) {
   .shop-layout { grid-template-columns: minmax(0, 1fr); }
   .shop-detail-column { position: static; }

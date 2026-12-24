@@ -65,6 +65,25 @@ export interface FriendMessage {
   deliveredAt: number | null;
 }
 
+export interface CharacterAppearanceItem {
+  slot: number;
+  itemEntry: number;
+}
+
+export interface CharacterAppearance {
+  guid: number;
+  race: number;
+  gender: number;
+  class: number;
+  skin: number;
+  face: number;
+  hairStyle: number;
+  hairColor: number;
+  facialStyle: number;
+  items: CharacterAppearanceItem[];
+  portraitHash: string;
+}
+
 export interface ShopRequirements {
   level: number;
   riding: number;

@@ -10,10 +10,11 @@ interface CharacterSwitcherProps {
   loading: boolean;
   error: string | null;
   onSelect: (guid: number) => void;
+  avatarUrl?: string | null;
 }
 
 /** Selector de personaje activo con su oro; alimenta la tienda y la topbar. */
-export function CharacterSwitcher({ characters, selectedGuid, loading, error, onSelect }: CharacterSwitcherProps) {
+export function CharacterSwitcher({ characters, selectedGuid, loading, error, onSelect, avatarUrl }: CharacterSwitcherProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const selected = characters?.find((character) => character.guid === selectedGuid) ?? characters?.[0] ?? null;
@@ -56,7 +57,7 @@ export function CharacterSwitcher({ characters, selectedGuid, loading, error, on
         aria-expanded={open}
         title="Cambiar de personaje para la tienda"
       >
-        <span className="character-pill-avatar" aria-hidden="true">{selected.name.slice(0, 1)}</span>
+        <span className="character-pill-avatar" aria-hidden="true">{avatarUrl ? <img src={avatarUrl} alt="" /> : selected.name.slice(0, 1)}</span>
         <span className="character-pill-copy">
           <strong>{selected.name}</strong>
           <small>Nv. {selected.level} · {selected.online ? "En línea" : "Desconectado"}</small>
@@ -89,7 +90,7 @@ export function CharacterSwitcher({ characters, selectedGuid, loading, error, on
                 className={`character-option${active ? " active" : ""}`}
                 onClick={() => { onSelect(character.guid); setOpen(false); }}
               >
-                <span className="character-pill-avatar" aria-hidden="true">{character.name.slice(0, 1)}</span>
+                <span className="character-pill-avatar" aria-hidden="true">{active && avatarUrl ? <img src={avatarUrl} alt="" /> : character.name.slice(0, 1)}</span>
                 <span className="character-option-copy">
                   <strong>{character.name}</strong>
                   <small>Nv. {character.level} · {character.online ? "En línea" : "Desconectado"}</small>

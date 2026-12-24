@@ -16,6 +16,8 @@ import { ErrorBoundary } from "../ui/ErrorBoundary";
 import { UpdateBanner } from "../ui/UpdateBanner";
 import { useLauncherUpdater } from "../../hooks/useLauncherUpdater";
 import { FriendsDock } from "../friends/FriendsDock";
+import { useCharacterPortrait } from "../../hooks/useCharacterPortrait";
+import { PortraitRenderer } from "../account/PortraitRenderer";
 
 interface AppShellProps {
   session: AuthSession;
@@ -65,6 +67,7 @@ export function AppShell({ session, apiUrl, health, healthError, realm, gamePath
   }
 
   const selectedCharacter = characters?.find((character) => character.guid === selectedGuid) ?? characters?.[0] ?? null;
+  const portrait = useCharacterPortrait(apiUrl, session.token, selectedCharacter, gamePath);
 
   return (
     <div className="app-shell">
@@ -72,7 +75,7 @@ export function AppShell({ session, apiUrl, health, healthError, realm, gamePath
       <AppBackdrop />
       <Sidebar session={session} health={health} realm={realm} section={section} gameStatus={gameStatus} isAdmin={isAdmin} shopEnabled={shopEnabled} launching={launching} onPlay={onPlay} onNavigate={setSection} onLogout={onLogout} />
       <main className="main-area" id="main-content" tabIndex={-1}>
-        <Topbar section={section} health={health} healthError={healthError} onOpenSettings={() => setSection("settings")} characters={characters} charactersLoading={charactersLoading} charactersError={charactersError} selectedGuid={selectedGuid} onSelectCharacter={handleSelectCharacter} />
+        <Topbar section={section} health={health} healthError={healthError} onOpenSettings={() => setSection("settings")} characters={characters} charactersLoading={charactersLoading} charactersError={charactersError} selectedGuid={selectedGuid} onSelectCharacter={handleSelectCharacter} avatarUrl={portrait.url} portraitStatus={portrait.status} portraitMessage={portrait.error || portrait.message} onGeneratePortrait={() => void portrait.generate()} />
         <UpdateBanner checking={updater.checking} available={updater.available} installing={updater.installing} version={updater.version} notes={updater.notes} progress={updater.progress} error={updater.error} onInstall={() => void updater.installUpdate()} onDismiss={updater.dismissUpdate} onRetry={() => void updater.checkForUpdates()} />
         <div className="main-content" key={section}>
           <ErrorBoundary key={section}>
@@ -90,6 +93,9 @@ export function AppShell({ session, apiUrl, health, healthError, realm, gamePath
         </div>
       </main>
       <FriendsDock apiUrl={apiUrl} token={session.token} character={selectedCharacter} />
+      {portrait.renderAppearance && portrait.assets && (
+        <PortraitRenderer assets={portrait.assets} appearance={portrait.renderAppearance} onDone={portrait.complete} onError={portrait.fail} />
+      )}
     </div>
   );
 }

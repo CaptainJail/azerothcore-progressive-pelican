@@ -10,6 +10,7 @@ import type {
   AdminUnlockResponse,
   AuthSession,
   CharacterSummary,
+  CharacterAppearance,
   DistributionProgress,
   FriendMessage,
   FriendSummary,
@@ -167,6 +168,12 @@ export async function listCharacters(baseUrl: string, token: string): Promise<Ch
 
 export async function getFriends(baseUrl: string, token: string, characterGuid: number): Promise<FriendSummary[]> {
   return browserRequest<FriendSummary[]>(baseUrl, `/api/v1/friends?character_guid=${characterGuid}`, {
+    headers: authHeaders(token),
+  });
+}
+
+export async function getCharacterAppearance(baseUrl: string, token: string, characterGuid: number): Promise<CharacterAppearance> {
+  return browserRequest<CharacterAppearance>(baseUrl, `/api/v1/characters/${characterGuid}/appearance`, {
     headers: authHeaders(token),
   });
 }
