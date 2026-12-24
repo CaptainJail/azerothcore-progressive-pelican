@@ -1,11 +1,38 @@
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { join, relative, sep } from 'node:path';
 import { extractClient } from './node_modules/@roboto_/wotlk-viewer-server/dist/mpq/extractClient.js';
 
 const [clientDir, outDir] = process.argv.slice(2);
 if (!clientDir || !outDir) {
   console.error('Uso: node extract.mjs <carpeta-del-cliente> <carpeta-de-cache>');
   process.exit(2);
+}
+
+function collectClientFiles(directory, files) {
+  for (const name of readdirSync(directory).sort()) {
+    const fullPath = join(directory, name);
+    const stat = statSync(fullPath);
+    if (stat.isDirectory()) collectClientFiles(fullPath, files);
+    else if (stat.isFile()) files.push([fullPath, stat.size]);
+  }
+}
+
+function clientFingerprint(client) {
+  const files = [['wow.exe', statSync(join(client, 'wow.exe')).size]];
+  const data = join(client, 'Data');
+  if (existsSync(data)) {
+    const nested = [];
+    collectClientFiles(data, nested);
+    for (const [filePath, size] of nested) {
+      files.push([relative(client, filePath).split(sep).join('/').toLowerCase(), size]);
+    }
+  }
+  files.sort((left, right) => (left[0] < right[0] ? -1 : left[0] > right[0] ? 1 : left[1] - right[1]));
+  const hash = createHash('sha256');
+  for (const [filePath, size] of files) hash.update(`${filePath}\t${size}\n`);
+  return hash.digest('hex');
 }
 
 try {
@@ -29,6 +56,7 @@ try {
     archives: result.archives,
     written: result.written,
     bytes: result.bytes,
+    clientFingerprint: clientFingerprint(clientDir),
     at: Date.now(),
   }));
   console.log(`[forja-viewer] extracción completada: ${result.written} archivos, ${result.bytes} bytes, locale ${result.locale}`);

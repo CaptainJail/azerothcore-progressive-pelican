@@ -1,4 +1,4 @@
-# Forja del Reino — Launcher 0.7.4
+# Forja del Reino — Launcher 0.7.5
 
 Launcher de escritorio del reino: crea y usa tu cuenta del servidor, descarga el juego completo y los parches alojados en la VPS, y servirá como acceso a la tienda de monturas.
 
@@ -27,8 +27,8 @@ npx tauri build --bundles nsis
 ```
 
 - Ejecutable release: `src-tauri/target/release/forja-launcher.exe`.
-- Instalador NSIS: `src-tauri/target/release/bundle/nsis/Forja del Reino_0.7.4_x64-setup.exe`.
-- Copia versionada para distribuir: `../dist/ForjaDelReino-0.7.4-x64-setup.exe`.
+- Instalador NSIS: `src-tauri/target/release/bundle/nsis/Forja del Reino_0.7.5_x64-setup.exe`.
+- Copia versionada para distribuir: `../dist/ForjaDelReino-0.7.5-x64-setup.exe`.
 
 La API se configura en **Ajustes** o con `VITE_API_BASE_URL` al compilar. Por defecto usa `https://coolify.weepluz.online/launcher-api`.
 
@@ -66,7 +66,7 @@ La API se configura en **Ajustes** o con `VITE_API_BASE_URL` al compilar. Por de
 - La vista 3D es bajo demanda: botón «Ver modelo 3D»; entrar en la tienda ya no inicia WebGL ni el servidor de modelos.
 - Rejilla paginada de 24 artículos, video de fondo siempre visible y `ErrorBoundary` para errores de render.
 
-## Descargador, cuentas y autoactualización (0.7.4)
+## Descargador, cuentas y autoactualización (0.7.5)
 
 - **Descargas reanudables**: los parciales viven en `%LOCALAPPDATA%\ForjaDelReino\downloads`, nunca dentro de la carpeta del juego; se reanudan con HTTP `Range` y se comprueban por SHA-256 antes de moverlos. Se muestra velocidad y tiempo restante.
 - **Permisos**: antes de instalar/actualizar se comprueba que la carpeta destino sea escribible. Para instalaciones nuevas se propone `%LOCALAPPDATA%\ForjaDelReino\Juego`; una carpeta de `Program Files` sin permisos muestra un error claro.

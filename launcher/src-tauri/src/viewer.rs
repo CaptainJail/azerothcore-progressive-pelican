@@ -14,6 +14,7 @@ use std::{
 
 use serde::Serialize;
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Manager};
 
 static PREPARING: AtomicBool = AtomicBool::new(false);
@@ -57,10 +58,6 @@ fn cache_dir() -> Result<PathBuf, String> {
 
 fn marker_path(cache: &Path) -> PathBuf {
     cache.join(".forja-ready")
-}
-
-fn normalize_path(value: &str) -> String {
-    value.trim().trim_end_matches(['\\', '/']).replace('/', "\\").to_lowercase()
 }
 
 fn read_marker(cache: &Path) -> Option<Value> {
@@ -178,13 +175,55 @@ fn start_server(app: &AppHandle, cache: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn collect_client_files(root: &Path, current: &Path, files: &mut Vec<(String, u64)>) -> std::io::Result<()> {
+    let mut entries: Vec<_> = fs::read_dir(current)?.filter_map(Result::ok).collect();
+    entries.sort_by_key(|entry| entry.file_name());
+    for entry in entries {
+        let path = entry.path();
+        let metadata = fs::metadata(&path)?;
+        if metadata.is_dir() {
+            collect_client_files(root, &path, files)?;
+        } else if metadata.is_file() {
+            let relative = path.strip_prefix(root).unwrap_or(&path).to_string_lossy().replace('\\', "/").to_lowercase();
+            files.push((relative, metadata.len()));
+        }
+    }
+    Ok(())
+}
+
+/// Huella ligera del cliente (wow.exe + nombres/tamaños de Data) para reutilizar la caché al cambiar de carpeta.
+fn client_fingerprint(client: &Path) -> Option<String> {
+    let wow = fs::metadata(client.join("wow.exe")).ok()?;
+    if !wow.is_file() { return None; }
+    let mut files = vec![("wow.exe".to_string(), wow.len())];
+    let data = client.join("Data");
+    if data.is_dir() {
+        collect_client_files(client, &data, &mut files).ok()?;
+    }
+    files.sort_by(|left, right| left.0.cmp(&right.0).then(left.1.cmp(&right.1)));
+    let mut hasher = Sha256::new();
+    for (relative, size) in files {
+        hasher.update(relative.as_bytes());
+        hasher.update(b"\t");
+        hasher.update(size.to_string().as_bytes());
+        hasher.update(b"\n");
+    }
+    Some(hex::encode(hasher.finalize()))
+}
+
+fn marker_matches_client(marker: &Value, game_path: &str) -> bool {
+    match marker.get("clientFingerprint").and_then(Value::as_str) {
+        Some(saved) => client_fingerprint(Path::new(game_path)).map(|current| current == saved).unwrap_or(false),
+        // Las cachés antiguas no tienen huella; se reutilizan para no repetir una extracción de decenas de minutos.
+        None => true,
+    }
+}
 fn status_after_ready(app: &AppHandle, cache: &Path, game_path: &str) -> ViewerStatus {
     let Some(marker) = read_marker(cache) else {
         return status_from(cache, "missing", Some("La caché de modelos 3D aún no está preparada.".to_string()));
     };
-    let marker_path_value = marker.get("clientDir").and_then(Value::as_str).unwrap_or("");
-    if normalize_path(marker_path_value) != normalize_path(game_path) {
-        return status_from(cache, "missing", Some("La caché 3D pertenece a otra carpeta de juego. Vuelve a abrir la vista previa para regenerarla.".to_string()));
+    if !marker_matches_client(&marker, game_path) {
+        return status_from(cache, "missing", Some("La caché 3D pertenece a otra versión del cliente. Vuelve a abrir la vista previa para regenerarla.".to_string()));
     }
     if let Err(error) = start_server(app, cache) {
         return status_from(cache, "error", Some(error));
@@ -235,7 +274,7 @@ pub async fn viewer_prepare(app: AppHandle, game_path: String) -> Result<ViewerS
         return Ok(status_from(&cache, "preparing", Some("La extracción de modelos 3D ya está en curso.".to_string())));
     }
     if let Some(marker) = read_marker(&cache) {
-        if normalize_path(marker.get("clientDir").and_then(Value::as_str).unwrap_or("")) == normalize_path(&game_path) {
+        if marker_matches_client(&marker, &game_path) {
             return Ok(status_after_ready(&app, &cache, &game_path));
         }
     }

@@ -1,4 +1,4 @@
-# Launcher — Forja del Reino 0.7.4
+# Launcher — Forja del Reino 0.7.5
 
 Launcher de escritorio en **Tauri 2 + Rust** con interfaz **React + TypeScript**. Crea cuentas reales en el servidor, descarga el **juego completo** y los **parches** alojados en la VPS, y prepara la tienda de monturas. Sustituye al addon visual anterior.
 
@@ -128,14 +128,14 @@ node tools/forja-publish.mjs patch --source "C:\Juegos\parche-1.0.1" --version 1
 - El launcher descarga desde `/api/v1/files/<sha>` y comprueba el SHA-256 local antes de colocar cada archivo.
 - Para **actualizar la API** tras un cambio: `docker pull ghcr.io/captainjail/forja-launcher-api:latest`, `docker rm -f forja-launcher-api` y repetir el `docker run` con `--network coolify`, `--env-file /root/.forja-launcher-api.env`, `-v /srv/forja-launcher-data:/data/game` y las etiquetas Traefik del contenedor actual.
 
-## Descargas, sesiones y autoactualización (0.7.4)
+## Descargas, sesiones y autoactualización (0.7.5)
 
 - **Descargador**: la caché temporal está en `%LOCALAPPDATA%\ForjaDelReino\downloads`; no requiere permisos de escritura en `Program Files` para descargar. Los archivos parciales se reanudan con HTTP `Range`, se verifican con SHA-256 y se colocan en destino con fallback de copia entre discos. La UI muestra velocidad y tiempo restante.
 - **Permisos**: `install_game` y `update_game` comprueban la escritura en la carpeta destino antes de empezar. Para instalaciones nuevas se propone `%LOCALAPPDATA%\ForjaDelReino\Juego`; si el jugador elige `Program Files` sin permisos recibe un mensaje claro.
 - **Node incluido**: `npm run prepare:viewer-node` copia el runtime a `src-tauri/resources/viewer/node.exe`; Tauri lo incluye como recurso y `viewer.rs` lo prefiere sobre `node` del PATH.
 - **Sesiones persistentes**: aplicar `services/launcher-api/migrations/004_launcher_sessions.sql` en `acore_auth`; conceder `SELECT, INSERT, UPDATE, DELETE` sobre `launcher_sessions` y `launcher_password_resets` al usuario de la API y `UPDATE` sobre `account`. Las sesiones sobreviven a reinicios/redeploys.
 - **Contraseñas**: `POST /api/v1/accounts/change-password`; recuperación con `POST /api/v1/accounts/reset-password` y código temporal emitido por `POST /api/v1/admin/accounts/reset-code` (requiere sesión administrativa). La UI de recuperación está en «¿Olvidaste tu contraseña?» y la generación de códigos en Administración → Ajustes.
-- **Autoactualización**: `createUpdaterArtifacts` activo y endpoint `https://github.com/CaptainJail/azerothcore-progressive-pelican/releases/latest/download/latest.json`. Compilar con `TAURI_SIGNING_PRIVATE_KEY` y `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`; publicar el instalador, `.sig` y `latest.json` en la release de GitHub. Los launchers anteriores a 0.7.4 no tienen el plugin updater y necesitan instalar 0.7.4 una vez.
+- **Autoactualización**: `createUpdaterArtifacts` activo y endpoint `https://github.com/CaptainJail/azerothcore-progressive-pelican/releases/latest/download/latest.json`. Compilar con `TAURI_SIGNING_PRIVATE_KEY` y `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`; publicar el instalador, `.sig` y `latest.json` en la release de GitHub. Los launchers anteriores a 0.7.5 no tienen el plugin updater y necesitan instalar 0.7.5 una vez.
 - **Authenticode**: `launcher/scripts/sign-installer.ps1` usa `signtool` cuando se define `FORJA_SIGN_CERT_THUMBPRINT` o `FORJA_SIGN_PFX`. Sin certificado de CA, SmartScreen puede mostrar advertencia; el updater verifica igualmente la firma minisign de Tauri.
 
 ## Flujo del jugador
