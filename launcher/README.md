@@ -28,7 +28,7 @@ npx tauri build --bundles nsis
 
 - Ejecutable release: `src-tauri/target/release/forja-launcher.exe`.
 - Instalador NSIS: `src-tauri/target/release/bundle/nsis/Forge of Azeroth_0.8.0_x64-setup.exe`.
-- Copia versionada para distribuir: `../dist/ForgeOfAzeroth-0.8.0-x64-setup.exe`.
+- Copia versionada para distribuir: `../dist/ForgeOfAzeroth-0.8.1-x64-setup.exe`.
 
 La API se configura en **Ajustes** o con `VITE_API_BASE_URL` al compilar. Por defecto usa `https://coolify.weepluz.online/launcher-api`.
 
