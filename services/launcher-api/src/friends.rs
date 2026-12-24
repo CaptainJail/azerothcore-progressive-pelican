@@ -113,7 +113,7 @@ async fn ensure_friend(
     character_guid: u32,
     friend_guid: u32,
 ) -> Result<(), ApiError> {
-    let is_friend: Option<(u8,)> = sqlx::query_as(
+    let is_friend: Option<(i64,)> = sqlx::query_as(
         "SELECT 1 FROM character_social WHERE guid = ? AND friend = ? AND (flags & 1) <> 0 LIMIT 1",
     )
     .bind(character_guid)
