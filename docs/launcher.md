@@ -183,3 +183,12 @@ La tienda de monturas está presentada en la interfaz, pero el catálogo y las c
 - Permisos añadidos al usuario `forja_api`: SELECT sobre `character_inventory` y `item_instance`. La caché del retrato es local; no se sube al servidor.
 
 - **Generación automática de retratos (0.8.6)**: al seleccionar un personaje sin retrato cacheado se genera solo (debounce 650 ms), únicamente si el cliente está instalado y WebGL2 está disponible. El botón queda para regenerar. Se limita la caché local a 48 retratos y se eliminan versiones antiguas del mismo personaje; el polling de amigos se pausa con la ventana oculta.
+
+## Economía FOC (0.8.7 / API 0.5.0)
+
+- Moneda de cuenta **FOC** (`economy_wallets`: `foc_balance`, `foc_reserved`); ajustes en `economy_settings` (nombre, enabled, `buy_rate_copper` y `sell_rate_copper` = cobre por 1 FOC al comprar/vender FOC, mínimos y máximos por operación). Configurable desde Administración → Ajustes → Moneda FOC.
+- Cambio bidireccional desde la sección **FOC** del launcher: `POST /api/v1/economy/exchange` con `gold_to_foc` o `foc_to_gold`. En `foc_to_gold` la API reserva los FOC atómicamente al crear la operación; el puente Lua devuelve la reserva si falla.
+- `docker/lua/forja_economia.lua` (ALE) procesa `economy_operations` cada segundo en el hilo del mundo: en línea usa `player:ModifyMoney`; desconectado usa SQL condicional sobre `characters.money`. Escribe asientos en `economy_ledger`. Crítico: usa `CharDBQuery` (síncrono) para las mutaciones y lee importes como texto (`CAST(... AS CHAR)`) para evitar errores de `GetUInt64`/porcentajes en Lua.
+- Icono FOC: `POST /api/v1/admin/economy/icon` acepta PNG base64 (≤512 KB) y lo guarda en `GAME_DATA_DIR/economy/icon.png`; se sirve en `GET /api/v1/economy/icon?v=...`. Si no hay PNG, la interfaz usa el respaldo `FC` decorado.
+- Migración `services/launcher-api/migrations/006_economy.sql`, permisos correspondientes a `forja_api`. Tras actualizar, copiar el Lua al contenedor del juego y reiniciar worldserver (o reconstruir la imagen).
+- Verificado contra VPS: oro→FOC acredita cartera y descuenta oro; FOC→oro entrega oro y descuenta saldo; libro mayor y operaciones completadas. Datos de prueba eliminados y oro del personaje restaurado.
