@@ -13,7 +13,7 @@ use super::{session_account, ApiError, AppState};
 
 const ICON_MAX_BYTES: usize = 512 * 1024;
 
-#[derive(Serialize, FromRow, Clone)]
+#[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct EconomySettings {
     enabled: bool,
@@ -26,12 +26,23 @@ pub(crate) struct EconomySettings {
 }
 
 #[derive(FromRow)]
-struct WalletRow {
-    foc_balance: u64,
-    foc_reserved: u64,
+struct EconomySettingsRow {
+    enabled: bool,
+    name: String,
+    buy_rate_copper: i64,
+    sell_rate_copper: i64,
+    min_foc: i64,
+    max_foc_per_op: i64,
+    icon_version: i64,
 }
 
-#[derive(FromRow, Serialize)]
+#[derive(FromRow)]
+struct WalletRow {
+    foc_balance: i64,
+    foc_reserved: i64,
+}
+
+#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct EconomyOperation {
     id: u64,
@@ -47,6 +58,17 @@ pub(crate) struct EconomyOperation {
 
 #[derive(FromRow, Serialize)]
 #[serde(rename_all = "camelCase")]
+struct LedgerRow {
+    id: i64,
+    character_guid: i64,
+    kind: String,
+    foc_delta: i64,
+    gold_delta: i64,
+    created_at: i64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct LedgerEntry {
     id: u64,
     character_guid: u32,
@@ -54,6 +76,19 @@ pub(crate) struct LedgerEntry {
     foc_delta: i64,
     gold_delta: i64,
     created_at: u64,
+}
+
+#[derive(FromRow)]
+struct OperationRow {
+    id: i64,
+    character_guid: i64,
+    kind: String,
+    amount_foc: i64,
+    amount_copper: i64,
+    status: String,
+    error: Option<String>,
+    created_at: i64,
+    processed_at: Option<i64>,
 }
 
 pub async fn ensure_tables(pool: &MySqlPool) -> Result<(), sqlx::Error> {
@@ -70,7 +105,7 @@ pub async fn ensure_tables(pool: &MySqlPool) -> Result<(), sqlx::Error> {
 }
 
 async fn load_settings(pool: &MySqlPool) -> Result<EconomySettings, ApiError> {
-    sqlx::query_as::<_, EconomySettings>(
+    let row = sqlx::query_as::<_, EconomySettingsRow>(
         "SELECT enabled, name, CAST(buy_rate_copper AS SIGNED) AS buy_rate_copper, CAST(sell_rate_copper AS SIGNED) AS sell_rate_copper, CAST(min_foc AS SIGNED) AS min_foc, CAST(max_foc_per_op AS SIGNED) AS max_foc_per_op, CAST(icon_version AS SIGNED) AS icon_version FROM economy_settings WHERE id = 1",
     )
     .fetch_one(pool)
@@ -78,6 +113,15 @@ async fn load_settings(pool: &MySqlPool) -> Result<EconomySettings, ApiError> {
     .map_err(|err| {
         error!("economy settings load error: {err}");
         ApiError::internal("La economía FOC no está configurada en el servidor.")
+    })?;
+    Ok(EconomySettings {
+        enabled: row.enabled,
+        name: row.name,
+        buy_rate_copper: row.buy_rate_copper.max(0) as u64,
+        sell_rate_copper: row.sell_rate_copper.max(0) as u64,
+        min_foc: row.min_foc.max(0) as u64,
+        max_foc_per_op: row.max_foc_per_op.max(0) as u64,
+        icon_version: row.icon_version.max(0) as u32,
     })
 }
 
@@ -102,8 +146,8 @@ pub(crate) async fn overview(
         error!("economy wallet load error: {err}");
         ApiError::internal("No se pudo consultar la cartera FOC.")
     })?;
-    let operations = sqlx::query_as::<_, EconomyOperation>(
-        "SELECT id, character_guid, kind, CAST(amount_foc AS SIGNED) AS amount_foc, CAST(amount_copper AS SIGNED) AS amount_copper, status, error, CAST(UNIX_TIMESTAMP(created_at) AS SIGNED) AS created_at, CAST(UNIX_TIMESTAMP(processed_at) AS SIGNED) AS processed_at FROM economy_operations WHERE account_id = ? ORDER BY id DESC LIMIT 15",
+    let operation_rows = sqlx::query_as::<_, OperationRow>(
+        "SELECT CAST(id AS SIGNED) AS id, CAST(character_guid AS SIGNED) AS character_guid, kind, CAST(amount_foc AS SIGNED) AS amount_foc, CAST(amount_copper AS SIGNED) AS amount_copper, status, error, CAST(UNIX_TIMESTAMP(created_at) AS SIGNED) AS created_at, CAST(UNIX_TIMESTAMP(processed_at) AS SIGNED) AS processed_at FROM economy_operations WHERE account_id = ? ORDER BY id DESC LIMIT 15",
     )
     .bind(account.id)
     .fetch_all(pool)
@@ -112,8 +156,22 @@ pub(crate) async fn overview(
         error!("economy operations load error: {err}");
         ApiError::internal("No se pudo consultar el historial de operaciones.")
     })?;
-    let ledger = sqlx::query_as::<_, LedgerEntry>(
-        "SELECT id, character_guid, kind, CAST(foc_delta AS SIGNED) AS foc_delta, CAST(gold_delta AS SIGNED) AS gold_delta, CAST(UNIX_TIMESTAMP(created_at) AS SIGNED) AS created_at FROM economy_ledger WHERE account_id = ? ORDER BY id DESC LIMIT 20",
+    let operations: Vec<EconomyOperation> = operation_rows
+        .into_iter()
+        .map(|row| EconomyOperation {
+            id: row.id.max(0) as u64,
+            character_guid: row.character_guid.max(0) as u32,
+            kind: row.kind,
+            amount_foc: row.amount_foc.max(0) as u64,
+            amount_copper: row.amount_copper.max(0) as u64,
+            status: row.status,
+            error: row.error,
+            created_at: row.created_at.max(0) as u64,
+            processed_at: row.processed_at.map(|value| value.max(0) as u64),
+        })
+        .collect();
+    let ledger_rows = sqlx::query_as::<_, LedgerRow>(
+        "SELECT CAST(id AS SIGNED) AS id, CAST(character_guid AS SIGNED) AS character_guid, kind, CAST(foc_delta AS SIGNED) AS foc_delta, CAST(gold_delta AS SIGNED) AS gold_delta, CAST(UNIX_TIMESTAMP(created_at) AS SIGNED) AS created_at FROM economy_ledger WHERE account_id = ? ORDER BY id DESC LIMIT 20",
     )
     .bind(account.id)
     .fetch_all(pool)
@@ -122,6 +180,17 @@ pub(crate) async fn overview(
         error!("economy ledger load error: {err}");
         ApiError::internal("No se pudo consultar el libro mayor.")
     })?;
+    let ledger: Vec<LedgerEntry> = ledger_rows
+        .into_iter()
+        .map(|row| LedgerEntry {
+            id: row.id.max(0) as u64,
+            character_guid: row.character_guid.max(0) as u32,
+            kind: row.kind,
+            foc_delta: row.foc_delta,
+            gold_delta: row.gold_delta,
+            created_at: row.created_at.max(0) as u64,
+        })
+        .collect();
     let icon_exists = tokio::fs::metadata(icon_path(&state))
         .await
         .map(|meta| meta.is_file())
@@ -129,8 +198,8 @@ pub(crate) async fn overview(
     Ok(Json(serde_json::json!({
         "settings": settings,
         "wallet": {
-            "focBalance": wallet.as_ref().map(|row| row.foc_balance).unwrap_or(0),
-            "focReserved": wallet.as_ref().map(|row| row.foc_reserved).unwrap_or(0),
+            "focBalance": wallet.as_ref().map(|row| row.foc_balance.max(0) as u64).unwrap_or(0),
+            "focReserved": wallet.as_ref().map(|row| row.foc_reserved.max(0) as u64).unwrap_or(0),
         },
         "iconUrl": if icon_exists { Some(format!("/api/v1/economy/icon?v={}", settings.icon_version)) } else { None },
         "operations": operations,
