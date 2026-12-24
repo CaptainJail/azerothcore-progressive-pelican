@@ -29,9 +29,12 @@ export function Topbar({ section, health, healthError, onOpenSettings, character
       </div>
       <div className="topbar-actions">
         <CharacterSwitcher characters={characters} selectedGuid={selectedGuid} loading={charactersLoading} error={charactersError} onSelect={onSelectCharacter} />
-        <div className="topbar-status">
-          <StatusBadge state={health?.ok ? "online" : healthError ? "offline" : "pending"} label={health?.ok ? "Servidor conectado" : healthError ? "Servidor sin conexión" : "Conectando"} />
-        </div>
+        {/* El estado del reino vive en la barra lateral; aquí solo asoma si hay un problema. */}
+        {!health?.ok && (
+          <div className="topbar-status">
+            <StatusBadge state={healthError ? "offline" : "pending"} label={healthError ? "Servidor sin conexión" : "Conectando"} />
+          </div>
+        )}
         <Button variant="icon" icon={<Settings size={18} aria-hidden="true" />} title="Abrir ajustes" aria-label="Abrir ajustes" onClick={onOpenSettings} />
       </div>
     </header>

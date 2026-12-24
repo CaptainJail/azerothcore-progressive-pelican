@@ -21,7 +21,7 @@ export interface BrandBackground {
 
 export const BRANDING = {
   /** Nombre que aparece en la interfaz, la ventana y el instalador. */
-  appName: "Forja del Reino",
+  appName: "Forge of Azeroth",
   /** Nombre que se muestra como reino. */
   realmName: "Reino Progresivo",
   gameLabel: "World of Warcraft · Wrath of the Lich King 3.3.5a",

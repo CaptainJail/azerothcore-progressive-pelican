@@ -1,4 +1,4 @@
-import { AlertTriangle, LoaderCircle, RefreshCw, Users } from "lucide-react";
+import { AlertTriangle, RefreshCw, Users } from "lucide-react";
 import type { CharacterSummary } from "../../types";
 import { Panel } from "../ui/Panel";
 
@@ -19,7 +19,20 @@ export function CharacterListCard({ characters, loading, error, onReload }: Char
           <RefreshCw size={17} className={loading ? "spin" : ""} aria-hidden="true" />
         </button>
       </div>
-      {loading && <div className="inline-state"><LoaderCircle size={18} className="spin" aria-hidden="true" /> Consultando personajes en el servidor…</div>}
+      {loading && (
+        <div className="skeleton-panel" role="status" aria-label="Consultando personajes en el servidor">
+          {[0, 1, 2].map((row) => (
+            <div className="skeleton-row" key={row}>
+              <span className="skeleton skeleton-avatar" />
+              <span className="skeleton-lines">
+                <span className="skeleton skeleton-line skeleton-line-mid" />
+                <span className="skeleton skeleton-line skeleton-line-short" />
+              </span>
+              <span className="skeleton skeleton-pill" />
+            </div>
+          ))}
+        </div>
+      )}
       {!loading && error && (
         <div className="form-error" role="alert">
           <AlertTriangle size={17} aria-hidden="true" />

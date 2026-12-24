@@ -400,6 +400,29 @@ async fn download_verified(
         }
     }
 
+    if file.size == 0 {
+        let empty_digest = hex::encode(Sha256::new().finalize());
+        if file.sha256 != empty_digest {
+            return Err(format!("El manifiesto declara un archivo vacío con SHA-256 inválido: {}", file.path));
+        }
+        if let Some(parent) = destination.parent() {
+            tokio::fs::create_dir_all(parent)
+                .await
+                .map_err(|error| format!("No se pudo crear la carpeta de {}: {error}", file.path))?;
+        }
+        if tokio::fs::metadata(destination).await.is_ok() {
+            tokio::fs::remove_file(destination)
+                .await
+                .map_err(|error| format!("No se pudo reemplazar {}: {error}", file.path))?;
+        }
+        tokio::fs::write(destination, b"")
+            .await
+            .map_err(|error| format!("No se pudo crear el archivo vacío {}: {error}", file.path))?;
+        counters.downloaded_files += 1;
+        counters.bytes_done = (counters.bytes_done + file.size).min(counters.total_bytes);
+        counters.emit(app, "verifying", &format!("Verificado {}", file.path), version, Some(&file.path), true);
+        return Ok(());
+    }
     tokio::fs::create_dir_all(temporary_dir)
         .await
         .map_err(|error| format!("No se pudo crear la carpeta temporal de descargas: {error}"))?;

@@ -36,10 +36,6 @@
   background-size: cover;
 }
 
-.hero-panel::after {
-  border-color: rgba(255, 240, 210, 0.07);
-}
-
 .hero-copy {
   position: relative;
   z-index: 1;
@@ -110,11 +106,10 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--ice) 16%, var(--line));
+  border: 1px solid color-mix(in srgb, var(--ice) 14%, var(--line));
   border-radius: var(--radius-lg);
-  background: linear-gradient(180deg, rgba(13, 22, 36, 0.84), rgba(6, 10, 17, 0.92));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--stone) 82%, transparent), color-mix(in srgb, var(--ink) 94%, transparent));
   box-shadow: var(--shadow-card);
-  backdrop-filter: blur(10px);
 }
 
 .stat-grid .stat-tile {
@@ -148,11 +143,11 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 28px;
-  height: 28px;
-  border: 1px solid rgba(127, 184, 220, 0.18);
-  border-radius: 2px;
-  background: rgba(7, 12, 20, 0.6);
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--gold-wash);
   color: var(--gold-bright);
 }
 
@@ -169,8 +164,9 @@
 .stat-label {
   margin: 0 0 0.05rem;
   color: var(--muted-2);
-  font-size: 0.72rem;
+  font-size: var(--fs-2xs);
   font-weight: 600;
+  letter-spacing: 0.02em;
   line-height: 1.25;
 }
 
@@ -403,7 +399,7 @@
   margin: 0 0 0.75rem;
   padding: 0.62rem 0.8rem;
   border: 1px solid rgba(127, 184, 220, 0.18);
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   background: rgba(4, 8, 14, 0.65);
   color: var(--ice-bright);
   font-family: var(--font-mono);
@@ -473,9 +469,9 @@
 
 .release-version-pill {
   margin-left: auto;
-  padding: 0.2rem 0.55rem;
+  padding: 0.2rem 0.6rem;
   border: 1px solid var(--line-ice);
-  border-radius: 2px;
+  border-radius: var(--radius-pill);
   background: rgba(5, 9, 16, 0.55);
   color: var(--ice-bright);
   font-family: var(--font-mono);
@@ -488,7 +484,7 @@
   margin: 0 0 0.7rem;
   padding: 0.6rem 0.75rem;
   border-left: 2px solid var(--gold);
-  border-radius: 0;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   background: color-mix(in srgb, var(--gold) 6%, transparent);
   color: var(--text);
   font-size: 0.89rem;
@@ -532,16 +528,16 @@
   margin: 0.8rem 0 0.55rem;
   overflow: hidden;
   border: 1px solid rgba(127, 184, 220, 0.16);
-  border-radius: 1px;
+  border-radius: var(--radius-pill);
   background: rgba(4, 8, 14, 0.8);
 }
 
 .progress-fill {
   height: 100%;
-  border-radius: 1px;
+  border-radius: var(--radius-pill);
   background: linear-gradient(90deg, var(--ember) 0%, var(--ember-bright) 45%, var(--gold-bright) 100%);
   box-shadow: 0 0 12px rgba(255, 160, 90, 0.35);
-  transition: width 180ms ease;
+  transition: width var(--dur-med) var(--ease-out);
 }
 
 .progress-fill.error {
@@ -594,12 +590,12 @@
 }
 
 .patch-ready {
-  padding: 0.2rem 0.5rem;
-  border: 1px solid color-mix(in srgb, var(--success) 40%, transparent);
-  border-radius: 2px;
+  padding: 0.22rem 0.6rem;
+  border: 1px solid color-mix(in srgb, var(--success) 38%, transparent);
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--success) 10%, transparent);
   color: var(--success);
-  font-size: 0.72rem;
+  font-size: var(--fs-2xs);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -652,11 +648,10 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--ice) 16%, var(--line));
+  border: 1px solid color-mix(in srgb, var(--ice) 14%, var(--line));
   border-radius: var(--radius-lg);
-  background: linear-gradient(180deg, rgba(13, 22, 36, 0.82), rgba(6, 10, 17, 0.92));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--stone) 82%, transparent), color-mix(in srgb, var(--ink) 94%, transparent));
   box-shadow: var(--shadow-card);
-  backdrop-filter: blur(10px);
 }
 
 .shop-features .shop-feature-card {
@@ -692,14 +687,17 @@
 .shop-feature-icon {
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--gold-wash);
   color: var(--gold-bright);
 }
 
 .shop-feature-icon svg {
-  width: 26px;
-  height: 26px;
+  width: 21px;
+  height: 21px;
 }
 
 .shop-feature-card h3 {
@@ -722,6 +720,17 @@
 }
 
 .account-card .panel-actions { margin-top: 0.95rem; }
+
+.account-password-card {
+  width: 100%;
+  max-width: 640px;
+  padding: 1.2rem 1.3rem;
+}
+
+.account-password-card .panel-heading .eyebrow {
+  margin-bottom: 0.2rem;
+  color: var(--gold);
+}
 
 .character-list {
   display: grid;
@@ -775,16 +784,16 @@
 
 .character-presence {
   margin-left: auto;
-  padding: 0.2rem 0.5rem;
+  padding: 0.24rem 0.62rem;
   border: 1px solid var(--line-ice);
-  border-radius: 2px;
+  border-radius: var(--radius-pill);
   color: var(--muted);
-  font-size: 0.7rem;
+  font-size: var(--fs-2xs);
   white-space: nowrap;
 }
 
 .character-presence.online {
-  border-color: color-mix(in srgb, var(--success) 40%, transparent);
+  border-color: color-mix(in srgb, var(--success) 38%, transparent);
   background: color-mix(in srgb, var(--success) 10%, transparent);
   color: var(--success);
 }

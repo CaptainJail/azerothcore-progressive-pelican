@@ -9,6 +9,19 @@ interface RegisterFormProps {
   onRegister: (username: string, password: string, email: string) => Promise<string>;
 }
 
+/** Puntuación orientativa de la contraseña: longitud, mayúsculas/minúsculas y dígitos o símbolos. */
+function passwordStrength(value: string): { score: 0 | 1 | 2 | 3 | 4; label: string } {
+  if (!value) return { score: 0, label: "" };
+  let score = 0;
+  if (value.length >= 6) score += 1;
+  if (value.length >= 10) score += 1;
+  if (/[a-z]/.test(value) && /[A-Z]/.test(value)) score += 1;
+  if (/\d/.test(value) || /[^A-Za-z0-9]/.test(value)) score += 1;
+  const clamped = Math.min(score, 4) as 0 | 1 | 2 | 3 | 4;
+  const labels = ["", "Débil", "Aceptable", "Buena", "Fuerte"] as const;
+  return { score: clamped, label: labels[clamped] };
+}
+
 /** Formulario de registro: crea la cuenta en el servidor mediante la API. */
 export function RegisterForm({ onRegister }: RegisterFormProps) {
   const [username, setUsername] = useState("");
@@ -66,6 +79,8 @@ export function RegisterForm({ onRegister }: RegisterFormProps) {
     </button>
   );
 
+  const meter = passwordStrength(password);
+
   return (
     <form className="auth-form" onSubmit={handleSubmit} noValidate>
       <FormField
@@ -77,6 +92,7 @@ export function RegisterForm({ onRegister }: RegisterFormProps) {
         onChange={(event) => setUsername(event.target.value)}
         placeholder="p. ej. forjador"
         maxLength={16}
+        autoFocus
         required
         disabled={submitting}
         icon={<Users size={17} aria-hidden="true" />}
@@ -109,6 +125,16 @@ export function RegisterForm({ onRegister }: RegisterFormProps) {
         icon={<LockKeyhole size={17} aria-hidden="true" />}
         trailing={visibilityButton}
       />
+      {meter.score > 0 && (
+        <div className={`password-meter meter-${meter.score}`}>
+          <div className="password-meter-bars" aria-hidden="true">
+            {[1, 2, 3, 4].map((step) => (
+              <span key={step} className={`password-meter-bar${step <= meter.score ? " filled" : ""}`} />
+            ))}
+          </div>
+          <span className="password-meter-label" role="status">Seguridad: {meter.label}</span>
+        </div>
+      )}
       <FormField
         label="Repite la contraseña"
         name="confirm-password"

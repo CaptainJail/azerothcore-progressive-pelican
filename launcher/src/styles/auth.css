@@ -66,14 +66,14 @@
 
 .brand-edition {
   margin-left: auto;
-  padding: 0.32rem 0.65rem;
+  padding: 0.32rem 0.7rem;
   border: 1px solid var(--line-ice);
-  border-radius: 2px;
+  border-radius: var(--radius-pill);
   background: rgba(5, 9, 16, 0.55);
   color: var(--ice-bright);
-  font-size: 0.7rem;
+  font-size: var(--fs-2xs);
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   white-space: nowrap;
 }
 
@@ -88,14 +88,14 @@
   align-items: center;
   gap: 0.45rem;
   margin: 0 0 1.15rem;
-  padding: 0.32rem 0.65rem;
+  padding: 0.32rem 0.75rem;
   border: 1px solid var(--line);
-  border-radius: 2px;
+  border-radius: var(--radius-pill);
   background: rgba(5, 9, 16, 0.55);
   color: var(--gold-bright);
-  font-size: 0.73rem;
+  font-size: var(--fs-2xs);
   font-weight: 700;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
 }
 
@@ -149,16 +149,15 @@
   display: inline-flex;
   align-items: center;
   gap: 0.48rem;
-  padding: 0.5rem 0.7rem;
-  border: 1px solid rgba(127, 184, 220, 0.18);
+  padding: 0.5rem 0.75rem;
+  border: 1px solid rgba(127, 184, 220, 0.16);
   border-left: 2px solid var(--gold);
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   background: rgba(5, 9, 16, 0.58);
   color: var(--text);
-  font-size: 0.86rem;
+  font-size: var(--fs-sm);
   font-weight: 500;
   line-height: 1.25;
-  backdrop-filter: blur(6px);
 }
 
 .brand-actions svg {
@@ -188,10 +187,10 @@
   height: 28px;
   padding: 0;
   border: 1px solid var(--line-ice);
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   background: rgba(15, 24, 38, 0.55);
   color: var(--ice-bright);
-  transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
+  transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 
 .status-refresh:hover {
@@ -284,6 +283,7 @@
 }
 
 .auth-tabs {
+  position: relative;
   display: grid;
   grid-template-columns: 1fr 1fr;
   margin-bottom: 1.3rem;
@@ -291,6 +291,7 @@
 }
 
 .auth-tabs button {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -299,12 +300,24 @@
   margin-bottom: -1px;
   padding: 0.55rem 0.6rem;
   border: 0;
-  border-bottom: 2px solid transparent;
   background: transparent;
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: var(--fs-sm);
   font-weight: 600;
-  transition: color 160ms ease, border-color 160ms ease, background-color 160ms ease;
+  transition: color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+
+.auth-tabs button::after {
+  content: "";
+  position: absolute;
+  right: 14%;
+  bottom: -1px;
+  left: 14%;
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--gold);
+  transform: scaleX(0);
+  transition: transform var(--dur-med) var(--ease-out);
 }
 
 .auth-tabs button:hover {
@@ -312,9 +325,12 @@
 }
 
 .auth-tabs button.active {
-  border-bottom-color: var(--gold);
   background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--gold) 9%, transparent));
   color: var(--gold-bright);
+}
+
+.auth-tabs button.active::after {
+  transform: scaleX(1);
 }
 
 .auth-form {
@@ -369,6 +385,41 @@
 .auth-footnote {
   margin: 1.1rem auto 0;
   color: var(--muted-2);
-  font-size: 0.72rem;
+  font-size: var(--fs-2xs);
   text-align: center;
+}
+
+/* Medidor de seguridad de la contraseña ------------------------------------ */
+
+.password-meter {
+  display: grid;
+  gap: 0.32rem;
+  margin-top: -0.45rem;
+}
+
+.password-meter-bars {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.3rem;
+}
+
+.password-meter-bar {
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--ice) 14%, transparent);
+  transition: background-color var(--dur-med) var(--ease-out);
+}
+
+.password-meter-bar.filled {
+  background: var(--gold);
+}
+
+.meter-1 .password-meter-bar.filled { background: var(--danger); }
+.meter-2 .password-meter-bar.filled { background: var(--gold); }
+.meter-3 .password-meter-bar.filled { background: var(--ice); }
+.meter-4 .password-meter-bar.filled { background: var(--success); }
+
+.password-meter-label {
+  color: var(--muted);
+  font-size: var(--fs-2xs);
 }

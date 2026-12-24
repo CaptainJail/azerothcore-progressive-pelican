@@ -48,6 +48,7 @@ export function LoginForm({ initialUsername = "", onLogin, onForgotPassword }: L
         onChange={(event) => setUsername(event.target.value)}
         placeholder="p. ej. forjador"
         maxLength={16}
+        autoFocus
         required
         disabled={submitting}
         icon={<Users size={17} aria-hidden="true" />}

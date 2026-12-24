@@ -1,11 +1,11 @@
 {
-  "version": "0.7.1",
-  "notes": "Launcher 0.7.1: descargas reanudables con velocidad/ETA y carpeta escribible, Node incluido para la vista 3D, sesiones persistentes, cambio y recuperación de contraseña y autoactualización firmada.",
-  "pub_date": "2026-12-23T22:31:32Z",
+  "version": "0.7.3",
+  "notes": "Corrige la instalación de archivos vacíos como patchmenu/pyqt5/qt/.keep_dir.txt (os error 2), con progreso correcto. Incluye descargador reanudable, Node para la vista 3D, sesiones persistentes, recuperación de contraseña y autoactualización firmada.",
+  "pub_date": "2026-12-24T00:16:29Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUVThBdWZFVzJPa0NoZXN4ek80Zi9iV0hjZURFM2cyYW9QbHdxcHFkSDR6TWxpcVpFajU0WW9KY0Yvd2MwY2pJd1VzTmtWNU5OeTRpaDAwbHVMYS9EcWRTVENaNTh6cmdNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDY1MDc0CWZpbGU6Rm9yamEgZGVsIFJlaW5vXzAuNy4xX3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjcuMQo2M1JQdDZkSjNrVm9saFRSZDVsbHB4Ump3N2Q5TjJoWGVHcmEzOGRvdWVoZVFzbGdrQS9ONVJLaVJsMXAxdWdZVmlVVVpIbnlVRXJRTVlqY3QrL1dBUT09Cg==",
-      "url": "https://github.com/CaptainJail/azerothcore-progressive-pelican/releases/download/v0.7.1/ForjaDelReino-0.7.1-x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUVThBdWZFVzJPa0hvRG9icGxHUWt6bTA1b2xNSXA1d1YyVkhCK2hOekJmUThoS2hhczJ6Y3VSUElVT0dSeTBNTzEwY2YzYm5rRWo4TnRqb1oyck5vTEZnVUlvK2Z6c1FBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDcxMzcwCWZpbGU6Rm9yamEgZGVsIFJlaW5vXzAuNy4zX3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjcuMwprTW8zb3JUc3lzdWNGejJPbGZrMmMvN0ZkSjhDMzlqU1hOVVQ5K2tyTVB6Yk0zL2x0SmVEak1rTnJramtPN1NkWkJPeUlTamRXcFdnVVB2WEFWSDZEUT09Cg==",
+      "url": "https://github.com/CaptainJail/azerothcore-progressive-pelican/releases/download/v0.7.3/ForjaDelReino-0.7.3-x64-setup.exe"
     }
   }
 }
