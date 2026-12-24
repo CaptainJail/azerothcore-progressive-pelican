@@ -34,9 +34,9 @@ export const BRANDING = {
   },
   tagline: "Un único acceso para tu cuenta del reino, tu cliente de juego y todo lo que viene después. Sin lanzadores prestados, sin atajos.",
   logo: {
-    /** null = sello vectorial incluido. Para usar tu logo: "/branding/logo.png". */
-    src: null as string | null,
-    alt: "Sello de Forja del Reino",
+    /** Icono principal de la aplicación; también se usa como favicon y logo de la interfaz. */
+    src: "/app-icon.png" as string | null,
+    alt: "Icono de Forja del Reino",
   },
   colors: {
     /** Fondo general de la aplicación. */
