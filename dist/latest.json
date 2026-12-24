@@ -1,15 +1,15 @@
 {
-  "version": "0.8.7",
-  "notes": "Launcher de Forge of Azeroth 0.8.7. Cambios de la rama main: b87e057ac6460d7fdd0b80475e8423e444167579",
-  "pub_date": "2026-12-24T14:42:22.683Z",
+  "version": "0.8.8",
+  "notes": "Launcher de Forge of Azeroth 0.8.8. Cambios de la rama main: 3f6d556cdf224bb53d512df68f75476069af7f03",
+  "pub_date": "2026-12-24T15:10:53.509Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUVThBdWZFVzJPa0FTYnlESDUwNUFHQ2Vsb25TaE5xVERaV3hSM0RZTlM5K0ZMYWNLaW4yVDg1c0hXVW1UVFdGSzNHYVdtUXd6WWZEZ2l3WEViTWVZSkY5T0Q3U2pYRGc4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MTIzMzM2CWZpbGU6Rm9yZ2Ugb2YgQXplcm90aF8wLjguN194NjQtc2V0dXAuZXhlCXZlcnNpb246MC44LjcKcU9mL0ZKbFN3RW42ZmY1ZCtKT2Z6cUJIWXd5aDlTa0w3K1Fqcnd1YzdlVkNHMzdaR0IxY3FZN2pmdDRQOEJjMTZPcWl6Yktsa2dCeWxEbVRJZ3FHQUE9PQo=",
-      "url": "https://github.com/CaptainJail/azerothcore-progressive-pelican/releases/download/v0.8.7/Forge.of.Azeroth_0.8.7_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUVThBdWZFVzJPa0hwMjF5eVliVHlpUFFWOEROUWJ3SDJoZmdKU3pKMnVJRE4zenFuQlZqVjdnOUt6NTVIYitvUStZcDNJVWpDQzcvczBOdUY3OTkxVzlraTZFMS9oNHdrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MTI1MDM0CWZpbGU6Rm9yZ2Ugb2YgQXplcm90aF8wLjguOF94NjQtc2V0dXAuZXhlCXZlcnNpb246MC44LjgKc0RkZTNUY3VyWmpJcDFkRVJLTmZVblJzVHJmVEtPMDE1azl0bHljRllCYWRLajY0NlpPNmYvRkMrQVZpUVpDaElLNm1YMjAvbThMQW55MkFKeGdCQnc9PQo=",
+      "url": "https://github.com/CaptainJail/azerothcore-progressive-pelican/releases/download/v0.8.8/Forge.of.Azeroth_0.8.8_x64-setup.exe"
     },
     "windows-x86_64-nsis": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUVThBdWZFVzJPa0FTYnlESDUwNUFHQ2Vsb25TaE5xVERaV3hSM0RZTlM5K0ZMYWNLaW4yVDg1c0hXVW1UVFdGSzNHYVdtUXd6WWZEZ2l3WEViTWVZSkY5T0Q3U2pYRGc4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MTIzMzM2CWZpbGU6Rm9yZ2Ugb2YgQXplcm90aF8wLjguN194NjQtc2V0dXAuZXhlCXZlcnNpb246MC44LjcKcU9mL0ZKbFN3RW42ZmY1ZCtKT2Z6cUJIWXd5aDlTa0w3K1Fqcnd1YzdlVkNHMzdaR0IxY3FZN2pmdDRQOEJjMTZPcWl6Yktsa2dCeWxEbVRJZ3FHQUE9PQo=",
-      "url": "https://github.com/CaptainJail/azerothcore-progressive-pelican/releases/download/v0.8.7/Forge.of.Azeroth_0.8.7_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUVThBdWZFVzJPa0hwMjF5eVliVHlpUFFWOEROUWJ3SDJoZmdKU3pKMnVJRE4zenFuQlZqVjdnOUt6NTVIYitvUStZcDNJVWpDQzcvczBOdUY3OTkxVzlraTZFMS9oNHdrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MTI1MDM0CWZpbGU6Rm9yZ2Ugb2YgQXplcm90aF8wLjguOF94NjQtc2V0dXAuZXhlCXZlcnNpb246MC44LjgKc0RkZTNUY3VyWmpJcDFkRVJLTmZVblJzVHJmVEtPMDE1azl0bHljRllCYWRLajY0NlpPNmYvRkMrQVZpUVpDaElLNm1YMjAvbThMQW55MkFKeGdCQnc9PQo=",
+      "url": "https://github.com/CaptainJail/azerothcore-progressive-pelican/releases/download/v0.8.8/Forge.of.Azeroth_0.8.8_x64-setup.exe"
     }
   }
 }
