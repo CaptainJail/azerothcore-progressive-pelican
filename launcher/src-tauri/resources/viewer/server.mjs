@@ -17,7 +17,7 @@ try {
     if (pathname.startsWith('/icons/')) {
       const raw = decodeURIComponent(pathname.slice('/icons/'.length)).replace(/\.png$/i, '');
       try {
-        const png = /^display\\/[0-9]{1,10}$/.test(raw)
+        const png = /^display\/[0-9]{1,10}$/.test(raw)
           ? await iconPng.byDisplayId(raw.slice('display/'.length))
           : /^[a-zA-Z0-9_]{1,80}$/.test(raw) ? await iconPng(raw) : null;
         if (png) {
