@@ -173,3 +173,11 @@ La tienda de monturas está presentada en la interfaz, pero el catálogo y las c
 - El panel **Amigos** está fijo a la derecha del launcher y se puede ocultar con su botón; recuerda el estado en `localStorage`.
 - Los mensajes se guardan en `launcher_friend_messages`. `docker/lua/forja_friends.lua` (ALE) los entrega como susurro del personaje emisor si ambos están en línea; si el emisor está desconectado usa una notificación del servidor. Si el destinatario está desconectado, el mensaje queda en cola hasta que entre.
 - Aplicar `services/launcher-api/migrations/005_friends.sql` y conceder permisos al usuario de la API. En una imagen ya construida, copiar `docker/lua/forja_friends.lua` a `/home/container/lua_scripts/forja_friends.lua` y reiniciar el servidor de mundo; el `start.sh` nuevo ya lo copia al arrancar.
+
+## Layout, retrato 3D y apariencia (0.8.5 / API 0.4.5)
+
+- El shell usa un grid real de tres columnas: sidebar, contenido y amigos. Amigos es una columna sticky en escritorio, colapsable a rail; en <=980 px pasa a drawer superpuesto. Ya no hay padding-right mágico.
+- Nuevo botón dorado **Crear retrato 3D / Retrato 3D** junto a Ajustes. Al pulsarlo se descarga la apariencia desde `GET /api/v1/characters/{guid}/appearance`, se renderiza el personaje con equipo en un canvas fuera de pantalla (320×320, fondo transparente) y se guarda un WebP en localStorage como `forja.portrait.v1.<guid>.<portraitHash>`.
+- El retrato se muestra en `character-pill-avatar` y en la opción activa del selector. Si no hay cliente, WebGL2 o apariencia, se mantiene la inicial.
+- El endpoint devuelve raza, género, clase, piel, cara, peinado, color de pelo y barba, además de `character_inventory/item_instance` (slots 0..18) y un `portraitHash` que invalida la caché cuando cambia la apariencia o el equipo.
+- Permisos añadidos al usuario `forja_api`: SELECT sobre `character_inventory` y `item_instance`. La caché del retrato es local; no se sube al servidor.
