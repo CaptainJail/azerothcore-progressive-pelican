@@ -46,6 +46,7 @@ export function EconomySection({ apiUrl, token, selectedCharacter, onRefreshChar
       const pendingNow = next.operations.some((operation) => operation.status === "pending");
       if (wasPendingRef.current && !pendingNow) {
         onRefreshCharacters();
+        window.dispatchEvent(new Event("forja:foc-updated"));
         const last = next.operations[0];
         if (last?.status === "completed") setNotice(`${kindLabel(last.kind)} completada: ${last.amountFoc} FOC.`);
         else if (last?.status === "failed") setError(last.error || "La operación fue rechazada.");
@@ -83,6 +84,7 @@ export function EconomySection({ apiUrl, token, selectedCharacter, onRefreshChar
       setNotice(`Operación #${operation.id} enviada. El servidor la procesará en unos segundos.`);
       setAmount("");
       await load();
+      window.dispatchEvent(new Event("forja:foc-updated"));
     } catch (exchangeError) {
       setError(errorMessage(exchangeError));
     } finally {

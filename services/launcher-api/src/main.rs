@@ -922,6 +922,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/api/v1/characters", get(shop::characters))
         .route("/api/v1/characters/{guid}/appearance", get(appearance::get))
         .route("/api/v1/economy/overview", get(economy::overview))
+        .route("/api/v1/economy/wallet", get(economy::wallet))
         .route("/api/v1/economy/exchange", post(economy::exchange))
         .route("/api/v1/economy/icon", get(economy::get_icon))
         .route(

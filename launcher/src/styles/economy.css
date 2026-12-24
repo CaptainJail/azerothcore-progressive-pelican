@@ -76,3 +76,35 @@
 @media (max-width: 860px) {
   .economy-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Saldo FOC en la topbar ---------------------------------------------------- */
+
+.topbar-foc {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 40px;
+  padding: 0.25rem 0.6rem;
+  border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent);
+  border-radius: var(--radius-sm);
+  background: linear-gradient(160deg, rgba(52, 38, 18, 0.72), rgba(8, 13, 22, 0.9));
+  color: var(--gold-bright);
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: border-color 160ms ease, background 160ms ease;
+}
+
+.topbar-foc:hover { border-color: var(--gold-bright); background: linear-gradient(160deg, rgba(72, 52, 24, 0.82), rgba(12, 19, 30, 0.94)); }
+.topbar-foc-balance { max-width: 140px; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.topbar-foc em { color: var(--muted); font-size: 0.58rem; font-style: normal; letter-spacing: 0.12em; }
+
+@media (max-width: 1280px) {
+  .topbar-foc em { display: none; }
+  .topbar-foc { padding: 0.25rem 0.45rem; }
+  .topbar-foc-balance { max-width: 90px; font-size: 0.76rem; }
+}
+
+@media (max-width: 980px) {
+  .topbar-actions { flex-wrap: wrap; justify-content: flex-end; }
+}

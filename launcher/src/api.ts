@@ -15,6 +15,7 @@ import type {
   EconomyOperation,
   EconomyOverview,
   EconomySettings,
+  FocWallet,
   FriendMessage,
   FriendSummary,
   GameStatus,
@@ -198,6 +199,9 @@ export function economyIconUrl(baseUrl: string, iconUrl: string | null): string 
   return /^https?:\/\//.test(iconUrl) ? iconUrl : `${baseUrl.replace(/\/+$/, "")}${iconUrl}`;
 }
 
+export async function getFocWallet(baseUrl: string, token: string): Promise<FocWallet> {
+  return browserRequest<FocWallet>(baseUrl, "/api/v1/economy/wallet", { headers: authHeaders(token) });
+}
 export async function getAdminEconomySettings(baseUrl: string, token: string, adminToken: string): Promise<EconomySettings> {
   return browserRequest<EconomySettings>(baseUrl, "/api/v1/admin/economy/settings", { headers: authHeaders(token, adminToken) });
 }

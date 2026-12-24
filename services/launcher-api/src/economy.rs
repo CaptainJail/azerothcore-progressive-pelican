@@ -207,6 +207,37 @@ pub(crate) async fn overview(
     })))
 }
 
+/// Saldo FOC ligero para la topbar del launcher.
+pub(crate) async fn wallet(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let (_, account) = session_account(&state, &headers).await?;
+    let pool = super::shop::characters_pool(&state)?;
+    let settings = load_settings(pool).await?;
+    let wallet = sqlx::query_as::<_, WalletRow>(
+        "SELECT CAST(foc_balance AS SIGNED) AS foc_balance, CAST(foc_reserved AS SIGNED) AS foc_reserved FROM economy_wallets WHERE account_id = ? LIMIT 1",
+    )
+    .bind(account.id)
+    .fetch_optional(pool)
+    .await
+    .map_err(|err| {
+        error!("economy wallet load error: {err}");
+        ApiError::internal("No se pudo consultar la cartera FOC.")
+    })?;
+    let icon_exists = tokio::fs::metadata(icon_path(&state))
+        .await
+        .map(|meta| meta.is_file())
+        .unwrap_or(false);
+    Ok(Json(serde_json::json!({
+        "name": settings.name,
+        "balance": wallet.as_ref().map(|row| row.foc_balance.max(0) as u64).unwrap_or(0),
+        "reserved": wallet.as_ref().map(|row| row.foc_reserved.max(0) as u64).unwrap_or(0),
+        "enabled": settings.enabled,
+        "iconUrl": if icon_exists { Some(format!("/api/v1/economy/icon?v={}", settings.icon_version)) } else { None },
+    })))
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ExchangeRequest {

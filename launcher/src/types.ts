@@ -123,6 +123,14 @@ export interface EconomyOverview {
   ledger: EconomyLedgerEntry[];
 }
 
+export interface FocWallet {
+  name: string;
+  balance: number;
+  reserved: number;
+  enabled: boolean;
+  iconUrl: string | null;
+}
+
 export interface ShopRequirements {
   level: number;
   riding: number;
