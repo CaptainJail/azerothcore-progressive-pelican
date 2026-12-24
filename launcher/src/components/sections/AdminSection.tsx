@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from "react";
 import QRCode from "qrcode";
 import {
   Activity, AlertTriangle, BarChart3, Check, ClipboardList, Coins, KeyRound, LoaderCircle, LockKeyhole,
   Plus, RefreshCw, RotateCcw, Save, Settings, ShieldCheck, ShoppingBag, Trash2, X, XCircle,
 } from "lucide-react";
-import type { AdminDashboard, AdminPermissions, AdminSettings, PasswordResetCode, ShopItem, ShopOrder } from "../../types";
+import type { AdminDashboard, AdminPermissions, AdminSettings, EconomySettings, PasswordResetCode, ShopItem, ShopOrder } from "../../types";
 import {
   adminBulkCatalog, adminCancelOrder, adminDeleteCatalogItem, adminEnroll, getAdminCatalog, getAdminDashboard,
   getAdminOrders, getAdminSettings, adminRenameCategory, adminRetryOrder, saveAdminCatalogItem, saveAdminSettings, adminUnlock, generatePasswordResetCode,
+  economyIconUrl, getAdminEconomySettings, getEconomyOverview, saveAdminEconomySettings, uploadAdminEconomyIcon,
 } from "../../api";
 import { errorMessage, formatMoney } from "../../utils/format";
 import { SectionIntro } from "../ui/SectionIntro";
@@ -111,6 +112,11 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
   const [resetUsername, setResetUsername] = useState("");
   const [resetCodeData, setResetCodeData] = useState<PasswordResetCode | null>(null);
   const [resetCodeBusy, setResetCodeBusy] = useState(false);
+  const [economySettings, setEconomySettings] = useState<EconomySettings | null>(null);
+  const [economyIconPreview, setEconomyIconPreview] = useState<string | null>(null);
+  const [economyBuyGold, setEconomyBuyGold] = useState("");
+  const [economySellGold, setEconomySellGold] = useState("");
+  const [economyBusy, setEconomyBusy] = useState(false);
 
   useEffect(() => {
     if (!enrollData) { setQrDataUrl(null); return; }
@@ -124,16 +130,22 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
   const loadAdminData = useCallback(async (adminKey: string) => {
     setDataLoading(true);
     try {
-      const [items, orderList, dash, currentSettings] = await Promise.all([
+      const [items, orderList, dash, currentSettings, currentEconomy, economyOverview] = await Promise.all([
         getAdminCatalog(apiUrl, token, adminKey),
         getAdminOrders(apiUrl, token, adminKey),
         getAdminDashboard(apiUrl, token, adminKey),
         getAdminSettings(apiUrl, token, adminKey),
+        getAdminEconomySettings(apiUrl, token, adminKey),
+        getEconomyOverview(apiUrl, token),
       ]);
       setCatalog(items);
       setOrders(orderList);
       setDashboard(dash);
       setSettings(currentSettings);
+      setEconomySettings(currentEconomy);
+      setEconomyBuyGold(String(currentEconomy.buyRateCopper / 10000));
+      setEconomySellGold(String(currentEconomy.sellRateCopper / 10000));
+      setEconomyIconPreview(economyIconUrl(apiUrl, economyOverview.iconUrl));
     } catch (loadError) {
       setError(errorMessage(loadError));
     } finally {
@@ -307,6 +319,49 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
     } catch (resetError) {
       setError(errorMessage(resetError));
     } finally { setResetCodeBusy(false); }
+  }
+
+  async function handleSaveEconomy() {
+    if (!adminToken || !economySettings) return;
+    setEconomyBusy(true); setError(null); setNotice(null);
+    try {
+      const saved = await saveAdminEconomySettings(apiUrl, token, adminToken, {
+        enabled: economySettings.enabled,
+        name: economySettings.name,
+        buyRateCopper: Math.round(Number(economyBuyGold) * 10000),
+        sellRateCopper: Math.round(Number(economySellGold) * 10000),
+        minFoc: economySettings.minFoc,
+        maxFocPerOp: economySettings.maxFocPerOp,
+      });
+      setEconomySettings(saved);
+      setNotice("Ajustes de economía FOC guardados.");
+    } catch (economyError) {
+      setError(errorMessage(economyError));
+    } finally { setEconomyBusy(false); }
+  }
+
+  async function handleEconomyIcon(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || !adminToken) return;
+    if (file.type !== "image/png" || file.size > 512 * 1024) {
+      setError("El icono debe ser un archivo PNG de menos de 512 KB.");
+      return;
+    }
+    setEconomyBusy(true); setError(null); setNotice(null);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("No se pudo leer el archivo."));
+        reader.readAsDataURL(file);
+      });
+      const result = await uploadAdminEconomyIcon(apiUrl, token, adminToken, dataUrl);
+      setEconomyIconPreview(economyIconUrl(apiUrl, result.iconUrl));
+      setNotice("Icono FOC actualizado.");
+    } catch (iconError) {
+      setError(errorMessage(iconError));
+    } finally { setEconomyBusy(false); }
   }
 
   function toggleSelected(sku: string) {
@@ -562,6 +617,26 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
             )}
             <p className="form-hint">El jugador lo introduce en «¿Olvidaste tu contraseña?». Caduca en 15 minutos y solo sirve una vez; al restablecerla se cierran sus sesiones.</p>
           </Panel>
+          {economySettings && (
+            <Panel className="admin-settings-panel">
+              <div className="panel-heading"><div><p className="eyebrow">Economía</p><h3>Moneda FOC</h3></div><Coins size={18} aria-hidden="true" /></div>
+              <label className="admin-field admin-field-check"><input type="checkbox" checked={economySettings.enabled} onChange={(event) => setEconomySettings({ ...economySettings, enabled: event.target.checked })} /><span>Intercambio FOC activo</span></label>
+              <div className="economy-admin-grid">
+                <label className="admin-field"><span>Nombre / ticker</span><input value={economySettings.name} maxLength={12} onChange={(event) => setEconomySettings({ ...economySettings, name: event.target.value })} /></label>
+                <label className="admin-field"><span>Oro por 1 FOC (al comprar FOC)</span><input type="number" min="0.0001" step="0.0001" value={economyBuyGold} onChange={(event) => setEconomyBuyGold(event.target.value)} /></label>
+                <label className="admin-field"><span>Oro por 1 FOC (al vender FOC)</span><input type="number" min="0.0001" step="0.0001" value={economySellGold} onChange={(event) => setEconomySellGold(event.target.value)} /></label>
+                <label className="admin-field"><span>Mínimo FOC por operación</span><input type="number" min="1" step="1" value={economySettings.minFoc} onChange={(event) => setEconomySettings({ ...economySettings, minFoc: Math.max(1, Math.floor(Number(event.target.value) || 1)) })} /></label>
+                <label className="admin-field"><span>Máximo FOC por operación</span><input type="number" min="1" step="1" value={economySettings.maxFocPerOp} onChange={(event) => setEconomySettings({ ...economySettings, maxFocPerOp: Math.max(1, Math.floor(Number(event.target.value) || 1)) })} /></label>
+              </div>
+              <p className="form-hint">El oro se expresa en oro del juego (1 = 1 moneda de oro). La tasa de venta no puede superar a la de compra para evitar arbitraje.</p>
+              <div className="economy-admin-icon-preview">
+                {economyIconPreview ? <img src={economyIconPreview} alt="Icono FOC actual" /> : <span className="foc-coin-fallback" style={{ width: 36, height: 36, fontSize: 12 }}><span>FC</span></span>}
+                <span>{economyIconPreview ? "Icono PNG personalizado. Si no existe, se muestran las letras FC decoradas." : "Sin PNG: se usa el respaldo FC decorado."}</span>
+              </div>
+              <label className="admin-field"><span>Subir icono PNG (máx. 512 KB)</span><input type="file" accept="image/png" onChange={(event) => void handleEconomyIcon(event)} disabled={economyBusy} /></label>
+              <div className="panel-actions"><Button variant="primary" icon={<Save size={16} aria-hidden="true" />} loading={economyBusy} onClick={() => void handleSaveEconomy()}>Guardar economía FOC</Button></div>
+            </Panel>
+          )}
         </div>
       )}
     </div>

@@ -84,6 +84,45 @@ export interface CharacterAppearance {
   portraitHash: string;
 }
 
+export interface EconomySettings {
+  enabled: boolean;
+  name: string;
+  buyRateCopper: number;
+  sellRateCopper: number;
+  minFoc: number;
+  maxFocPerOp: number;
+  iconVersion: number;
+}
+
+export interface EconomyOperation {
+  id: number;
+  characterGuid: number;
+  kind: string;
+  amountFoc: number;
+  amountCopper: number;
+  status: string;
+  error: string | null;
+  createdAt: number;
+  processedAt: number | null;
+}
+
+export interface EconomyLedgerEntry {
+  id: number;
+  characterGuid: number;
+  kind: string;
+  focDelta: number;
+  goldDelta: number;
+  createdAt: number;
+}
+
+export interface EconomyOverview {
+  settings: EconomySettings;
+  wallet: { focBalance: number; focReserved: number };
+  iconUrl: string | null;
+  operations: EconomyOperation[];
+  ledger: EconomyLedgerEntry[];
+}
+
 export interface ShopRequirements {
   level: number;
   riding: number;
@@ -268,4 +307,4 @@ export interface LaunchResult {
 }
 
 export type AuthMode = "login" | "register" | "reset";
-export type Section = "home" | "patches" | "shop" | "account" | "settings" | "admin";
+export type Section = "home" | "patches" | "shop" | "economy" | "account" | "settings" | "admin";

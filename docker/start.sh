@@ -537,6 +537,12 @@ if [[ -f "/opt/azerothcore/lua/forja_friends.lua" ]]; then
 else
     warn "No se encontró /opt/azerothcore/lua/forja_friends.lua; los mensajes de amigos no se entregarán"
 fi
+if [[ -f "/opt/azerothcore/lua/forja_economia.lua" ]]; then
+    cp -f "/opt/azerothcore/lua/forja_economia.lua" "${LUA_DIR}/forja_economia.lua" \
+        || warn "No se pudo copiar el puente de economía FOC del launcher"
+else
+    warn "No se encontró /opt/azerothcore/lua/forja_economia.lua; los cambios de divisa no se procesarán"
+fi
 
 # --- Auction House Bot ----------------------------------------------------
 AHBOT_CONF="${MODULE_CONFIG_DIR}/mod_ahbot.conf"

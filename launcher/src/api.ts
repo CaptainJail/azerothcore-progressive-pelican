@@ -12,6 +12,9 @@ import type {
   CharacterSummary,
   CharacterAppearance,
   DistributionProgress,
+  EconomyOperation,
+  EconomyOverview,
+  EconomySettings,
   FriendMessage,
   FriendSummary,
   GameStatus,
@@ -175,6 +178,43 @@ export async function getFriends(baseUrl: string, token: string, characterGuid: 
 export async function getCharacterAppearance(baseUrl: string, token: string, characterGuid: number): Promise<CharacterAppearance> {
   return browserRequest<CharacterAppearance>(baseUrl, `/api/v1/characters/${characterGuid}/appearance`, {
     headers: authHeaders(token),
+  });
+}
+
+export async function getEconomyOverview(baseUrl: string, token: string): Promise<EconomyOverview> {
+  return browserRequest<EconomyOverview>(baseUrl, "/api/v1/economy/overview", { headers: authHeaders(token) });
+}
+
+export async function exchangeFoc(baseUrl: string, token: string, characterGuid: number, direction: "gold_to_foc" | "foc_to_gold", focAmount: number): Promise<EconomyOperation> {
+  return browserRequest<EconomyOperation>(baseUrl, "/api/v1/economy/exchange", {
+    method: "POST",
+    headers: { ...authHeaders(token), "Content-Type": "application/json" },
+    body: JSON.stringify({ characterGuid, direction, focAmount }),
+  });
+}
+
+export function economyIconUrl(baseUrl: string, iconUrl: string | null): string | null {
+  if (!iconUrl) return null;
+  return /^https?:\/\//.test(iconUrl) ? iconUrl : `${baseUrl.replace(/\/+$/, "")}${iconUrl}`;
+}
+
+export async function getAdminEconomySettings(baseUrl: string, token: string, adminToken: string): Promise<EconomySettings> {
+  return browserRequest<EconomySettings>(baseUrl, "/api/v1/admin/economy/settings", { headers: authHeaders(token, adminToken) });
+}
+
+export async function saveAdminEconomySettings(baseUrl: string, token: string, adminToken: string, settings: Omit<EconomySettings, "iconVersion">): Promise<EconomySettings> {
+  return browserRequest<EconomySettings>(baseUrl, "/api/v1/admin/economy/settings", {
+    method: "POST",
+    headers: { ...authHeaders(token, adminToken), "Content-Type": "application/json" },
+    body: JSON.stringify(settings),
+  });
+}
+
+export async function uploadAdminEconomyIcon(baseUrl: string, token: string, adminToken: string, pngBase64: string): Promise<{ ok: boolean; iconUrl: string }> {
+  return browserRequest<{ ok: boolean; iconUrl: string }>(baseUrl, "/api/v1/admin/economy/icon", {
+    method: "POST",
+    headers: { ...authHeaders(token, adminToken), "Content-Type": "application/json" },
+    body: JSON.stringify({ pngBase64 }),
   });
 }
 

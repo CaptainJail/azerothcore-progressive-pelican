@@ -31,6 +31,7 @@ use wow_srp::{
 mod admin;
 mod appearance;
 mod distribution;
+mod economy;
 mod friends;
 mod shop;
 
@@ -857,6 +858,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Err(err) = ensure_auth_tables(&auth_pool).await {
         warn!("No se pudieron preparar las tablas de sesiones/recuperación: {err}");
     }
+    if let Some(pool) = characters_pool.as_ref() {
+        if let Err(err) = economy::ensure_tables(pool).await {
+            warn!("No se pudieron preparar las tablas de economía FOC: {err}");
+        }
+    }
     let bind = env::var("LAUNCHER_API_BIND").unwrap_or_else(|_| "0.0.0.0:8080".to_string());
     let realm_name = env::var("REALM_NAME").unwrap_or_else(|_| "Progresivo".to_string());
     let data_dir =
@@ -915,6 +921,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
         .route("/api/v1/characters", get(shop::characters))
         .route("/api/v1/characters/{guid}/appearance", get(appearance::get))
+        .route("/api/v1/economy/overview", get(economy::overview))
+        .route("/api/v1/economy/exchange", post(economy::exchange))
+        .route("/api/v1/economy/icon", get(economy::get_icon))
+        .route(
+            "/api/v1/admin/economy/settings",
+            get(economy::admin_get_settings).post(economy::admin_save_settings),
+        )
+        .route(
+            "/api/v1/admin/economy/icon",
+            post(economy::admin_upload_icon),
+        )
         .route("/api/v1/friends", get(friends::list))
         .route(
             "/api/v1/friends/messages",

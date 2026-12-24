@@ -16,6 +16,7 @@ export const SECTION_META: Record<Section, { label: string; subtitle: string }> 
   home: { label: "Inicio", subtitle: "El estado de tu cuenta y del reino" },
   patches: { label: "Juego y parches", subtitle: "Descarga el cliente o actualiza con parches" },
   shop: { label: "Tienda", subtitle: "Monturas del reino" },
+  economy: { label: "FOC", subtitle: "Cartera y cambio de divisa" },
   account: { label: "Cuenta", subtitle: "Credenciales y personajes" },
   settings: { label: "Ajustes", subtitle: "Conexión y carpeta del juego" },
   admin: { label: "Administración", subtitle: "Catálogo y pedidos del reino" },
