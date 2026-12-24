@@ -30,6 +30,16 @@ pub struct ViewerStatus {
     cache_dir: String,
 }
 
+fn strip_extended_prefix(path: PathBuf) -> PathBuf {
+    let text = path.to_string_lossy();
+    if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+        return PathBuf::from(format!(r"\\{}", rest));
+    }
+    if let Some(rest) = text.strip_prefix(r"\\?\") {
+        return PathBuf::from(rest);
+    }
+    path
+}
 fn viewer_root(app: &AppHandle) -> Result<PathBuf, String> {
     let resources = app
         .path()
@@ -41,7 +51,7 @@ fn viewer_root(app: &AppHandle) -> Result<PathBuf, String> {
         resources.join("resources").join("viewer").join("resources").join("viewer"),
     ] {
         if candidate.join("server.mjs").is_file() && candidate.join("extract.mjs").is_file() {
-            return Ok(candidate);
+            return Ok(strip_extended_prefix(candidate));
         }
     }
     Err("No se encontraron los recursos del visor 3D en la instalación.".to_string())
