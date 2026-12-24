@@ -15,6 +15,7 @@ import { useAdminPermissions } from "../../hooks/useAdminPermissions";
 import { ErrorBoundary } from "../ui/ErrorBoundary";
 import { UpdateBanner } from "../ui/UpdateBanner";
 import { useLauncherUpdater } from "../../hooks/useLauncherUpdater";
+import { FriendsDock } from "../friends/FriendsDock";
 
 interface AppShellProps {
   session: AuthSession;
@@ -88,6 +89,7 @@ export function AppShell({ session, apiUrl, health, healthError, realm, gamePath
           </ErrorBoundary>
         </div>
       </main>
+      <FriendsDock apiUrl={apiUrl} token={session.token} character={selectedCharacter} />
     </div>
   );
 }

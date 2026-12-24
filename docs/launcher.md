@@ -165,3 +165,11 @@ La tienda de monturas está presentada en la interfaz, pero el catálogo y las c
 - El instalador no está firmado con certificado de código; Windows puede mostrar SmartScreen.
 - Las sesiones de la API viven en memoria: al recrear el contenedor hay que volver a iniciar sesión.
 - El servidor es privado para un grupo de amigos, pero el token de administración y los DSNs de MySQL no se guardan en el launcher ni en el repositorio.
+
+## Amigos de WoW (0.8.4 / API 0.4.3)
+
+- La API expone `GET /api/v1/friends?character_guid=...`, `GET /api/v1/friends/messages?character_guid=...&friend_guid=...` y `POST /api/v1/friends/messages`.
+- La lista sale de `acore_characters.character_social` del personaje seleccionado, con estado en línea calculado desde `characters.online` y `shop_character_state`.
+- El panel **Amigos** está fijo a la derecha del launcher y se puede ocultar con su botón; recuerda el estado en `localStorage`.
+- Los mensajes se guardan en `launcher_friend_messages`. `docker/lua/forja_friends.lua` (ALE) los entrega como susurro del personaje emisor si ambos están en línea; si el emisor está desconectado usa una notificación del servidor. Si el destinatario está desconectado, el mensaje queda en cola hasta que entre.
+- Aplicar `services/launcher-api/migrations/005_friends.sql` y conceder permisos al usuario de la API. En una imagen ya construida, copiar `docker/lua/forja_friends.lua` a `/home/container/lua_scripts/forja_friends.lua` y reiniciar el servidor de mundo; el `start.sh` nuevo ya lo copia al arrancar.

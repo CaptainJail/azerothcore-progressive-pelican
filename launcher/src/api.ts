@@ -11,6 +11,8 @@ import type {
   AuthSession,
   CharacterSummary,
   DistributionProgress,
+  FriendMessage,
+  FriendSummary,
   GameStatus,
   Health,
   LaunchResult,
@@ -160,6 +162,26 @@ export async function listCharacters(baseUrl: string, token: string): Promise<Ch
   if (isTauri()) return tauriCall<CharacterSummary[]>("list_characters", { baseUrl, token });
   return browserRequest<CharacterSummary[]>(baseUrl, "/api/v1/characters", {
     headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+export async function getFriends(baseUrl: string, token: string, characterGuid: number): Promise<FriendSummary[]> {
+  return browserRequest<FriendSummary[]>(baseUrl, `/api/v1/friends?character_guid=${characterGuid}`, {
+    headers: authHeaders(token),
+  });
+}
+
+export async function getFriendMessages(baseUrl: string, token: string, characterGuid: number, friendGuid: number): Promise<FriendMessage[]> {
+  return browserRequest<FriendMessage[]>(baseUrl, `/api/v1/friends/messages?character_guid=${characterGuid}&friend_guid=${friendGuid}`, {
+    headers: authHeaders(token),
+  });
+}
+
+export async function sendFriendMessage(baseUrl: string, token: string, characterGuid: number, friendGuid: number, message: string): Promise<{ id: number; status: string }> {
+  return browserRequest<{ id: number; status: string }>(baseUrl, "/api/v1/friends/messages", {
+    method: "POST",
+    headers: { ...authHeaders(token), "Content-Type": "application/json" },
+    body: JSON.stringify({ characterGuid, friendGuid, message }),
   });
 }
 

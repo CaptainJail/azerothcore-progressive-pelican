@@ -30,6 +30,7 @@ use wow_srp::{
 
 mod admin;
 mod distribution;
+mod friends;
 mod shop;
 
 const SESSION_TTL_SECONDS: u64 = 60 * 60 * 24;
@@ -912,6 +913,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             post(admin_password_reset_code),
         )
         .route("/api/v1/characters", get(shop::characters))
+        .route("/api/v1/friends", get(friends::list))
+        .route(
+            "/api/v1/friends/messages",
+            get(friends::messages).post(friends::send),
+        )
         .route("/api/v1/shop/catalog", get(shop::catalog))
         .route(
             "/api/v1/shop/orders",

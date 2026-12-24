@@ -44,6 +44,27 @@ export interface CharacterSummary {
   xpForNextLevel: number;
 }
 
+export interface FriendSummary {
+  guid: number;
+  name: string;
+  level: number;
+  race: number;
+  class: number;
+  online: boolean;
+  note: string;
+}
+
+export interface FriendMessage {
+  id: number;
+  fromGuid: number;
+  toGuid: number;
+  fromName: string;
+  message: string;
+  status: "pending" | "delivered" | "failed" | string;
+  createdAt: number;
+  deliveredAt: number | null;
+}
+
 export interface ShopRequirements {
   level: number;
   riding: number;
