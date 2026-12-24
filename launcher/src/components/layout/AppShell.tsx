@@ -67,7 +67,8 @@ export function AppShell({ session, apiUrl, health, healthError, realm, gamePath
   }
 
   const selectedCharacter = characters?.find((character) => character.guid === selectedGuid) ?? characters?.[0] ?? null;
-  const portrait = useCharacterPortrait(apiUrl, session.token, selectedCharacter, gamePath);
+  const portraitAvailable = Boolean(gamePath && gameStatus?.installed);
+  const portrait = useCharacterPortrait(apiUrl, session.token, selectedCharacter, gamePath, portraitAvailable);
 
   return (
     <div className="app-shell">
@@ -75,7 +76,7 @@ export function AppShell({ session, apiUrl, health, healthError, realm, gamePath
       <AppBackdrop />
       <Sidebar session={session} health={health} realm={realm} section={section} gameStatus={gameStatus} isAdmin={isAdmin} shopEnabled={shopEnabled} launching={launching} onPlay={onPlay} onNavigate={setSection} onLogout={onLogout} />
       <main className="main-area" id="main-content" tabIndex={-1}>
-        <Topbar section={section} health={health} healthError={healthError} onOpenSettings={() => setSection("settings")} characters={characters} charactersLoading={charactersLoading} charactersError={charactersError} selectedGuid={selectedGuid} onSelectCharacter={handleSelectCharacter} avatarUrl={portrait.url} portraitStatus={portrait.status} portraitMessage={portrait.error || portrait.message} onGeneratePortrait={() => void portrait.generate()} />
+        <Topbar section={section} health={health} healthError={healthError} onOpenSettings={() => setSection("settings")} characters={characters} charactersLoading={charactersLoading} charactersError={charactersError} selectedGuid={selectedGuid} onSelectCharacter={handleSelectCharacter} avatarUrl={portrait.url} portraitStatus={portrait.status} portraitMessage={portrait.error || portrait.message} portraitAvailable={portraitAvailable} onGeneratePortrait={() => void portrait.generate()} />
         <UpdateBanner checking={updater.checking} available={updater.available} installing={updater.installing} version={updater.version} notes={updater.notes} progress={updater.progress} error={updater.error} onInstall={() => void updater.installUpdate()} onDismiss={updater.dismissUpdate} onRetry={() => void updater.checkForUpdates()} />
         <div className="main-content" key={section}>
           <ErrorBoundary key={section}>

@@ -19,11 +19,12 @@ interface TopbarProps {
   avatarUrl: string | null;
   portraitStatus: PortraitStatus;
   portraitMessage: string | null;
+  portraitAvailable: boolean;
   onGeneratePortrait: () => void;
 }
 
 /** Cabecera del área principal: ubicación actual, estado y acceso a ajustes. */
-export function Topbar({ section, health, healthError, onOpenSettings, characters, charactersLoading, charactersError, selectedGuid, onSelectCharacter, avatarUrl, portraitStatus, portraitMessage, onGeneratePortrait }: TopbarProps) {
+export function Topbar({ section, health, healthError, onOpenSettings, characters, charactersLoading, charactersError, selectedGuid, onSelectCharacter, avatarUrl, portraitStatus, portraitMessage, portraitAvailable, onGeneratePortrait }: TopbarProps) {
   const meta = SECTION_META[section];
   const portraitBusy = portraitStatus === "loading" || portraitStatus === "preparing" || portraitStatus === "generating";
   const portraitLabel = portraitBusy
@@ -48,8 +49,8 @@ export function Topbar({ section, health, healthError, onOpenSettings, character
           type="button"
           className={`portrait-button${avatarUrl ? " has-avatar" : ""}${portraitStatus === "error" ? " error" : ""}`}
           onClick={onGeneratePortrait}
-          disabled={portraitBusy || !selectedGuid}
-          title={portraitMessage || (avatarUrl ? "Regenerar retrato 3D del personaje" : "Crear un retrato 3D cacheado del personaje seleccionado")}
+          disabled={portraitBusy || !selectedGuid || !portraitAvailable}
+          title={!portraitAvailable ? "Instala o elige un cliente de juego para generar el retrato 3D" : portraitMessage || (avatarUrl ? "Regenerar retrato 3D del personaje" : "Crear un retrato 3D cacheado del personaje seleccionado")}
           aria-label={portraitLabel}
         >
           {portraitBusy ? <LoaderCircle size={18} className="spin" aria-hidden="true" /> : portraitStatus === "error" ? <AlertTriangle size={18} aria-hidden="true" /> : avatarUrl ? <img src={avatarUrl} alt="" /> : <Sparkles size={18} aria-hidden="true" />}

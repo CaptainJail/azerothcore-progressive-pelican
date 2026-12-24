@@ -26,7 +26,7 @@ function portraitKey(guid: number, hash: string): string {
 }
 
 /** Descarga la apariencia, usa el retrato cacheado si existe y coordina el render una sola vez. */
-export function useCharacterPortrait(apiUrl: string, token: string, character: CharacterSummary | null, gamePath: string) {
+export function useCharacterPortrait(apiUrl: string, token: string, character: CharacterSummary | null, gamePath: string, portraitAvailable: boolean) {
   const [appearance, setAppearance] = useState<CharacterAppearance | null>(null);
   const [url, setUrl] = useState<string | null>(null);
   const [status, setStatus] = useState<PortraitStatus>("idle");
@@ -36,6 +36,7 @@ export function useCharacterPortrait(apiUrl: string, token: string, character: C
   const [renderAppearance, setRenderAppearance] = useState<CharacterAppearance | null>(null);
   const appearanceRef = useRef<CharacterAppearance | null>(null);
   const runRef = useRef(0);
+  const attemptedRef = useRef<string | null>(null);
 
   useEffect(() => {
     runRef.current += 1;
@@ -47,6 +48,7 @@ export function useCharacterPortrait(apiUrl: string, token: string, character: C
     setMessage(null);
     setAssets(null);
     setRenderAppearance(null);
+    attemptedRef.current = null;
     if (!character) {
       setStatus("idle");
       return;
@@ -59,6 +61,14 @@ export function useCharacterPortrait(apiUrl: string, token: string, character: C
         setAppearance(result);
         appearanceRef.current = result;
         const cached = localStorage.getItem(portraitKey(character.guid, result.portraitHash));
+        try {
+          const prefix = `forja.portrait.v1.${character.guid}.`;
+          Object.keys(localStorage).forEach((key) => {
+            if (key.startsWith(prefix) && key !== portraitKey(character.guid, result.portraitHash)) localStorage.removeItem(key);
+          });
+        } catch {
+          // La limpieza de caché es opcional.
+        }
         if (cached) {
           setUrl(cached);
           setStatus("ready");
@@ -119,10 +129,21 @@ export function useCharacterPortrait(apiUrl: string, token: string, character: C
     }
   }, [apiUrl, token, character, gamePath, status]);
 
+  useEffect(() => {
+    if (!character || !gamePath || !portraitAvailable || !appearance || status !== "idle" || url) return;
+    const attemptKey = `${character.guid}:${appearance.portraitHash}:${gamePath}`;
+    if (attemptedRef.current === attemptKey) return;
+    attemptedRef.current = attemptKey;
+    const timer = window.setTimeout(() => { void generate(); }, 650);
+    return () => window.clearTimeout(timer);
+  }, [character, gamePath, portraitAvailable, appearance, status, url, generate]);
+
   const complete = useCallback((dataUrl: string) => {
     if (!character || !appearanceRef.current) return;
     try {
       localStorage.setItem(portraitKey(character.guid, appearanceRef.current.portraitHash), dataUrl);
+      const keys = Object.keys(localStorage).filter((key) => key.startsWith("forja.portrait."));
+      if (keys.length > 48) keys.slice(0, keys.length - 48).forEach((key) => localStorage.removeItem(key));
     } catch {
       // Si localStorage está lleno, el retrato sigue disponible durante esta sesión.
     }

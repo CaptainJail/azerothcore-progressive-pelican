@@ -181,3 +181,5 @@ La tienda de monturas está presentada en la interfaz, pero el catálogo y las c
 - El retrato se muestra en `character-pill-avatar` y en la opción activa del selector. Si no hay cliente, WebGL2 o apariencia, se mantiene la inicial.
 - El endpoint devuelve raza, género, clase, piel, cara, peinado, color de pelo y barba, además de `character_inventory/item_instance` (slots 0..18) y un `portraitHash` que invalida la caché cuando cambia la apariencia o el equipo.
 - Permisos añadidos al usuario `forja_api`: SELECT sobre `character_inventory` y `item_instance`. La caché del retrato es local; no se sube al servidor.
+
+- **Generación automática de retratos (0.8.6)**: al seleccionar un personaje sin retrato cacheado se genera solo (debounce 650 ms), únicamente si el cliente está instalado y WebGL2 está disponible. El botón queda para regenerar. Se limita la caché local a 48 retratos y se eliminan versiones antiguas del mismo personaje; el polling de amigos se pausa con la ventana oculta.

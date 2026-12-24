@@ -80,14 +80,14 @@ export function FriendsDock({ apiUrl, token, character }: FriendsDockProps) {
   useEffect(() => {
     void loadFriends();
     if (!character) return;
-    const timer = window.setInterval(() => { if (open) void loadFriends(); }, 8000);
+    const timer = window.setInterval(() => { if (open && document.visibilityState === "visible") void loadFriends(); }, 8000);
     return () => window.clearInterval(timer);
   }, [loadFriends, character, open]);
 
   useEffect(() => {
     void loadMessages();
     if (!character || selectedGuid === null) return;
-    const timer = window.setInterval(() => { if (open) void loadMessages(); }, 3000);
+    const timer = window.setInterval(() => { if (open && document.visibilityState === "visible") void loadMessages(); }, 3000);
     return () => window.clearInterval(timer);
   }, [loadMessages, character, selectedGuid, open]);
 
