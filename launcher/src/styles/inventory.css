@@ -1,0 +1,63 @@
+/* Inventario de personaje y espejo de la Casa de Subastas ---------------- */
+
+.inventory-stack { max-width: 1220px; }
+
+.inventory-tabs { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.inventory-tabs button { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 38px; padding: 0.4rem 0.75rem; border: 1px solid var(--line-ice); border-radius: var(--radius-sm); background: rgba(7, 13, 22, 0.72); color: var(--muted); font-size: 0.78rem; font-weight: 600; }
+.inventory-tabs button:hover { color: var(--gold-bright); border-color: var(--line-strong); }
+.inventory-tabs button.active { color: var(--gold-bright); border-color: color-mix(in srgb, var(--gold) 55%, transparent); background: var(--gold-wash); }
+
+.inventory-summary { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
+.inventory-summary-title { display: flex; align-items: center; gap: 0.6rem; }
+.inventory-summary-title .eyebrow { margin: 0 0 0.1rem; }
+.inventory-summary-title h3 { margin: 0; font-family: var(--font-display); font-size: 1.2rem; font-weight: 400; }
+.inventory-summary-actions { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+
+.inventory-filters { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.inventory-filters button { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.3rem 0.6rem; border: 1px solid var(--line-ice); border-radius: 999px; background: transparent; color: var(--muted); font-size: 0.7rem; }
+.inventory-filters button em { color: var(--muted-2); font-size: 0.6rem; font-style: normal; }
+.inventory-filters button:hover { color: var(--text); border-color: var(--line-strong); }
+.inventory-filters button.active { color: var(--gold-bright); border-color: color-mix(in srgb, var(--gold) 55%, transparent); background: var(--gold-wash); }
+
+.inventory-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(205px, 1fr)); gap: 0.6rem; }
+.inventory-item { display: grid; gap: 0.25rem; padding: 0.7rem; border-left: 3px solid var(--line-ice); }
+.inventory-item-head { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; }
+.inventory-item-badge { display: inline-grid; place-items: center; min-width: 30px; height: 30px; padding: 0 0.25rem; border: 1px solid var(--line-ice); border-radius: var(--radius-sm); background: rgba(4, 9, 16, 0.6); color: var(--gold-bright); font-size: 0.68rem; font-weight: 700; }
+.inventory-item-location { color: var(--muted); font-size: 0.58rem; letter-spacing: 0.08em; text-transform: uppercase; }
+.inventory-item strong { font-size: 0.78rem; font-weight: 600; overflow-wrap: anywhere; }
+.inventory-item p { margin: 0; font-size: 0.64rem; color: var(--muted); }
+.inventory-item small { color: var(--muted-2); font-size: 0.58rem; }
+
+.quality-0 { border-left-color: #9d9d9d; }
+.quality-1 { border-left-color: #ffffff; }
+.quality-2 { border-left-color: #1eff00; }
+.quality-3 { border-left-color: #0070dd; }
+.quality-4 { border-left-color: #a335ee; }
+.quality-5 { border-left-color: #ff8000; }
+.quality-6 { border-left-color: #e6cc80; }
+.inventory-item.quality-2 strong, .auction-item-name.quality-2 { color: #1eff00; }
+.inventory-item.quality-3 strong, .auction-item-name.quality-3 { color: #4c9dff; }
+.inventory-item.quality-4 strong, .auction-item-name.quality-4 { color: #c586ff; }
+.inventory-item.quality-5 strong, .auction-item-name.quality-5 { color: #ffa640; }
+.inventory-item.quality-6 strong, .auction-item-name.quality-6 { color: #ffd97a; }
+
+.auction-toolbar-panel { padding: 0.65rem 0.8rem; }
+.auction-search { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.auction-search > svg { flex: none; color: var(--muted); }
+.auction-search input { flex: 1; min-width: 180px; min-height: 36px; padding: 0.35rem 0.55rem; border: 1px solid var(--line-ice); border-radius: var(--radius-sm); background: rgba(4, 9, 16, 0.72); color: var(--text); font-size: 0.8rem; }
+.auction-search input:focus { outline: none; border-color: var(--line-strong); }
+.auction-count { margin: 0 0 0.5rem; }
+.auction-table-wrap { overflow-x: auto; border: 1px solid var(--line-ice); border-radius: var(--radius-sm); }
+.auction-table { width: 100%; border-collapse: collapse; font-size: 0.74rem; }
+.auction-table th { padding: 0.5rem 0.6rem; color: var(--muted); font-size: 0.62rem; font-weight: 600; letter-spacing: 0.06em; text-align: left; text-transform: uppercase; background: rgba(4, 9, 16, 0.55); white-space: nowrap; }
+.auction-table td { padding: 0.5rem 0.6rem; border-top: 1px solid var(--line-ice); color: var(--text); vertical-align: top; white-space: nowrap; }
+.auction-table td:first-child { white-space: normal; min-width: 180px; overflow-wrap: anywhere; }
+.auction-table td small { display: block; color: var(--muted-2); font-size: 0.59rem; margin-top: 0.1rem; }
+.auction-table tr.mine { background: var(--gold-wash); }
+.auction-table tbody tr:hover { background: var(--ice-wash); }
+.auction-item-name { font-weight: 600; }
+
+@media (max-width: 680px) {
+  .inventory-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+  .inventory-summary-actions { width: 100%; justify-content: space-between; }
+}

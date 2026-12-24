@@ -1,4 +1,4 @@
-import { Coins, Download, Home, LogOut, ShieldCheck, ShoppingBag, Users } from "lucide-react";
+import { Backpack, Coins, Download, Home, LogOut, ShieldCheck, ShoppingBag, Users } from "lucide-react";
 import type { AuthSession, GameStatus, Health, RealmStatus, Section } from "../../types";
 import { SERVER_NAME } from "../../constants";
 import { BrandLogo } from "../BrandLogo";
@@ -24,6 +24,7 @@ const NAV_ITEMS: Array<{ target: Section; label: string; icon: typeof Home }> = 
   { target: "patches", label: "Juego y parches", icon: Download },
   { target: "shop", label: "Tienda", icon: ShoppingBag },
   { target: "economy", label: "FOC", icon: Coins },
+  { target: "inventory", label: "Inventario", icon: Backpack },
   { target: "account", label: "Cuenta", icon: Users },
 ];
 

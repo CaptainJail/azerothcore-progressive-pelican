@@ -33,6 +33,7 @@ mod appearance;
 mod distribution;
 mod economy;
 mod friends;
+mod inventory;
 mod shop;
 
 const SESSION_TTL_SECONDS: u64 = 60 * 60 * 24;
@@ -921,6 +922,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
         .route("/api/v1/characters", get(shop::characters))
         .route("/api/v1/characters/{guid}/appearance", get(appearance::get))
+        .route(
+            "/api/v1/characters/{guid}/inventory",
+            get(inventory::inventory),
+        )
+        .route("/api/v1/auction-house", get(inventory::auctions))
         .route("/api/v1/economy/overview", get(economy::overview))
         .route("/api/v1/economy/wallet", get(economy::wallet))
         .route("/api/v1/economy/exchange", post(economy::exchange))

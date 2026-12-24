@@ -131,6 +131,46 @@ export interface FocWallet {
   iconUrl: string | null;
 }
 
+export interface InventoryItem {
+  itemGuid: number;
+  itemEntry: number;
+  count: number;
+  bag: number;
+  slot: number;
+  location: string;
+  name: string;
+  quality: number;
+  itemLevel: number;
+  known: boolean;
+}
+
+export interface InventoryResponse {
+  character: { guid: number; name: string };
+  items: InventoryItem[];
+}
+
+export interface AuctionHouseItem {
+  id: number;
+  houseId: number;
+  itemGuid: number;
+  itemEntry: number;
+  count: number;
+  name: string;
+  quality: number;
+  itemLevel: number;
+  buyoutPrice: number;
+  startBid: number;
+  currentBid: number;
+  endsAt: number;
+  mine: boolean;
+}
+
+export interface AuctionHouseResponse {
+  now: number;
+  items: AuctionHouseItem[];
+  readOnly: boolean;
+}
+
 export interface ShopRequirements {
   level: number;
   riding: number;
@@ -315,4 +355,4 @@ export interface LaunchResult {
 }
 
 export type AuthMode = "login" | "register" | "reset";
-export type Section = "home" | "patches" | "shop" | "economy" | "account" | "settings" | "admin";
+export type Section = "home" | "patches" | "shop" | "economy" | "inventory" | "account" | "settings" | "admin";

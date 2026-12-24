@@ -2,6 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import type {
+  AuctionHouseResponse,
+  InventoryResponse,
   Account,
   AdminEnrollResponse,
   AdminDashboard,
@@ -462,4 +464,13 @@ export function readStoredSession(): AuthSession | null {
   } catch {
     return null;
   }
+}
+
+export async function getCharacterInventory(baseUrl: string, token: string, characterGuid: number): Promise<InventoryResponse> {
+  return browserRequest<InventoryResponse>(baseUrl, `/api/v1/characters/${characterGuid}/inventory`, { headers: authHeaders(token) });
+}
+
+export async function getAuctionHouse(baseUrl: string, token: string, query = ""): Promise<AuctionHouseResponse> {
+  const search = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : "";
+  return browserRequest<AuctionHouseResponse>(baseUrl, `/api/v1/auction-house${search}`, { headers: authHeaders(token) });
 }
