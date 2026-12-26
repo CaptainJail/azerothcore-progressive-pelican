@@ -1,0 +1,426 @@
+/*
+ * Forge of Azeroth - launcher auction worker.
+ * Runs on the world thread. The Rust API only writes intents; this module
+ * validates against live AuctionHouseMgr state and commits money/mails/audit
+ * through the core's own auction and mail primitives.
+ */
+#include "AuctionHouseMgr.h"
+#include "AuctionHouseSearcher.h"
+#include "DBCStores.h"
+#include "DatabaseEnv.h"
+#include "GameTime.h"
+#include "Log.h"
+#include "ObjectAccessor.h"
+#include "ScriptMgr.h"
+#include "World.h"
+
+#include <string>
+
+namespace
+{
+constexpr uint32 FORJA_MARKET_POLL_MS = 500;
+constexpr uint32 FORJA_MARKET_LEASE_SECONDS = 60;
+constexpr uint8 FORJA_MARKET_MAX_ATTEMPTS = 3;
+constexpr uint8 HOUSE_ALLIANCE = 2;
+constexpr uint8 HOUSE_HORDE = 6;
+constexpr uint8 HOUSE_NEUTRAL = 7;
+constexpr uint32 FORJA_MAX_COPPER = 2147483647u;
+
+struct MarketCommand
+{
+    uint64 id = 0;
+    uint32 accountId = 0;
+    uint32 guid = 0;
+    std::string action;
+    uint32 auctionId = 0;
+    uint8 houseId = 0;
+    uint64 amount = 0;
+    uint64 expectedBid = 0;
+    uint64 expectedBuyout = 0;
+    uint8 attempts = 0;
+};
+
+struct Actor
+{
+    uint32 accountId = 0;
+    uint32 race = 0;
+    uint32 money = 0;
+};
+
+std::string Quote(const std::string& value)
+{
+    std::string out = value;
+    CharacterDatabase.EscapeString(out);
+    return "'" + out + "'";
+}
+
+void FailCommand(uint64 id, std::string const& code, std::string const& message)
+{
+    CharacterDatabase.DirectExecute(
+        "UPDATE market_auction_commands SET status='failed', error_code={}, error_message={}, finished_at=NOW(3) "
+        "WHERE id={} AND status='processing'",
+        Quote(code), Quote(message), id);
+    LOG_WARN("module.forja.market", "Command {} failed: {}", id, code);
+}
+
+bool ReadActor(uint32 guid, Actor& actor)
+{
+    QueryResult result = CharacterDatabase.Query(
+        "SELECT account, CAST(race AS UNSIGNED), money FROM characters WHERE guid={} LIMIT 1", guid);
+    if (!result || result->GetRowCount() == 0)
+        return false;
+    Field* fields = result->Fetch();
+    actor.accountId = fields[0].Get<uint32>();
+    actor.race = fields[1].Get<uint32>();
+    actor.money = fields[2].Get<uint32>();
+    return true;
+}
+
+bool MayUseHouse(Actor const& actor, uint8 houseId)
+{
+    if (houseId == HOUSE_NEUTRAL)
+        return true;
+    if (sWorld->getBoolConfig(CONFIG_ALLOW_TWO_SIDE_INTERACTION_AUCTION))
+        return false;
+    ChrRacesEntry const* race = sChrRacesStore.LookupEntry(actor.race);
+    if (!race)
+        return false;
+    if (houseId == HOUSE_ALLIANCE)
+        return race->TeamID == 7 || race->TeamID == 11; // Alliance / Pandaren neutral team in this fork.
+    if (houseId == HOUSE_HORDE)
+        return race->TeamID == 1;
+    return false;
+}
+
+bool AuctionStillCurrent(AuctionEntry const* auction, time_t now)
+{
+    return auction && auction->expire_time > now;
+}
+
+void AuditAppend(CharacterDatabaseTransaction const& trans, MarketCommand const& cmd,
+    std::string const& eventType, AuctionEntry const* auction, uint64 previousBid)
+{
+    trans->Append(
+        "INSERT INTO market_auction_events "
+        "(command_id,auction_id,event_type,actor_guid,previous_bidder_guid,amount_copper,previous_bid_copper,seller_guid) "
+        "VALUES ({}, {}, {}, {}, {}, {}, {}, {})",
+        cmd.id, cmd.auctionId, Quote(eventType), cmd.guid, auction->bidder.GetCounter(),
+        cmd.amount, previousBid, auction->owner.GetCounter());
+}
+
+void CompleteAppend(CharacterDatabaseTransaction const& trans, MarketCommand const& cmd)
+{
+    trans->Append(
+        "UPDATE market_auction_commands SET status='completed', error_code=NULL, error_message=NULL, "
+        "result_bidder_guid={}, result_bid_copper={}, finished_at=NOW(3) WHERE id={} AND status='processing'",
+        cmd.guid, cmd.amount, cmd.id);
+}
+
+bool ConfirmedCompleted(uint64 id)
+{
+    for (uint32 i = 0; i < 3; ++i)
+    {
+        QueryResult result = CharacterDatabase.Query(
+            "SELECT status FROM market_auction_commands WHERE id={} LIMIT 1", id);
+        if (result && result->GetRowCount() > 0)
+        {
+            if (result->Fetch()[0].Get<std::string>() == "completed")
+                return true;
+        }
+    }
+    return false;
+}
+
+bool ProcessBid(MarketCommand const& cmd, Actor const& actor, AuctionEntry* auction,
+    AuctionHouseObject* house, uint32 price)
+{
+    uint32 const oldBid = auction->bid;
+    ObjectGuid const oldBidder = auction->bidder;
+    bool const sameBidder = !oldBidder.IsEmpty() && oldBidder == ObjectGuid::Create<HighGuid::Player>(cmd.guid);
+    uint64 const cost = sameBidder ? uint64(price) - oldBid : uint64(price);
+
+    if (cost == 0 || cost > actor.money)
+    {
+        FailCommand(cmd.id, "INSUFFICIENT_FUNDS", "No hay oro suficiente en el personaje.");
+        return false;
+    }
+
+    CharacterDatabaseTransaction trans = CharacterDatabase.BeginTransaction();
+    if (!oldBidder.IsEmpty() && !sameBidder)
+        sAuctionMgr->SendAuctionOutbiddedMail(auction, price, nullptr, trans);
+
+    trans->Append("CALL forja_market_debit({}, {}, {})", cmd.guid, actor.accountId, cost);
+    CharacterDatabasePreparedStatement* stmt = CharacterDatabase.GetPreparedStatement(CHAR_UPD_AUCTION_BID);
+    stmt->SetData(0, cmd.guid);
+    stmt->SetData(1, price);
+    stmt->SetData(2, auction->Id);
+    trans->Append(stmt);
+    AuditAppend(trans, cmd, "bid", auction, oldBid);
+    CompleteAppend(trans, cmd);
+    CharacterDatabase.DirectCommitTransaction(trans);
+
+    if (!ConfirmedCompleted(cmd.id))
+    {
+        LOG_ERROR("module.forja.market", "Bid command {} was not confirmed by database; memory left untouched.", cmd.id);
+        return false;
+    }
+
+    auction->bidder = ObjectGuid::Create<HighGuid::Player>(cmd.guid);
+    auction->bid = price;
+    sAuctionMgr->GetAuctionHouseSearcher()->UpdateBid(auction);
+    LOG_INFO("module.forja.market", "Command {}: auction {} bid {} copper by character {} (cost {}, old bidder {})",
+        cmd.id, cmd.auctionId, price, cmd.guid, cost, oldBidder.GetCounter());
+    return true;
+}
+
+bool ProcessBuyout(MarketCommand const& cmd, Actor const& actor, AuctionEntry* auction,
+    AuctionHouseObject* house)
+{
+    uint32 const buyout = auction->buyout;
+    if (!buyout || cmd.amount != buyout)
+    {
+        FailCommand(cmd.id, "BUYOUT_CHANGED", "El precio de compra inmediata cambio.");
+        return false;
+    }
+    ObjectGuid const oldBidder = auction->bidder;
+    uint32 const oldBid = auction->bid;
+    bool const sameBidder = !oldBidder.IsEmpty() && oldBidder == ObjectGuid::Create<HighGuid::Player>(cmd.guid);
+    uint64 const cost = sameBidder ? uint64(buyout) - oldBid : uint64(buyout);
+    if (cost == 0 || cost > actor.money)
+    {
+        FailCommand(cmd.id, "INSUFFICIENT_FUNDS", "No hay oro suficiente en el personaje.");
+        return false;
+    }
+
+    CharacterDatabaseTransaction trans = CharacterDatabase.BeginTransaction();
+    if (!oldBidder.IsEmpty() && !sameBidder)
+        sAuctionMgr->SendAuctionOutbiddedMail(auction, buyout, nullptr, trans);
+
+    // Same state order as the native handler. The world thread is blocked in
+    // DirectCommit, so nobody observes these fields before commit/restore.
+    auction->bidder = ObjectGuid::Create<HighGuid::Player>(cmd.guid);
+    auction->bid = buyout;
+    sAuctionMgr->SendAuctionSalePendingMail(auction, trans);
+    sAuctionMgr->SendAuctionSuccessfulMail(auction, trans);
+    sAuctionMgr->SendAuctionWonMail(auction, trans);
+    auction->DeleteFromDB(trans);
+
+    trans->Append("CALL forja_market_debit({}, {}, {})", cmd.guid, actor.accountId, cost);
+    AuditAppend(trans, cmd, "buyout", auction, oldBid);
+    CompleteAppend(trans, cmd);
+    CharacterDatabase.DirectCommitTransaction(trans);
+
+    if (!ConfirmedCompleted(cmd.id))
+    {
+        auction->bidder = oldBidder;
+        auction->bid = oldBid;
+        LOG_ERROR("module.forja.market", "Buyout command {} was not confirmed by database; memory restored.", cmd.id);
+        return false;
+    }
+
+    ObjectGuid const itemGuid = auction->item_guid;
+    LOG_INFO("module.forja.market", "Command {}: auction {} bought out for {} copper by character {} (cost {})",
+        cmd.id, cmd.auctionId, buyout, cmd.guid, cost);
+    sAuctionMgr->RemoveAItem(itemGuid, false);
+    house->RemoveAuction(auction);
+    return true;
+}
+
+void ProcessCommand(MarketCommand const& cmd)
+{
+    if (cmd.houseId != HOUSE_ALLIANCE && cmd.houseId != HOUSE_HORDE && cmd.houseId != HOUSE_NEUTRAL)
+    {
+        FailCommand(cmd.id, "INVALID_HOUSE", "Casa de subastas invalida.");
+        return;
+    }
+    if (!cmd.amount || cmd.amount > FORJA_MAX_COPPER)
+    {
+        FailCommand(cmd.id, "INVALID_AMOUNT", "Importe de cobre invalido.");
+        return;
+    }
+    if (cmd.action != "bid" && cmd.action != "buyout")
+    {
+        FailCommand(cmd.id, "UNSUPPORTED_ACTION", "La primera version solo admite pujar y comprar inmediatamente.");
+        return;
+    }
+
+    ObjectGuid const actorGuid = ObjectGuid::Create<HighGuid::Player>(cmd.guid);
+    if (ObjectAccessor::FindConnectedPlayer(actorGuid))
+    {
+        FailCommand(cmd.id, "CHARACTER_MUST_BE_OFFLINE", "Cierra el juego con el personaje que va a pujar o comprar.");
+        return;
+    }
+    Actor actor;
+    if (!ReadActor(cmd.guid, actor) || actor.accountId != cmd.accountId)
+    {
+        FailCommand(cmd.id, "CHARACTER_NOT_OWNED", "El personaje ya no pertenece a la cuenta.");
+        return;
+    }
+    if (!MayUseHouse(actor, cmd.houseId))
+    {
+        FailCommand(cmd.id, "HOUSE_NOT_AVAILABLE", "Tu personaje no puede usar esa casa de subastas.");
+        return;
+    }
+
+    AuctionHouseObject* house = sAuctionMgr->GetAuctionsMapByHouseId(static_cast<AuctionHouseId>(cmd.houseId));
+    AuctionEntry* auction = house ? house->GetAuction(cmd.auctionId) : nullptr;
+    if (!AuctionStillCurrent(auction, GameTime::GetGameTime().count()))
+    {
+        FailCommand(cmd.id, "AUCTION_NOT_FOUND", "La subasta ya no existe o ha caducado.");
+        return;
+    }
+    if (auction->owner == actorGuid)
+    {
+        FailCommand(cmd.id, "CANNOT_BID_OWN_AUCTION", "No puedes pujar por una subasta de tu personaje.");
+        return;
+    }
+    Actor owner;
+    if (ReadActor(auction->owner.GetCounter(), owner) && owner.accountId == actor.accountId)
+    {
+        FailCommand(cmd.id, "CANNOT_BID_OWN_AUCTION", "No puedes pujar por subastas de otro personaje de tu cuenta.");
+        return;
+    }
+    if (cmd.expectedBid != auction->bid || cmd.expectedBuyout != auction->buyout)
+    {
+        FailCommand(cmd.id, "STALE_AUCTION", "La subasta cambio; actualiza el catalogo antes de volver a intentarlo.");
+        return;
+    }
+    if (cmd.action == "buyout" && !auction->buyout)
+    {
+        FailCommand(cmd.id, "BUYOUT_UNAVAILABLE", "Esta subasta no tiene compra inmediata.");
+        return;
+    }
+
+    uint32 const price = static_cast<uint32>(cmd.amount);
+    bool const wantsBuyout = cmd.action == "buyout" || (auction->buyout && price >= auction->buyout);
+    if (!wantsBuyout)
+    {
+        if (price < auction->startbid || price <= auction->bid)
+        {
+            FailCommand(cmd.id, "BID_TOO_LOW", "La puja debe superar la puja actual y el precio inicial.");
+            return;
+        }
+        uint64 const next = uint64(auction->bid) + AuctionEntry::CalculateAuctionOutBid(auction->bid);
+        if (next > FORJA_MAX_COPPER || price < next)
+        {
+            FailCommand(cmd.id, "BID_INCREMENT", "La puja no alcanza el incremento minimo.");
+            return;
+        }
+        ProcessBid(cmd, actor, auction, house, price);
+        return;
+    }
+    if (!auction->buyout || price != auction->buyout)
+    {
+        FailCommand(cmd.id, "BUYOUT_CHANGED", "El precio de compra inmediata cambio; actualiza el catalogo.");
+        return;
+    }
+    ProcessBuyout(cmd, actor, auction, house);
+}
+
+bool ReadNextCommand(MarketCommand& cmd)
+{
+    QueryResult result = CharacterDatabase.Query(
+        "SELECT id,account_id,character_guid,action,auction_id,house_id,amount_copper,"
+        "expected_current_bid,expected_buyout,attempts FROM market_auction_commands "
+        "WHERE status='pending' AND available_at<=NOW(3) ORDER BY id LIMIT 1");
+    if (!result || result->GetRowCount() == 0)
+        return false;
+    Field* f = result->Fetch();
+    cmd.id = f[0].Get<uint64>();
+    cmd.accountId = f[1].Get<uint32>();
+    cmd.guid = f[2].Get<uint32>();
+    cmd.action = f[3].Get<std::string>();
+    cmd.auctionId = f[4].Get<uint32>();
+    cmd.houseId = f[5].Get<uint8>();
+    cmd.amount = f[6].Get<uint64>();
+    cmd.expectedBid = f[7].Get<uint64>();
+    cmd.expectedBuyout = f[8].Get<uint64>();
+    cmd.attempts = f[9].Get<uint8>();
+
+    CharacterDatabase.DirectExecute(
+        "UPDATE market_auction_commands SET status='processing', claimed_at=NOW(3), attempts=attempts+1 "
+        "WHERE id={} AND status='pending'", cmd.id);
+    QueryResult claimed = CharacterDatabase.Query(
+        "SELECT status,attempts FROM market_auction_commands WHERE id={} LIMIT 1", cmd.id);
+    if (!claimed || claimed->GetRowCount() == 0)
+        return false;
+    Field* c = claimed->Fetch();
+    if (c[0].Get<std::string>() != "processing")
+        return false;
+    cmd.attempts = c[1].Get<uint8>();
+    return true;
+}
+
+void RecoverAbandonedCommands()
+{
+    // A committed command already has status='completed', so only rolled back
+    // or interrupted work matches this recovery predicate.
+    CharacterDatabase.DirectExecute(
+        "UPDATE market_auction_commands SET status=IF(attempts>= {}, 'failed', 'pending'), "
+        "error_code=IF(attempts>= {}, 'RETRY_EXHAUSTED', error_code), "
+        "error_message=IF(attempts>= {}, 'No se pudo confirmar la operacion tras varios intentos.', error_message), "
+        "finished_at=IF(attempts>= {}, NOW(3), finished_at), claimed_at=NULL "
+        "WHERE status='processing' AND claimed_at < DATE_SUB(NOW(3), INTERVAL {} SECOND)",
+        FORJA_MARKET_MAX_ATTEMPTS, FORJA_MARKET_MAX_ATTEMPTS, FORJA_MARKET_MAX_ATTEMPTS,
+        FORJA_MARKET_MAX_ATTEMPTS, FORJA_MARKET_LEASE_SECONDS);
+}
+}
+
+class ForjaMarketWorldScript : public WorldScript
+{
+public:
+    ForjaMarketWorldScript() : WorldScript("ForjaMarketWorldScript", { WORLDHOOK_ON_STARTUP, WORLDHOOK_ON_UPDATE, WORLDHOOK_ON_SHUTDOWN }) { }
+
+    void OnStartup() override
+    {
+        LOG_INFO("module.forja.market", "Forja Market worker cargado. Las escrituras solo se procesan si market_runtime_settings.write_enabled=1.");
+    }
+
+    void OnShutdown() override
+    {
+        _timer = 0;
+    }
+
+    void OnUpdate(uint32 diff) override
+    {
+        if (_timer > FORJA_MARKET_POLL_MS)
+            _timer = 0;
+        _timer += diff;
+        if (_timer < FORJA_MARKET_POLL_MS || _busy)
+            return;
+        _timer = 0;
+
+        QueryResult enabled = CharacterDatabase.Query("SELECT write_enabled FROM market_runtime_settings WHERE id=1 LIMIT 1");
+        if (!enabled || enabled->GetRowCount() == 0 || enabled->Fetch()[0].Get<uint8>() != 1)
+            return;
+
+        _busy = true;
+        RecoverAbandonedCommands();
+        MarketCommand cmd;
+        if (ReadNextCommand(cmd))
+        {
+            try
+            {
+                ProcessCommand(cmd);
+            }
+            catch (std::exception const& ex)
+            {
+                LOG_ERROR("module.forja.market", "Unexpected exception processing command {}: {}", cmd.id, ex.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("module.forja.market", "Unexpected exception processing command {}.", cmd.id);
+            }
+        }
+        _busy = false;
+    }
+
+private:
+    uint32 _timer = 0;
+    bool _busy = false;
+};
+
+void Addmod_forja_marketScripts()
+{
+    new ForjaMarketWorldScript();
+}

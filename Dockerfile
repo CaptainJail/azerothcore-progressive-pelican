@@ -46,6 +46,9 @@ RUN chmod +x /tmp/fetch-sources.sh \
     && git -C /azerothcore/modules/mod-individual-progression apply /tmp/individual-progression-remove-login-message.patch \
     && { [ "${INCLUDE_EXTRAS}" = "0" ] || git -C /azerothcore/modules/mod-individual-progression-announce apply /tmp/individual-progression-announce-remove-login-message.patch; }
 RUN git -C /azerothcore/modules/mod-ale apply /tmp/ale-spellhistory-key.patch
+# Módulo propio: trabajador de la cola de pujas/compra desde el launcher.
+# Se compila estáticamente con el worldserver; no requiere descargar nada.
+COPY docker/modules/mod-forja-market /azerothcore/modules/mod-forja-market
 RUN if [ "${INCLUDE_EXTRAS}" != "0" ]; then \
         git -C /azerothcore/modules/mod-hardcore apply /tmp/hardcore-remove-status-messages.patch; \
         git -C /azerothcore/modules/mod-challenges apply /tmp/challenges-hardcore-permanent-ghost.patch; \
