@@ -274,91 +274,41 @@ local function itemAtCharacter(guid, itemGuid)
     }
 end
 
+-- Los movimientos de inventario se ejecutan en UNA transacción MySQL (migración
+-- 010): o se mueven objeto, oro y estado de operación, o se revierte todo.
+local function finishProcedure(id, okMessage)
+    local row = CharDBQuery(string.format("SELECT status, error FROM economy_operations WHERE id=%d LIMIT 1", id))
+    if not row then return end
+    local status = getText(row, 0)
+    if status == "completed" then
+        log(okMessage)
+        return
+    end
+    if status == "processing" then
+        failOperation(id, "La base de datos no pudo completar el movimiento; no se aplicó ningún cambio.")
+    else
+        log("Operación #" .. id .. " falló: " .. getText(row, 1))
+    end
+end
+
 local function processVaultDeposit(id, accountId, sourceGuid, itemGuid)
     if isOnline(sourceGuid) then return failOperation(id, "Desconecta el personaje del juego para guardar objetos en el baúl.") end
-    local character = characterInfo(sourceGuid)
-    if not character then return failOperation(id, "El personaje ya no existe.") end
-    if character.accountId ~= accountId then return failOperation(id, "El personaje no pertenece a la cuenta.") end
-    local item = itemAtCharacter(sourceGuid, itemGuid)
-    if not item then return failOperation(id, "El objeto ya no está en el inventario del personaje.") end
-    if item.isBag then return failOperation(id, "No se pueden guardar bolsas equipadas en el baúl.") end
-    local settings = CharDBQuery("SELECT CAST(vault_capacity AS CHAR) AS cap FROM economy_settings WHERE id=1 LIMIT 1")
-    local capacity = settings and math.floor(tonumber(getText(settings, 0)) or 0) or 0
-    local countRow = CharDBQuery(string.format("SELECT COUNT(*) AS c FROM economy_vault_items WHERE account_id=%d", accountId))
-    local used = countRow and asInt(getUInt(countRow, 0)) or 0
-    if used >= capacity then return failOperation(id, "El baúl está lleno (" .. capacity .. " objetos).") end
-    local success, err = pcall(function()
-        CharDBQuery(string.format(
-            "INSERT INTO economy_vault_items (account_id, item_guid, item_entry, count, stored_by_guid) VALUES (%d, %d, %d, %d, %d)",
-            accountId, itemGuid, item.itemEntry, item.count, sourceGuid))
-        CharDBQuery(string.format("DELETE FROM character_inventory WHERE guid=%d AND item=%d", sourceGuid, itemGuid))
-    end)
-    if not success then
-        CharDBQuery(string.format("DELETE FROM economy_vault_items WHERE item_guid=%d AND account_id=%d AND stored_by_guid=%d", itemGuid, accountId, sourceGuid))
-        return failOperation(id, "No se pudo guardar el objeto en el baúl: " .. tostring(err))
-    end
-    completeOperation(id)
-    log(string.format("Baúl: objeto %d guardado por cuenta %d desde personaje %d", itemGuid, accountId, sourceGuid))
+    -- Algunos drivers no devuelven filas para CALL; el estado real manda.
+    CharDBQuery(string.format("CALL acore_characters.forja_vault_deposit(%d)", id))
+    finishProcedure(id, string.format("Baúl: objeto %d guardado atómicamente por cuenta %d desde personaje %d", itemGuid, accountId, sourceGuid))
 end
 
 local function processVaultWithdraw(id, accountId, targetGuid, itemGuid)
     if isOnline(targetGuid) then return failOperation(id, "Desconecta el personaje del juego para sacar objetos del baúl.") end
-    local character = characterInfo(targetGuid)
-    if not character then return failOperation(id, "El personaje ya no existe.") end
-    if character.accountId ~= accountId then return failOperation(id, "El personaje no pertenece a la cuenta.") end
-    local vaultRow = CharDBQuery(string.format("SELECT item_entry FROM economy_vault_items WHERE account_id=%d AND item_guid=%d LIMIT 1", accountId, itemGuid))
-    if not vaultRow then return failOperation(id, "El objeto ya no está en el baúl.") end
-    local slot = freeBackpackSlot(targetGuid)
-    if not slot then return failOperation(id, "La mochila del personaje está llena. Libera una ranura e inténtalo de nuevo.") end
-    local success, err = pcall(function()
-        CharDBQuery(string.format("INSERT INTO character_inventory (guid, bag, slot, item) VALUES (%d, 0, %d, %d)", targetGuid, slot, itemGuid))
-        CharDBQuery(string.format("DELETE FROM economy_vault_items WHERE account_id=%d AND item_guid=%d", accountId, itemGuid))
-    end)
-    if not success then
-        CharDBQuery(string.format("DELETE FROM character_inventory WHERE guid=%d AND item=%d", targetGuid, itemGuid))
-        return failOperation(id, "No se pudo entregar el objeto desde el baúl: " .. tostring(err))
-    end
-    completeOperation(id)
-    log(string.format("Baúl: objeto %d retirado por cuenta %d al personaje %d", itemGuid, accountId, targetGuid))
+    CharDBQuery(string.format("CALL acore_characters.forja_vault_withdraw(%d)", id))
+    finishProcedure(id, string.format("Baúl: objeto %d retirado atómicamente por cuenta %d al personaje %d", itemGuid, accountId, targetGuid))
 end
 
 local function processItemTransfer(id, accountId, sourceGuid, targetGuid, itemGuid, fee)
     if isOnline(sourceGuid) then return failOperation(id, "Desconecta el personaje emisor para transferir objetos.") end
     if isOnline(targetGuid) then return failOperation(id, "El personaje destinatario debe estar desconectado para recibir el objeto.") end
-    local source = characterInfo(sourceGuid)
-    if not source or source.accountId ~= accountId then return failOperation(id, "El personaje emisor no pertenece a la cuenta.") end
-    local target = characterInfo(targetGuid)
-    if not target then return failOperation(id, "El personaje destinatario ya no existe.") end
-    local item = itemAtCharacter(sourceGuid, itemGuid)
-    if not item then return failOperation(id, "El objeto ya no está en el inventario del personaje emisor.") end
-    if item.isBag then return failOperation(id, "No se pueden transferir bolsas equipadas.") end
-    local targetSlot = freeBackpackSlot(targetGuid)
-    if not targetSlot then return failOperation(id, "La mochila del personaje destinatario está llena.") end
-    if source.money < fee then return failOperation(id, "No tienes oro suficiente para pagar la comisión de " .. fee .. " de cobre.") end
-    if fee > 0 then
-        CharDBQuery(string.format("UPDATE characters SET money = money - %d WHERE guid=%d AND money >= %d", fee, sourceGuid, fee))
-        local after = characterMoney(sourceGuid)
-        if after == nil or after > source.money - fee then
-            return failOperation(id, "No se pudo cobrar la comisión de transferencia.")
-        end
-    end
-    local success, err = pcall(function()
-        CharDBQuery(string.format("DELETE FROM character_inventory WHERE guid=%d AND item=%d", sourceGuid, itemGuid))
-        CharDBQuery(string.format("INSERT INTO character_inventory (guid, bag, slot, item) VALUES (%d, 0, %d, %d)", targetGuid, targetSlot, itemGuid))
-    end)
-    if not success then
-        CharDBQuery(string.format("DELETE FROM character_inventory WHERE guid=%d AND item=%d", targetGuid, itemGuid))
-        CharDBQuery(string.format("INSERT IGNORE INTO character_inventory (guid, bag, slot, item) VALUES (%d, %d, %d, %d)", sourceGuid, item.bag, item.slot, itemGuid))
-        if fee > 0 then CharDBQuery(string.format("UPDATE characters SET money = money + %d WHERE guid=%d", fee, sourceGuid)) end
-        return failOperation(id, "No se pudo transferir el objeto: " .. tostring(err))
-    end
-    if fee > 0 then
-        CharDBQuery(string.format(
-            "INSERT INTO economy_ledger (account_id, character_guid, kind, foc_delta_centi, gold_delta, ref_id) VALUES (%d, %d, 'item_transfer_fee', 0, -%d, %d)",
-            accountId, sourceGuid, fee, id))
-    end
-    completeOperation(id)
-    log(string.format("Transferencia: objeto %d de %d a %d (comisión %d cobre)", itemGuid, sourceGuid, targetGuid, fee))
+    CharDBQuery(string.format("CALL acore_characters.forja_item_transfer(%d)", id))
+    finishProcedure(id, string.format("Transferencia atómica: objeto %d de %d a %d (comisión %d cobre)", itemGuid, sourceGuid, targetGuid, fee))
 end
 
 local function processGoldSend(id, accountId, sourceGuid, targetGuid, amount, fee)
