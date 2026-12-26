@@ -1,0 +1,450 @@
+/* --------------------------------------------------------------------------
+   Identidad «Yunque de Northrend» — fase 1.
+   Acero azulado plano, oro solo para marca/selección/foco, ember para CTA.
+   Esta capa va al final de `styles.css` para asentar la dirección visual.
+   -------------------------------------------------------------------------- */
+
+:root {
+  --surface-0: color-mix(in srgb, var(--ink) 94%, #000);
+  --surface-1: color-mix(in srgb, var(--stone) 88%, var(--ink));
+  --surface-2: color-mix(in srgb, var(--stone-2) 80%, var(--ink));
+  --surface-raised: color-mix(in srgb, var(--stone-2) 92%, var(--ink));
+  --edge: color-mix(in srgb, var(--ice) 26%, transparent);
+  --edge-strong: color-mix(in srgb, var(--ice) 46%, transparent);
+  --elev-1: inset 0 1px rgba(255, 255, 255, 0.035), 0 6px 18px rgba(0, 0, 0, 0.18);
+  --elev-2: 0 16px 38px rgba(0, 0, 0, 0.4);
+}
+
+/* Etiquetas y titulares: menos mayúsculas decorativas */
+
+.eyebrow {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+.brand-kicker { letter-spacing: 0.04em; text-transform: none; }
+
+/* Superficies ------------------------------------------------------------- */
+
+body { background: var(--ink); }
+
+.app-shell { background-color: var(--surface-0); }
+
+.app-shell[data-section]:not([data-section="home"]) { background-image: none; }
+.app-shell[data-section]:not([data-section="home"]) .ambient-backdrop .bg-video {
+  opacity: 0.2;
+  filter: saturate(0.65) contrast(1.04);
+}
+.app-shell[data-section]:not([data-section="home"]) .atmo-glow { opacity: 0; }
+
+.panel:not(.hero-panel) {
+  border-color: var(--edge);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  box-shadow: var(--elev-1);
+}
+
+.panel::before { display: none; }
+.panel-heading { border-bottom-color: var(--edge); }
+.panel-heading > svg { color: var(--ice-bright); }
+
+.panel-icon,
+.panel-icon-button,
+.stat-icon,
+.shop-feature-icon,
+.shop-detail-glyph,
+.empty-glyph,
+.inventory-empty-glyph {
+  border-color: var(--edge);
+  background: var(--ice-wash);
+  color: var(--ice-bright);
+}
+
+.stat-grid,
+.shop-features {
+  border-color: var(--edge);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  box-shadow: var(--elev-1);
+}
+
+.stat-grid .stat-tile:hover,
+.shop-features .shop-feature-card:hover {
+  background: color-mix(in srgb, var(--ice) 5%, transparent);
+}
+
+/* Rail, cabecera y amigos -------------------------------------------------- */
+
+.sidebar {
+  border-right-color: var(--edge);
+  background: color-mix(in srgb, var(--ink) 96%, var(--stone));
+  box-shadow: 1px 0 0 rgba(127, 184, 220, 0.04);
+}
+.sidebar-brand { border-bottom-color: var(--edge); }
+.sidebar-status { border-top-color: var(--edge); border-bottom-color: var(--edge); }
+.side-nav-button:hover {
+  border-color: var(--edge);
+  background: color-mix(in srgb, var(--ice) 7%, transparent);
+  color: var(--text);
+}
+.side-nav-button.active {
+  border-color: color-mix(in srgb, var(--gold) 52%, transparent);
+  background: color-mix(in srgb, var(--gold) 11%, transparent);
+  box-shadow: inset 2px 0 0 var(--gold);
+  color: var(--gold-bright);
+}
+.side-nav-button.active:hover {
+  border-color: color-mix(in srgb, var(--gold) 62%, transparent);
+  background: color-mix(in srgb, var(--gold) 15%, transparent);
+  box-shadow: inset 2px 0 0 var(--gold);
+}
+.side-nav-button.active .side-nav-icon { filter: none; color: var(--gold-bright); }
+.sidebar-logout { border-color: var(--edge); background: color-mix(in srgb, var(--ink) 55%, transparent); }
+.sidebar-logout:hover { border-color: var(--ice); background: var(--ice-wash); color: var(--ice-bright); }
+
+.topbar {
+  border-bottom-color: var(--edge);
+  background: color-mix(in srgb, var(--ink) 94%, transparent);
+  backdrop-filter: none;
+}
+
+.topbar-foc {
+  border-color: var(--edge-strong);
+  background: var(--surface-2);
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.04);
+  color: var(--text);
+}
+.topbar-foc:hover {
+  border-color: var(--ice);
+  background: var(--surface-raised);
+}
+
+.character-pill {
+  border-color: var(--edge-strong);
+  background: var(--surface-2);
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.04);
+}
+.character-pill:hover:not(.character-pill-empty) {
+  border-color: var(--ice);
+  background: var(--surface-raised);
+}
+.character-pill-avatar {
+  border-color: var(--edge);
+  background: color-mix(in srgb, var(--stone-2) 72%, var(--ink));
+  color: var(--ice-bright);
+}
+.character-xp-track > span { background: linear-gradient(90deg, var(--ice), var(--ice-bright)); }
+.character-option-xp { color: var(--ice-bright) !important; }
+
+.friends-dock {
+  border-left-color: var(--edge);
+  background: color-mix(in srgb, var(--ink) 96%, var(--stone));
+  box-shadow: 1px 0 0 rgba(127, 184, 220, 0.04);
+  backdrop-filter: none;
+}
+.friends-panel { border-color: var(--edge); background: var(--surface-1); }
+.friends-toggle { border-color: var(--edge-strong); background: var(--surface-2); }
+.friends-toggle:hover { border-color: var(--ice); color: var(--ice-bright); }
+
+/* Botones ------------------------------------------------------------------ */
+
+.btn {
+  border-radius: var(--radius-sm);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+}
+
+.btn-primary {
+  border-color: color-mix(in srgb, var(--ember) 78%, #1a0c08);
+  background: var(--ember);
+  box-shadow: inset 0 1px rgba(255, 232, 195, 0.2), 0 2px 6px rgba(0, 0, 0, 0.28);
+  color: #fff6e6;
+  text-shadow: 0 1px 1px rgba(40, 8, 4, 0.5);
+}
+.btn-primary:hover:not(:disabled) {
+  border-color: var(--gold-bright);
+  background: color-mix(in srgb, var(--ember) 76%, var(--ember-bright));
+  box-shadow: inset 0 1px rgba(255, 240, 210, 0.28), 0 3px 9px rgba(0, 0, 0, 0.3);
+}
+
+.btn-quiet {
+  border-color: var(--edge-strong);
+  background: color-mix(in srgb, var(--stone-2) 72%, var(--ink));
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.05);
+  color: var(--text);
+}
+.btn-quiet:hover:not(:disabled) {
+  border-color: var(--ice);
+  background: color-mix(in srgb, var(--stone-2) 82%, var(--ink));
+  color: var(--text);
+}
+
+.btn-icon-quiet {
+  border-color: var(--edge-strong);
+  background: color-mix(in srgb, var(--ink) 72%, transparent);
+  color: var(--ice-bright);
+}
+.btn-icon-quiet:hover:not(:disabled) {
+  border-color: var(--ice);
+  background: var(--ice-wash);
+  color: var(--ice-bright);
+}
+
+.side-play-button {
+  border-color: color-mix(in srgb, var(--ember) 78%, #1a0c08);
+  background: var(--ember);
+  box-shadow: inset 0 1px rgba(255, 232, 195, 0.2), 0 2px 6px rgba(0, 0, 0, 0.28);
+}
+.side-play-button:hover:not(:disabled) {
+  border-color: var(--gold-bright);
+  background: color-mix(in srgb, var(--ember) 76%, var(--ember-bright));
+  filter: brightness(1.03);
+  box-shadow: inset 0 1px rgba(255, 240, 210, 0.28), 0 3px 9px rgba(0, 0, 0, 0.3);
+}
+
+/* Controles nativos que comparten papel de botón secundario --------------- */
+
+.shop-chip:hover,
+.inventory-tabs button:hover,
+.inventory-filters button:hover,
+.admin-tabs > button:hover {
+  border-color: var(--ice);
+  color: var(--ice-bright);
+}
+
+.shop-chip.active,
+.inventory-tabs button.active,
+.inventory-filters button.active,
+.admin-tabs > button.active {
+  border-color: color-mix(in srgb, var(--gold) 55%, transparent);
+  background: var(--gold-wash);
+  color: var(--gold-bright);
+}
+
+/* Estados semánticos ------------------------------------------------------- */
+
+.form-notice {
+  border-color: color-mix(in srgb, var(--ice) 34%, transparent);
+  border-left-color: var(--ice);
+  background: var(--ice-wash);
+}
+.form-notice svg { color: var(--ice-bright); }
+.form-notice.is-success {
+  border-color: color-mix(in srgb, var(--success) 34%, transparent);
+  border-left-color: var(--success);
+  background: color-mix(in srgb, var(--success) 9%, transparent);
+}
+.form-notice.is-success svg { color: var(--success); }
+
+.shop-buy-state.ready {
+  border-color: color-mix(in srgb, var(--success) 34%, transparent);
+  background: color-mix(in srgb, var(--success) 8%, transparent);
+  color: var(--success);
+}
+.economy-preview {
+  border-left-color: var(--ice);
+  background: var(--ice-wash);
+}
+.economy-preview strong { color: var(--ice-bright); }
+
+.friends-send {
+  border-color: color-mix(in srgb, var(--ember) 78%, #1a0c08);
+  background: var(--ember);
+  color: #fff6e6;
+}
+.friends-send:hover:not(:disabled) {
+  border-color: var(--gold-bright);
+  background: color-mix(in srgb, var(--ember) 76%, var(--ember-bright));
+}
+.btn.admin-danger-button {
+  border-color: color-mix(in srgb, var(--danger) 46%, transparent);
+  background: color-mix(in srgb, var(--danger) 8%, var(--ink));
+  color: var(--danger);
+}
+.btn.admin-danger-button:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 16%, var(--ink));
+  color: var(--danger);
+}
+
+/* Auth y tienda: superficies planas ---------------------------------------- */
+
+.auth-panel {
+  border-left-color: var(--edge);
+  background: color-mix(in srgb, var(--stone) 72%, var(--ink));
+  backdrop-filter: none;
+}
+.auth-panel::before { display: none; }
+@media (min-width: 981px) {
+  .auth-panel { box-shadow: -12px 0 32px rgba(0, 0, 0, 0.28); }
+}
+
+.hero-panel { box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36), inset 0 1px rgba(255, 240, 210, 0.06); }
+.hero-copy h1 { font-weight: 400; }
+
+/* Mayúsculas decorativas: solo marca y títulos de columna operativos */
+.sidebar-status .eyebrow,
+.auth-brand .eyebrow,
+.account-password-card .panel-heading .eyebrow { text-transform: none; letter-spacing: 0.02em; }
+.admin-orders-table th,
+.admin-stat-card small,
+.economy-table th,
+.auction-table th { text-transform: none; letter-spacing: 0.02em; }
+
+.shop-item-card {
+  border-color: var(--edge);
+  background: var(--surface-2);
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.035);
+}
+.shop-item-card:hover {
+  border-color: var(--ice);
+  background: var(--surface-raised);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.24);
+}
+.shop-item-card.selected {
+  border-color: var(--gold);
+  box-shadow: inset 0 0 0 1px rgba(201, 162, 94, 0.16), 0 4px 14px rgba(0, 0, 0, 0.24);
+}
+
+.economy-balance {
+  border-color: var(--edge);
+  background: var(--surface-2);
+}
+
+@media (max-width: 980px) {
+  .side-nav-button.active,
+  .side-nav-button.active:hover { box-shadow: inset 0 -2px 0 var(--gold); }
+  .sidebar {
+    border-right: 0;
+    border-bottom: 1px solid var(--edge);
+    background: linear-gradient(180deg, rgba(7, 12, 20, 0.97), rgba(5, 9, 16, 0.99));
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+  }
+  .auth-panel { box-shadow: 0 -20px 50px rgba(0, 0, 0, 0.35); }
+  .friends-dock { background: transparent; border: 0; box-shadow: none; }
+  .friends-toggle { background: color-mix(in srgb, var(--ink) 88%, transparent); }
+}
+
+/* Correcciones de QA visual ------------------------------------------------- */
+
+.economy-wallet-card,
+.economy-exchange-card,
+.economy-history-card { padding: 1.05rem 1.15rem; }
+
+.economy-gold-send {
+  display: grid;
+  gap: 0.7rem;
+  padding-bottom: 0.85rem;
+  margin-bottom: 0.4rem;
+  border-bottom: 1px solid var(--line-ice);
+}
+
+.inventory-stack > .panel:not(.inventory-summary):not(.auction-toolbar-panel) { padding: 1rem 1.1rem; }
+
+.form-error > span,
+.form-notice > span,
+.shop-item-name,
+.shop-history-copy strong { min-width: 0; overflow-wrap: anywhere; }
+
+.shop-item-footer { flex-wrap: wrap; gap: 0.35rem 0.5rem; }
+.shop-item-status { white-space: normal; }
+.economy-status { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.shop-detail-panel { max-height: calc(100dvh - 92px); overflow-y: auto; }
+
+.character-menu { max-height: min(60dvh, 420px); overflow-y: auto; overscroll-behavior: contain; }
+
+.admin-orders-table td { overflow-wrap: anywhere; }
+
+.hero-copy h1 { font-weight: 400; }
+
+@media (max-width: 980px) {
+  .toast { right: 12px; bottom: 76px; max-width: calc(100vw - 24px); }
+  .friends-send { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
+  .side-nav { padding: 4px; }
+  body:has(.inventory-mobile-bar) .friends-dock { bottom: 84px; }
+  body:has(.inventory-mobile-bar) .toast { bottom: 148px; }
+}
+
+@media (max-width: 680px) {
+  .sidebar { flex-wrap: wrap; }
+  .side-nav { flex: 1 1 100%; order: 3; padding: 4px; }
+  .side-nav-button { min-height: 44px; }
+  .topbar .topbar-actions { flex-wrap: nowrap; }
+  .topbar .character-switcher { flex: 1 1 auto; width: auto; min-width: 0; }
+  .topbar .character-pill { width: auto; min-width: 0; }
+  .character-pill-copy small { display: none; }
+  .character-pill-gold { flex: none; }
+  .character-menu { left: auto; right: 0; width: min(320px, calc(100vw - 20px)); max-width: calc(100vw - 20px); }
+  .shop-item-footer { align-items: flex-start; }
+  .shop-pagination .btn-quiet,
+  .admin-bulk-bar .btn-quiet,
+  .model-preview-cta .btn-quiet,
+  .admin-order-actions .btn-quiet,
+  .admin-tabs > button,
+  .admin-order-filters button,
+  .shop-chip,
+  .inventory-filters button,
+  .inventory-tabs button,
+  .inventory-sort,
+  .inventory-search,
+  .inventory-transfer-buttons .btn,
+  .inventory-pagination .btn,
+  .economy-direction button { min-height: 44px; }
+  .brand-status { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; padding: 0.35rem 0.45rem; scrollbar-width: none; }
+  .brand-status::-webkit-scrollbar { display: none; }
+  .brand-status .status-badge { flex: none; }
+  .brand-status .api-url { display: none; }
+}
+
+@media (min-width: 981px) {
+  .app-shell:has(.friends-dock.open) .toast { right: 328px; }
+}
+
+@media (max-width: 1180px) {
+  .topbar-actions { flex-wrap: wrap; justify-content: flex-end; }
+}
+
+/* Scroll dentro de .main-area: el scrollbar no invade la sidebar de amigos */
+.main-content {
+  max-width: none;
+  margin-inline: auto;
+}
+.shop-stack,
+.inventory-stack,
+.economy-stack,
+.admin-stack {
+  max-width: none;
+  margin-inline: auto;
+}
+
+@media (min-width: 981px) {
+  .app-shell {
+    grid-template-columns: 116px minmax(0, 1fr);
+    height: 100dvh;
+    padding-right: 46px;
+    overflow: hidden;
+  }
+  .main-area {
+    height: 100dvh;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--ice) 30%, transparent) transparent;
+  }
+  .friends-dock {
+    position: fixed;
+    top: 0;
+    right: 0;
+    z-index: 20;
+    width: 46px;
+    height: 100dvh;
+    overflow: hidden;
+  }
+  .friends-dock.open { width: 312px; }
+}
+
+@media (min-width: 981px) and (max-width: 1280px) {
+  .friends-dock.open { width: 282px; }
+}
+

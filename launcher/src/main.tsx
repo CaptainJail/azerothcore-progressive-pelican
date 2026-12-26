@@ -1,6 +1,6 @@
 import { createRoot } from "react-dom/client";
+import "@fontsource/cinzel-decorative/700.css";
 import "@fontsource/forum/latin-400.css";
-import "@fontsource/almendra/latin-700.css";
 import "@fontsource/marcellus/latin-400.css";
 import "@fontsource/alegreya-sans/latin-400.css";
 import "@fontsource/alegreya-sans/latin-500.css";

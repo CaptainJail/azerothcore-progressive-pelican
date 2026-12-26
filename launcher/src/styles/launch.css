@@ -84,8 +84,8 @@
 
 .remember-row input {
   flex: none;
-  width: 15px;
-  height: 15px;
+  width: 18px;
+  height: 18px;
   margin: 0.14rem 0 0;
   accent-color: var(--gold);
   cursor: pointer;
@@ -98,7 +98,7 @@
 
 .remember-row small {
   color: var(--muted-2);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
 }
 
 .remember-row:has(input:checked) {
@@ -113,7 +113,7 @@
     width: auto;
     min-height: 38px;
     padding: 0.35rem 0.6rem;
-    font-size: 0.72rem;
+    font-size: 0.75rem;
     white-space: nowrap;
   }
 
@@ -132,6 +132,6 @@
   .side-play-button {
     min-height: 36px;
     padding: 0.3rem 0.5rem;
-    font-size: 0.68rem;
+    font-size: 0.75rem;
   }
 }

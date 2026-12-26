@@ -5,6 +5,7 @@ import { errorMessage } from "../../utils/format";
 import { Panel } from "../ui/Panel";
 import { Button } from "../ui/Button";
 import { FormField } from "../ui/FormField";
+import { ConfirmDialog } from "../ui/ConfirmDialog";
 
 interface PasswordCardProps {
   apiUrl: string;
@@ -19,8 +20,9 @@ export function PasswordCard({ apiUrl, token }: PasswordCardProps) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setMessage(null);
     setError(null);
@@ -32,6 +34,13 @@ export function PasswordCard({ apiUrl, token }: PasswordCardProps) {
       setError("La nueva contraseña y su confirmación no coinciden.");
       return;
     }
+    setMessage(null);
+    setError(null);
+    setConfirmOpen(true);
+  }
+
+  async function confirmPasswordChange() {
+    if (busy) return;
     setBusy(true);
     try {
       await changePassword(apiUrl, token, currentPassword, newPassword);
@@ -39,8 +48,10 @@ export function PasswordCard({ apiUrl, token }: PasswordCardProps) {
       setNewPassword("");
       setConfirmPassword("");
       setMessage("Contraseña actualizada. Se cerraron las demás sesiones de tu cuenta.");
+      setConfirmOpen(false);
     } catch (changeError) {
       setError(errorMessage(changeError));
+      setConfirmOpen(false);
     } finally {
       setBusy(false);
     }
@@ -66,6 +77,25 @@ export function PasswordCard({ apiUrl, token }: PasswordCardProps) {
         </div>
       </form>
       <p className="form-hint">La nueva contraseña se usa tanto en el launcher como al entrar al juego.</p>
+      <ConfirmDialog
+        open={confirmOpen}
+        title="¿Cambiar tu contraseña?"
+        eyebrow="Seguridad de la cuenta"
+        icon={<KeyRound size={23} aria-hidden="true" />}
+        tone="danger"
+        confirmLabel="Sí, cambiar contraseña"
+        cancelLabel="Volver"
+        busy={busy}
+        onCancel={() => { if (!busy) setConfirmOpen(false); }}
+        onConfirm={() => void confirmPasswordChange()}
+      >
+        <p>Se actualizará la contraseña de tu cuenta del launcher y del juego.</p>
+        <div className="confirm-summary">
+          <div className="confirm-summary-line"><span>Sesión actual</span><strong>Se mantiene abierta</strong></div>
+          <div className="confirm-summary-line"><span>Otras sesiones de la cuenta</span><strong>Se cerrarán</strong></div>
+        </div>
+        <p className="confirm-note">Comprueba que la nueva contraseña es la que quieres antes de continuar. La contraseña actual no se muestra por seguridad.</p>
+      </ConfirmDialog>
     </Panel>
   );
 }

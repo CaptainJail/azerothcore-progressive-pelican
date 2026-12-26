@@ -47,12 +47,6 @@ export default function App() {
     }).catch(() => undefined);
   }, []);
 
-  useEffect(() => {
-    if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), 6500);
-    return () => window.clearTimeout(timer);
-  }, [toast]);
-
   async function handleLogin(username: string, password: string, remember = false) {
     const nextSession = await loginAccount(apiUrl, username, password);
     localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(nextSession));
@@ -151,7 +145,7 @@ export default function App() {
           onLogin={handleLogin}
           onRegister={handleRegister}
           onClearNotice={() => setNotice(null)}
-          onCheckApi={() => void refresh(apiUrl)}
+          onCheckApi={() => refresh(apiUrl)}
         />
       )}
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}

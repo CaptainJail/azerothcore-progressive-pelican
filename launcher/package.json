@@ -13,8 +13,11 @@
   "dependencies": {
     "@fontsource/alegreya-sans": "^5.3.1",
     "@fontsource/almendra": "^5.3.1",
+    "@fontsource/cinzel-decorative": "^6.0.0",
     "@fontsource/forum": "^5.3.1",
     "@fontsource/marcellus": "^5.3.1",
+    "@iconify-json/game-icons": "^1.2.4",
+    "@iconify/react": "^6.0.5",
     "@roboto_/wotlk-viewer-core": "^1.1.2",
     "@roboto_/wotlk-viewer-react": "^1.1.2",
     "@tauri-apps/api": "^2.13.0",

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   DEFAULT_GAME_PROFILE,
   getGamePatches,
@@ -14,6 +14,8 @@ import { errorMessage } from "../utils/format";
 
 export type SyncOperation = "install" | "update" | null;
 
+export type GameDistribution = ReturnType<typeof useGameDistribution>;
+
 /** Descarga del juego completo, parches e instalación local. */
 export function useGameDistribution(apiUrl: string, gamePath: string) {
   const [latest, setLatest] = useState<ReleaseManifest | null>(null);
@@ -21,36 +23,44 @@ export function useGameDistribution(apiUrl: string, gamePath: string) {
   const [localState, setLocalState] = useState<LocalState | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [localStateError, setLocalStateError] = useState<string | null>(null);
   const [operation, setOperation] = useState<SyncOperation>(null);
+  const requestRef = useRef(0);
   const [progress, setProgress] = useState<DistributionProgress | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [operationError, setOperationError] = useState<string | null>(null);
   const desktop = isTauri();
 
   const refresh = useCallback(async () => {
+    const requestId = ++requestRef.current;
     setLoading(true);
     setError(null);
+    setLocalStateError(null);
     try {
       const [gameManifest, patchList] = await Promise.all([
         getLatestGame(apiUrl, DEFAULT_GAME_PROFILE),
         getGamePatches(apiUrl, DEFAULT_GAME_PROFILE),
       ]);
+      if (requestId !== requestRef.current) return;
       setLatest(gameManifest);
       setPatches(patchList);
       if (gamePath) {
         try {
-          setLocalState(await getGameState(gamePath));
+          const state = await getGameState(gamePath);
+          if (requestId === requestRef.current) setLocalState(state);
         } catch (localError) {
-          setLocalState(null);
-          setError(errorMessage(localError));
+          if (requestId === requestRef.current) {
+            setLocalState(null);
+            setLocalStateError(errorMessage(localError));
+          }
         }
       } else {
         setLocalState(null);
       }
     } catch (loadError) {
-      setError(errorMessage(loadError));
+      if (requestId === requestRef.current) setError(errorMessage(loadError));
     } finally {
-      setLoading(false);
+      if (requestId === requestRef.current) setLoading(false);
     }
   }, [apiUrl, gamePath]);
 
@@ -99,6 +109,7 @@ export function useGameDistribution(apiUrl: string, gamePath: string) {
     } catch (operationFailure) {
       setOperationError(errorMessage(operationFailure));
     } finally {
+      setProgress(null);
       setOperation(null);
     }
   }, [apiUrl, gamePath, refresh]);
@@ -112,6 +123,7 @@ export function useGameDistribution(apiUrl: string, gamePath: string) {
     localState,
     loading,
     error,
+    localStateError,
     operation,
     progress,
     notice,

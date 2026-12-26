@@ -219,6 +219,9 @@ export interface ShopItem {
   icon: string;
   previewDisplayId: number | null;
   priceCopper: number;
+  allowGold: boolean;
+  allowFoc: boolean;
+  priceFoc: number;
   refId: number;
   quantity: number;
   requirements: ShopRequirements;
@@ -235,6 +238,9 @@ export interface ShopCatalogResponse {
   character: CharacterSummary | null;
   shopEnabled: boolean;
   bridgeOnline: boolean;
+  focEnabled: boolean;
+  focName: string;
+  focBuyRateCopper: number;
 }
 
 export interface TopProduct {
@@ -242,6 +248,7 @@ export interface TopProduct {
   itemName: string;
   sold: number;
   revenueCopper: number;
+  revenueFoc: number;
 }
 
 export interface AuditEntry {
@@ -260,6 +267,7 @@ export interface AdminDashboard {
   ordersFailed: number;
   ordersCompleted: number;
   revenueCopper: number;
+  revenueFoc: number;
   bridgeOnline: boolean;
   bridgeLastSeen: number;
   onlinePlayers: number;
@@ -297,6 +305,8 @@ export interface ShopOrder {
   refId: number;
   quantity: number;
   priceCopper: number;
+  currency: "gold" | "foc" | string;
+  priceFoc: number;
   status: "pending" | "processing" | "completed" | "failed" | string;
   error: string | null;
   createdAt: string | null;

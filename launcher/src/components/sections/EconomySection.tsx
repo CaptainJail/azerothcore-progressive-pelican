@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { AlertTriangle, ArrowDownUp, Check, Coins, LoaderCircle, RefreshCw } from "lucide-react";
-import type { CharacterSummary, EconomyOverview } from "../../types";
+import type { CharacterSummary, EconomyOperation, EconomyOverview } from "../../types";
 import { economyIconUrl, exchangeFoc, getEconomyOverview, sendGold } from "../../api";
-import { errorMessage, formatDate, formatMoney } from "../../utils/format";
+import { copperForFocCenti, errorMessage, focInputToCenti, formatDate, formatFoc, formatMoney } from "../../utils/format";
 import { Panel } from "../ui/Panel";
 import { Button } from "../ui/Button";
 import { SectionIntro } from "../ui/SectionIntro";
 import { FocCoin } from "../economy/FocCoin";
+import { ConfirmDialog } from "../ui/ConfirmDialog";
 
 interface EconomySectionProps {
   apiUrl: string;
@@ -31,11 +32,37 @@ function kindLabel(kind: string): string {
   return kind;
 }
 
+function operationAmounts(operation: EconomyOperation): { foc: string; gold: string } {
+  const fee = operation.feeCopper ?? 0;
+  if (operation.kind === "exchange_gold_to_foc") {
+    return { foc: `+${formatFoc(operation.amountFoc, 2)}`, gold: `−${formatMoney(operation.amountCopper)}` };
+  }
+  if (operation.kind === "exchange_foc_to_gold") {
+    return { foc: `−${formatFoc(operation.amountFoc, 2)}`, gold: `+${formatMoney(operation.amountCopper)}` };
+  }
+  if (operation.kind === "gold_send") {
+    return { foc: "—", gold: `−${formatMoney(operation.amountCopper + fee)}` };
+  }
+  if (operation.kind === "item_transfer") {
+    return { foc: "—", gold: fee > 0 ? `−${formatMoney(fee)}` : "—" };
+  }
+  return { foc: "—", gold: "—" };
+}
+
+function completedMessage(operation: EconomyOperation): string {
+  if (operation.kind === "gold_send") return `Envío de oro completado: ${formatMoney(operation.amountCopper)}. Comisión: ${formatMoney(operation.feeCopper ?? 0)}.`;
+  if (operation.kind === "item_transfer") return `Traspaso de objeto completado. Comisión: ${formatMoney(operation.feeCopper ?? 0)}.`;
+  if (operation.kind === "vault_deposit") return "Objeto guardado en el baúl.";
+  if (operation.kind === "vault_withdraw") return "Objeto retirado del baúl.";
+  return `${kindLabel(operation.kind)} completada: ${formatFoc(operation.amountFoc, 2)} FOC por ${formatMoney(operation.amountCopper)}.`;
+}
+
 /** Cartera FOC y cambio bidireccional con el oro de los personajes. */
 export function EconomySection({ apiUrl, token, selectedCharacter, onRefreshCharacters }: EconomySectionProps) {
   const [overview, setOverview] = useState<EconomyOverview | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [direction, setDirection] = useState<"gold_to_foc" | "foc_to_gold">("gold_to_foc");
   const [amount, setAmount] = useState("");
@@ -43,24 +70,48 @@ export function EconomySection({ apiUrl, token, selectedCharacter, onRefreshChar
   const [goldTarget, setGoldTarget] = useState("");
   const [goldAmount, setGoldAmount] = useState("");
   const [sendingGold, setSendingGold] = useState(false);
-  const wasPendingRef = useRef(false);
+  const [pendingExchange, setPendingExchange] = useState<{
+    direction: "gold_to_foc" | "foc_to_gold";
+    focCenti: number;
+    copper: number;
+    rateCopper: number;
+    characterName: string;
+    characterGuid: number;
+  } | null>(null);
+  const [exchangeError, setExchangeError] = useState<string | null>(null);
+  const [pendingGoldSend, setPendingGoldSend] = useState<{
+    characterGuid: number;
+    characterName: string;
+    targetName: string;
+    amountCopper: number;
+    feeCopper: number;
+  } | null>(null);
+  const [goldSendError, setGoldSendError] = useState<string | null>(null);
+  const previousStatusesRef = useRef<Map<number, string>>(new Map());
 
   const load = useCallback(async () => {
     try {
       const next = await getEconomyOverview(apiUrl, token);
       setOverview(next);
-      setError(null);
-      const pendingNow = next.operations.some((operation) => operation.status === "pending");
-      if (wasPendingRef.current && !pendingNow) {
+      setLoadError(null);
+      const previous = previousStatusesRef.current;
+      const finished: EconomyOperation[] = [];
+      const failed: EconomyOperation[] = [];
+      for (const operation of next.operations) {
+        if (previous.get(operation.id) === "pending" && operation.status !== "pending") {
+          if (operation.status === "completed") finished.push(operation);
+          else failed.push(operation);
+        }
+      }
+      previousStatusesRef.current = new Map(next.operations.map((operation) => [operation.id, operation.status]));
+      if (finished.length > 0 || failed.length > 0) {
         onRefreshCharacters();
         window.dispatchEvent(new Event("forja:foc-updated"));
-        const last = next.operations[0];
-        if (last?.status === "completed") setNotice(`${kindLabel(last.kind)} completada: ${last.amountFoc} FOC.`);
-        else if (last?.status === "failed") setError(last.error || "La operación fue rechazada.");
+        if (finished.length > 0) setNotice(finished.map(completedMessage).join(" "));
+        if (failed.length > 0) setActionError(failed.map((operation) => `Operación #${operation.id} rechazada: ${operation.error || "sin detalle"}.`).join(" "));
       }
-      wasPendingRef.current = pendingNow;
-    } catch (loadError) {
-      setError(errorMessage(loadError));
+    } catch (loadFailure) {
+      setLoadError(errorMessage(loadFailure));
     } finally {
       setLoading(false);
     }
@@ -74,65 +125,123 @@ export function EconomySection({ apiUrl, token, selectedCharacter, onRefreshChar
 
   useEffect(() => {
     setNotice(null);
-    setError(null);
+    setActionError(null);
+    setLoadError(null);
+    setPendingExchange(null);
+    setExchangeError(null);
+    setPendingGoldSend(null);
+    setGoldSendError(null);
   }, [selectedCharacter?.guid]);
 
   async function handleExchange(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selectedCharacter || !overview || busy) return;
-    const quantity = Math.floor(Number(amount));
-    if (!Number.isFinite(quantity) || quantity <= 0) {
-      setError("Escribe una cantidad válida de FOC.");
+    const focCenti = focInputToCenti(amount);
+    if (focCenti === null || focCenti <= 0) {
+      setActionError("Escribe una cantidad válida de FOC con hasta dos decimales (por ejemplo 1.25).");
       return;
     }
-    setBusy(true); setError(null); setNotice(null);
+    const minCenti = Math.round(overview.settings.minFoc * 100);
+    const maxCenti = Math.round(overview.settings.maxFocPerOp * 100);
+    if (focCenti < minCenti || focCenti > maxCenti) {
+      setActionError(`La cantidad debe estar entre ${formatFoc(overview.settings.minFoc, 2)} y ${formatFoc(overview.settings.maxFocPerOp, 2)} FOC.`);
+      return;
+    }
+    const rateCopper = direction === "gold_to_foc" ? overview.settings.buyRateCopper : overview.settings.sellRateCopper;
+    const copper = copperForFocCenti(focCenti, rateCopper, direction === "gold_to_foc");
+    if (copper <= 0) {
+      setActionError("La cantidad produce un importe de oro fuera de rango.");
+      return;
+    }
+    setActionError(null); setNotice(null); setExchangeError(null);
+    setPendingExchange({
+      direction,
+      focCenti,
+      copper,
+      rateCopper,
+      characterName: selectedCharacter.name,
+      characterGuid: selectedCharacter.guid,
+    });
+  }
+
+  async function confirmExchange() {
+    if (!pendingExchange || busy) return;
+    setBusy(true); setExchangeError(null); setActionError(null); setNotice(null);
     try {
-      const operation = await exchangeFoc(apiUrl, token, selectedCharacter.guid, direction, quantity);
+      const operation = await exchangeFoc(apiUrl, token, pendingExchange.characterGuid, pendingExchange.direction, pendingExchange.focCenti / 100);
       setNotice(`Operación #${operation.id} enviada. El servidor la procesará en unos segundos.`);
       setAmount("");
+      setPendingExchange(null);
       await load();
       window.dispatchEvent(new Event("forja:foc-updated"));
     } catch (exchangeError) {
-      setError(errorMessage(exchangeError));
+      const message = errorMessage(exchangeError);
+      setExchangeError(message);
+      setActionError(message);
     } finally {
       setBusy(false);
     }
   }
 
-  async function handleSendGold(event: FormEvent<HTMLFormElement>) {
+  function handleSendGold(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selectedCharacter || sendingGold) return;
-    const copper = Math.round(Number(goldAmount) * 10000);
-    if (!goldTarget.trim() || !Number.isFinite(copper) || copper <= 0) {
-      setError("Escribe el personaje destinatario y una cantidad de oro válida.");
+    if (!selectedCharacter || !overview || sendingGold) return;
+    if (!goldTarget.trim()) {
+      setActionError("Escribe el personaje destinatario.");
       return;
     }
-    setSendingGold(true); setError(null); setNotice(null);
+    const copper = Math.round(Number(goldAmount) * 10000);
+    if (!goldAmount.trim() || !Number.isFinite(copper) || copper <= 0) {
+      setActionError("Escribe una cantidad de oro válida.");
+      return;
+    }
+    setActionError(null); setNotice(null); setGoldSendError(null);
+    setPendingGoldSend({
+      characterGuid: selectedCharacter.guid,
+      characterName: selectedCharacter.name,
+      targetName: goldTarget.trim(),
+      amountCopper: copper,
+      feeCopper: overview.settings.goldSendFeeCopper,
+    });
+  }
+
+  async function confirmSendGold() {
+    if (!pendingGoldSend || sendingGold) return;
+    setSendingGold(true); setGoldSendError(null); setActionError(null); setNotice(null);
     try {
-      const result = await sendGold(apiUrl, token, selectedCharacter.guid, goldTarget.trim(), copper);
+      const result = await sendGold(apiUrl, token, pendingGoldSend.characterGuid, pendingGoldSend.targetName, pendingGoldSend.amountCopper);
       setNotice(`Envío #${result.id} a ${result.targetName} preparado. Comisión: ${formatMoney(result.feeCopper)}. Llegará por correo del juego.`);
       setGoldTarget(""); setGoldAmount("");
+      setPendingGoldSend(null);
       await load();
     } catch (sendError) {
-      setError(errorMessage(sendError));
+      const message = errorMessage(sendError);
+      setGoldSendError(message);
+      setActionError(message);
     } finally { setSendingGold(false); }
   }
 
   const settings = overview?.settings;
   const balance = overview?.wallet.focBalance ?? 0;
   const reserved = overview?.wallet.focReserved ?? 0;
-  const quantity = Math.floor(Number(amount));
-  const validQuantity = Number.isFinite(quantity) && quantity > 0;
-  const buyCost = validQuantity && settings ? quantity * settings.buyRateCopper : 0;
-  const sellYield = validQuantity && settings ? quantity * settings.sellRateCopper : 0;
+  const amountCenti = focInputToCenti(amount);
+  const validQuantity = amountCenti !== null && amountCenti > 0;
+  const minFocCenti = settings ? Math.round(settings.minFoc * 100) : 0;
+  const maxFocCenti = settings ? Math.round(settings.maxFocPerOp * 100) : 0;
+  const withinLimits = validQuantity && amountCenti >= minFocCenti && amountCenti <= maxFocCenti;
+  const buyCost = validQuantity && settings ? copperForFocCenti(amountCenti, settings.buyRateCopper, true) : 0;
+  const sellYield = validQuantity && settings ? copperForFocCenti(amountCenti, settings.sellRateCopper, false) : 0;
   const iconUrl = economyIconUrl(apiUrl, overview?.iconUrl ?? null);
+  const goldCopper = Math.round(Number(goldAmount) * 10000);
+  const validGoldSend = Boolean(goldTarget.trim()) && Boolean(goldAmount.trim()) && Number.isFinite(goldCopper) && goldCopper > 0;
 
   return (
     <div className="section-stack economy-stack">
       <SectionIntro eyebrow="Economía del reino" title="Cartera FOC" description="Compra FOC con el oro de tus personajes o convierte tus FOC en oro del juego. Todas las operaciones quedan registradas." />
 
       {loading && !overview && <div className="inline-state"><LoaderCircle size={18} className="spin" aria-hidden="true" /> Cargando cartera FOC…</div>}
-      {error && <div className="form-error" role="alert"><AlertTriangle size={17} aria-hidden="true" /><span>{error}</span></div>}
+      {loadError && <div className="form-error" role="alert"><AlertTriangle size={17} aria-hidden="true" /><span>{loadError}</span></div>}
+      {actionError && <div className="form-error" role="alert"><AlertTriangle size={17} aria-hidden="true" /><span>{actionError}</span></div>}
       {notice && <div className="form-notice" role="status"><Check size={17} aria-hidden="true" /><span>{notice}</span></div>}
 
       {overview && settings && (
@@ -146,14 +255,14 @@ export function EconomySection({ apiUrl, token, selectedCharacter, onRefreshChar
               <div className="economy-balance">
                 <FocCoin iconUrl={iconUrl} size={52} />
                 <div>
-                  <strong>{balance.toLocaleString("es")} <em>{settings.name}</em></strong>
-                  <small>{reserved > 0 ? `${reserved.toLocaleString("es")} FOC reservados en operaciones` : "Sin fondos reservados"}</small>
+                  <strong>{formatFoc(balance, 2)} <em>{settings.name}</em></strong>
+                  <small>{reserved > 0 ? `${formatFoc(reserved, 2)} ${settings.name} reservados en operaciones` : "Sin fondos reservados"}</small>
                 </div>
               </div>
               <dl className="economy-rates">
                 <div><dt>Comprar 1 FOC</dt><dd>{formatMoney(settings.buyRateCopper)} en oro</dd></div>
                 <div><dt>Vender 1 FOC</dt><dd>{formatMoney(settings.sellRateCopper)} en oro</dd></div>
-                <div><dt>Límites por operación</dt><dd>{settings.minFoc.toLocaleString("es")} – {settings.maxFocPerOp.toLocaleString("es")} FOC</dd></div>
+                <div><dt>Límites por operación</dt><dd>{formatFoc(settings.minFoc, 2)} – {formatFoc(settings.maxFocPerOp, 2)} {settings.name}</dd></div>
               </dl>
               <p className="form-hint">La diferencia entre la tasa de compra y la de venta es la comisión por cambio. Los cambios se aplican al personaje seleccionado en la barra superior.</p>
             </Panel>
@@ -170,8 +279,8 @@ export function EconomySection({ apiUrl, token, selectedCharacter, onRefreshChar
               ) : (
                 <form className="economy-form" onSubmit={handleExchange}>
                   <div className="economy-direction" role="group" aria-label="Dirección del cambio">
-                    <button type="button" className={direction === "gold_to_foc" ? "active" : ""} onClick={() => setDirection("gold_to_foc")}>Oro → FOC</button>
-                    <button type="button" className={direction === "foc_to_gold" ? "active" : ""} onClick={() => setDirection("foc_to_gold")}>FOC → Oro</button>
+                    <button type="button" className={direction === "gold_to_foc" ? "active" : ""} aria-pressed={direction === "gold_to_foc"} onClick={() => setDirection("gold_to_foc")}>Oro → FOC</button>
+                    <button type="button" className={direction === "foc_to_gold" ? "active" : ""} aria-pressed={direction === "foc_to_gold"} onClick={() => setDirection("foc_to_gold")}>FOC → Oro</button>
                   </div>
                   <p className="small-muted">
                     {direction === "gold_to_foc"
@@ -181,7 +290,7 @@ export function EconomySection({ apiUrl, token, selectedCharacter, onRefreshChar
                   <label className="field-label" htmlFor="economy-amount">Cantidad de FOC</label>
                   <div className="economy-amount-row">
                     <FocCoin iconUrl={iconUrl} size={26} />
-                    <input id="economy-amount" type="number" inputMode="numeric" min={settings.minFoc} max={settings.maxFocPerOp} step={1} value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="0" disabled={busy} />
+                    <input id="economy-amount" type="number" inputMode="decimal" min={settings.minFoc} max={settings.maxFocPerOp} step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="0.00" disabled={busy} />
                     <span>{settings.name}</span>
                   </div>
                   {validQuantity && (
@@ -191,8 +300,8 @@ export function EconomySection({ apiUrl, token, selectedCharacter, onRefreshChar
                         : <>Recibirás <strong>{formatMoney(sellYield)}</strong> en {selectedCharacter.name}.</>}
                     </p>
                   )}
-                  <Button type="submit" variant="primary" loading={busy} icon={<ArrowDownUp size={16} aria-hidden="true" />} disabled={!validQuantity || quantity < settings.minFoc || quantity > settings.maxFocPerOp}>Cambiar</Button>
-                  <p className="form-hint">El servidor procesa la operación en el juego y comprueba el oro real del personaje antes de completarla.</p>
+                  <Button type="submit" variant="primary" loading={busy} icon={<ArrowDownUp size={16} aria-hidden="true" />} disabled={!withinLimits || busy || (direction === "gold_to_foc" ? buyCost <= 0 : sellYield <= 0)}>Cambiar</Button>
+                  <p className="form-hint">El {settings.name} admite hasta dos decimales. El servidor procesa la operación en el juego y comprueba el oro real del personaje antes de completarla.</p>
                 </form>
               )}
             </Panel>
@@ -210,7 +319,7 @@ export function EconomySection({ apiUrl, token, selectedCharacter, onRefreshChar
                     <label className="admin-field"><span>Personaje destinatario</span><input value={goldTarget} onChange={(event) => setGoldTarget(event.target.value)} placeholder="Nombre exacto" maxLength={64} /></label>
                     <label className="admin-field"><span>Oro a enviar</span><input type="number" min="0.0001" step="0.0001" value={goldAmount} onChange={(event) => setGoldAmount(event.target.value)} placeholder="0" /></label>
                   </div>
-                  <div className="panel-actions"><Button type="submit" variant="primary" loading={sendingGold} disabled={!goldTarget.trim() || !goldAmount}>Enviar oro por correo</Button></div>
+                  <div className="panel-actions"><Button type="submit" variant="primary" loading={sendingGold} disabled={!validGoldSend}>Enviar oro por correo</Button></div>
                 </form>
               )}
             </div>
@@ -225,16 +334,20 @@ export function EconomySection({ apiUrl, token, selectedCharacter, onRefreshChar
                 <table className="economy-table">
                   <thead><tr><th>#</th><th>Fecha</th><th>Operación</th><th>FOC</th><th>Oro</th><th>Estado</th></tr></thead>
                   <tbody>
-                    {overview.operations.map((operation) => (
-                      <tr key={operation.id}>
-                        <td>#{operation.id}</td>
-                        <td>{formatDate(operation.createdAt)}</td>
-                        <td>{kindLabel(operation.kind)}</td>
-                        <td>{operation.kind === "exchange_gold_to_foc" ? "+" : "−"}{operation.amountFoc.toLocaleString("es")}</td>
-                        <td>{operation.kind === "exchange_gold_to_foc" ? "−" : "+"}{formatMoney(operation.amountCopper)}</td>
-                        <td><span className={`economy-status economy-status-${operation.status}`} title={operation.error || undefined}>{STATUS_LABEL[operation.status] || operation.status}{operation.error ? ` · ${operation.error}` : ""}</span></td>
-                      </tr>
-                    ))}
+                    {overview.operations.map((operation) => {
+                      const amounts = operationAmounts(operation);
+                      const fee = operation.feeCopper ?? 0;
+                      return (
+                        <tr key={operation.id}>
+                          <td>#{operation.id}</td>
+                          <td>{formatDate(operation.createdAt)}</td>
+                          <td>{kindLabel(operation.kind)}</td>
+                          <td>{amounts.foc}</td>
+                          <td title={fee > 0 ? `Comisión: ${formatMoney(fee)}` : undefined}>{amounts.gold}{fee > 0 && operation.kind !== "item_transfer" ? <small> incl. comisión {formatMoney(fee)}</small> : null}</td>
+                          <td><span className={`economy-status economy-status-${operation.status}`} title={operation.error || undefined}>{STATUS_LABEL[operation.status] || operation.status}{operation.error ? ` · ${operation.error}` : ""}</span></td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -242,6 +355,79 @@ export function EconomySection({ apiUrl, token, selectedCharacter, onRefreshChar
           </Panel>
         </>
       )}
+
+      <ConfirmDialog
+        open={Boolean(pendingExchange)}
+        title={pendingExchange?.direction === "foc_to_gold" ? "Confirmar venta de FOC" : "Confirmar compra de FOC"}
+        eyebrow="Cambio de moneda"
+        icon={<ArrowDownUp size={23} aria-hidden="true" />}
+        tone="gold"
+        confirmLabel={pendingExchange?.direction === "foc_to_gold" ? "Confirmar venta" : "Confirmar compra"}
+        cancelLabel="Volver"
+        busy={busy}
+        error={exchangeError}
+        onCancel={() => {
+          if (busy) return;
+          setPendingExchange(null);
+          setExchangeError(null);
+        }}
+        onConfirm={() => void confirmExchange()}
+      >
+        {pendingExchange && settings && (
+          <>
+            <p>
+              {pendingExchange.direction === "gold_to_foc"
+                ? <>Vas a comprar <strong>{formatFoc(pendingExchange.focCenti / 100, 2)} {settings.name}</strong> pagando con el oro de <strong>{pendingExchange.characterName}</strong>.</>
+                : <>Vas a vender <strong>{formatFoc(pendingExchange.focCenti / 100, 2)} {settings.name}</strong> de tu cartera y recibir oro en <strong>{pendingExchange.characterName}</strong>.</>}
+            </p>
+            <div className="confirm-summary">
+              {pendingExchange.direction === "gold_to_foc" ? (
+                <>
+                  <div className="confirm-summary-line"><span>Pagas desde {pendingExchange.characterName}</span><strong>−{formatMoney(pendingExchange.copper)}</strong></div>
+                  <div className="confirm-summary-line"><span>Recibes en tu cartera</span><strong>+{formatFoc(pendingExchange.focCenti / 100, 2)} {settings.name}</strong></div>
+                </>
+              ) : (
+                <>
+                  <div className="confirm-summary-line"><span>Entregas de tu cartera</span><strong>−{formatFoc(pendingExchange.focCenti / 100, 2)} {settings.name}</strong></div>
+                  <div className="confirm-summary-line"><span>Recibes en {pendingExchange.characterName}</span><strong>+{formatMoney(pendingExchange.copper)}</strong></div>
+                </>
+              )}
+              <div className="confirm-summary-line"><span>Tasa aplicada</span><strong>{formatMoney(pendingExchange.rateCopper)} por 1 {settings.name}</strong></div>
+            </div>
+            <p className="confirm-warning"><AlertTriangle size={16} aria-hidden="true" style={{ flex: "none", marginTop: 2 }} /><span>El cambio es definitivo una vez procesado. El servidor comprobará el saldo real del personaje y puede rechazarlo si ya no está disponible.</span></p>
+          </>
+        )}
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={Boolean(pendingGoldSend)}
+        title="Confirmar envío de oro"
+        eyebrow="Correo del juego"
+        icon={<Coins size={23} aria-hidden="true" />}
+        tone="gold"
+        confirmLabel={pendingGoldSend ? `Enviar ${formatMoney(pendingGoldSend.amountCopper)}` : "Enviar oro"}
+        cancelLabel="Volver"
+        busy={sendingGold}
+        error={goldSendError}
+        onCancel={() => {
+          if (sendingGold) return;
+          setPendingGoldSend(null);
+          setGoldSendError(null);
+        }}
+        onConfirm={() => void confirmSendGold()}
+      >
+        {pendingGoldSend && (
+          <>
+            <p>Vas a enviar oro por correo del juego desde <strong>{pendingGoldSend.characterName}</strong> a <strong>{pendingGoldSend.targetName}</strong>.</p>
+            <div className="confirm-summary">
+              <div className="confirm-summary-line"><span>Importe enviado</span><strong>{formatMoney(pendingGoldSend.amountCopper)}</strong></div>
+              <div className="confirm-summary-line"><span>Comisión</span><strong>{formatMoney(pendingGoldSend.feeCopper)}</strong></div>
+              <div className="confirm-summary-line"><span>Total descontado</span><strong>{formatMoney(pendingGoldSend.amountCopper + pendingGoldSend.feeCopper)}</strong></div>
+            </div>
+            <p className="confirm-warning"><AlertTriangle size={16} aria-hidden="true" style={{ flex: "none", marginTop: 2 }} /><span>Comprueba que el nombre del destinatario es exacto. El envío es definitivo y se entregará por correo del juego; si el correo no se puede crear, el servidor devuelve el oro.</span></p>
+          </>
+        )}
+      </ConfirmDialog>
     </div>
   );
 }

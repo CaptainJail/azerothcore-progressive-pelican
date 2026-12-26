@@ -1,20 +1,22 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, History, LoaderCircle, RefreshCw, Search, ShoppingBag, UserRound } from "lucide-react";
-import type { CharacterSummary, ShopCatalogResponse, ShopItem, ShopOrder } from "../../types";
+import type { CharacterSummary, FocWallet, ShopCatalogResponse, ShopItem, ShopOrder } from "../../types";
 import { createShopOrder, getShopCatalog, getShopOrder, listShopOrders } from "../../api";
 import { errorMessage, formatMoney } from "../../utils/format";
 import { SectionIntro } from "../ui/SectionIntro";
 import { Panel } from "../ui/Panel";
 import { Button } from "../ui/Button";
-import { MoneyAmount } from "../ui/MoneyAmount";
 import { ShopItemCard } from "../shop/ShopItemCard";
 import { ShopDetailPanel } from "../shop/ShopDetailPanel";
+import { ShopPurchaseDialog } from "../shop/ShopPurchaseDialog";
+import { OrderPrice } from "../shop/ShopPrice";
 
 interface ShopSectionProps {
   apiUrl: string;
   token: string;
   gamePath: string;
   selectedCharacter: CharacterSummary | null;
+  focWallet: FocWallet | null;
   onRefreshCharacters: () => Promise<void> | void;
 }
 
@@ -29,7 +31,7 @@ const sleep = (ms: number) => new Promise((resolve) => window.setTimeout(resolve
 const PAGE_SIZE = 24;
 
 /** Tienda del reino: catálogo, oro del personaje seleccionado, compra y seguimiento. */
-export function ShopSection({ apiUrl, token, gamePath, selectedCharacter, onRefreshCharacters }: ShopSectionProps) {
+export function ShopSection({ apiUrl, token, gamePath, selectedCharacter, focWallet, onRefreshCharacters }: ShopSectionProps) {
   const [catalog, setCatalog] = useState<ShopCatalogResponse | null>(null);
   const [history, setHistory] = useState<ShopOrder[]>([]);
   const [loading, setLoading] = useState(true);
@@ -38,10 +40,12 @@ export function ShopSection({ apiUrl, token, gamePath, selectedCharacter, onRefr
   const [search, setSearch] = useState("");
   const [onlyAvailable, setOnlyAvailable] = useState(false);
   const [selectedSku, setSelectedSku] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const [orderMessage, setOrderMessage] = useState<{ kind: "pending" | "success" | "error"; text: string } | null>(null);
   const [lastOrderId, setLastOrderId] = useState<number | null>(null);
   const [page, setPage] = useState(1);
+  const [purchaseItem, setPurchaseItem] = useState<ShopItem | null>(null);
+  const [purchaseBusy, setPurchaseBusy] = useState(false);
+  const [purchaseError, setPurchaseError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -66,6 +70,8 @@ export function ShopSection({ apiUrl, token, gamePath, selectedCharacter, onRefr
     setOrderMessage(null);
     setSelectedSku(null);
     setPage(1);
+    setPurchaseItem(null);
+    setPurchaseError(null);
     void load();
   }, [load]);
 
@@ -82,41 +88,69 @@ export function ShopSection({ apiUrl, token, gamePath, selectedCharacter, onRefr
   const totalPages = Math.max(1, Math.ceil(visibleItems.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
   const pagedItems = visibleItems.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
-  const selectedItem: ShopItem | null = items.find((item) => item.sku === selectedSku) ?? pagedItems[0] ?? null;
+  const selectedItem: ShopItem | null = pagedItems.find((item) => item.sku === selectedSku) ?? pagedItems[0] ?? null;
   const storeReady = catalog?.shopEnabled !== false && catalog?.bridgeOnline !== false;
+  const focName = catalog?.focName || focWallet?.name || "FOC";
 
-  async function handleBuy() {
-    if (!selectedCharacter || !selectedItem || busy || !selectedItem.available || !storeReady) return;
-    setBusy(true);
+  function openPurchaseDialog() {
+    if (!selectedCharacter || !selectedItem || selectedItem.owned || purchaseBusy || !selectedItem.available || !storeReady) return;
+    setOrderMessage(null);
+    setPurchaseError(null);
+    setPurchaseItem(selectedItem);
+    window.dispatchEvent(new Event("forja:foc-updated"));
+  }
+
+  function closePurchaseDialog() {
+    if (purchaseBusy) return;
+    setPurchaseItem(null);
+    setPurchaseError(null);
+  }
+
+  async function handleBuy(currency: "gold" | "foc") {
+    const target = purchaseItem;
+    if (!selectedCharacter || !target || target.owned || purchaseBusy || !target.available || !storeReady) return;
+    setPurchaseBusy(true);
+    setPurchaseError(null);
     setOrderMessage({ kind: "pending", text: "El servidor está procesando tu compra…" });
     try {
-      const created = await createShopOrder(apiUrl, token, selectedCharacter.guid, selectedItem.sku);
+      const created = await createShopOrder(apiUrl, token, selectedCharacter.guid, target.sku, currency);
       setLastOrderId(created.id);
+      window.dispatchEvent(new Event("forja:foc-updated"));
       for (let attempt = 0; attempt < 22; attempt += 1) {
         await sleep(650);
         const current = await getShopOrder(apiUrl, token, created.id);
         if (current.status === "completed") {
           setOrderMessage({
             kind: "success",
-            text: current.kind === "mount" ? `${current.itemName} aprendida. Ya está en tu colección.` : `${current.itemName} enviado por correo del juego.`,
+              text: current.kind === "mount" ? `${current.itemName} aprendida. Ya está en tu colección.` : `${current.itemName} enviado por correo del juego.`,
           });
+          setPurchaseItem(null);
+          setPurchaseError(null);
+          window.dispatchEvent(new Event("forja:foc-updated"));
           await Promise.all([load(), Promise.resolve(onRefreshCharacters())]);
-          setBusy(false);
+          setPurchaseBusy(false);
           return;
         }
         if (current.status === "failed") {
-          setOrderMessage({ kind: "error", text: current.error || "El servidor rechazó la compra." });
+          const failure = current.error || "El servidor rechazó la compra.";
+          setOrderMessage({ kind: "error", text: failure });
+          setPurchaseError(failure);
+          window.dispatchEvent(new Event("forja:foc-updated"));
           await Promise.all([load(), Promise.resolve(onRefreshCharacters())]);
-          setBusy(false);
+          setPurchaseBusy(false);
           return;
         }
       }
       setOrderMessage({ kind: "error", text: `La compra sigue pendiente (pedido #${created.id}). Actualiza en unos segundos.` });
+      setPurchaseItem(null);
+      window.dispatchEvent(new Event("forja:foc-updated"));
       await load();
     } catch (buyError) {
-      setOrderMessage({ kind: "error", text: errorMessage(buyError) });
+      const failure = errorMessage(buyError);
+      setOrderMessage({ kind: "error", text: failure });
+      setPurchaseError(failure);
     } finally {
-      setBusy(false);
+      setPurchaseBusy(false);
     }
   }
 
@@ -156,17 +190,17 @@ export function ShopSection({ apiUrl, token, gamePath, selectedCharacter, onRefr
       <div className="shop-toolbar">
         <div className="shop-search">
           <Search size={17} aria-hidden="true" />
-          <input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Buscar montura, objeto o SKU…" aria-label="Buscar en la tienda" />
+          <input value={search} onChange={(event) => { setSearch(event.target.value); setOrderMessage(null); setPage(1); }} placeholder="Buscar montura, objeto o SKU…" aria-label="Buscar en la tienda" />
         </div>
-        <div className="shop-categories" role="tablist" aria-label="Categorías de la tienda">
+        <div className="shop-categories" role="group" aria-label="Categorías de la tienda">
           {categories.map((name) => (
-            <button key={name} type="button" role="tab" aria-selected={category === name} className={`shop-chip${category === name ? " active" : ""}`} onClick={() => { setCategory(name); setSelectedSku(null); setPage(1); }}>
+            <button key={name} type="button" aria-pressed={category === name} className={`shop-chip${category === name ? " active" : ""}`} onClick={() => { setCategory(name); setSelectedSku(null); setOrderMessage(null); setPage(1); }}>
               {name}
             </button>
           ))}
         </div>
         <label className="shop-available-toggle">
-          <input type="checkbox" checked={onlyAvailable} onChange={(event) => { setOnlyAvailable(event.target.checked); setPage(1); }} />
+          <input type="checkbox" checked={onlyAvailable} onChange={(event) => { setOnlyAvailable(event.target.checked); setOrderMessage(null); setPage(1); }} />
           <span>Solo disponible para mi personaje</span>
         </label>
         <Button variant="icon" icon={<RefreshCw size={17} className={loading ? "spin" : ""} aria-hidden="true" />} onClick={() => void load()} title="Actualizar tienda" aria-label="Actualizar tienda" disabled={loading} />
@@ -176,6 +210,10 @@ export function ShopSection({ apiUrl, token, gamePath, selectedCharacter, onRefr
         <div className="form-error" role="alert">
           <AlertTriangle size={17} aria-hidden="true" /><span>{error} <button type="button" className="inline-retry" onClick={() => void load()}>Reintentar</button></span>
         </div>
+      )}
+
+      {visibleItems.length > 0 && (
+        <p className="shop-result-count">{visibleItems.length} {visibleItems.length === 1 ? "artículo" : "artículos"}{selectedCharacter ? ` para ${selectedCharacter.name}` : ""} · Página {currentPage} de {totalPages}</p>
       )}
 
       <div className="shop-layout">
@@ -190,24 +228,23 @@ export function ShopSection({ apiUrl, token, gamePath, selectedCharacter, onRefr
           )}
           {visibleItems.length > 0 && (
             <>
-              <p className="shop-result-count">{visibleItems.length} {visibleItems.length === 1 ? "artículo" : "artículos"}{selectedCharacter ? ` para ${selectedCharacter.name}` : ""} · Página {currentPage} de {totalPages}</p>
               <div className="shop-grid">
                 {pagedItems.map((item) => (
-                  <ShopItemCard key={item.sku} item={item} selected={selectedItem?.sku === item.sku} onSelect={() => setSelectedSku(item.sku)} />
+                  <ShopItemCard key={item.sku} item={item} focName={focName} selected={selectedItem?.sku === item.sku} onSelect={() => { setSelectedSku(item.sku); setOrderMessage(null); }} />
                 ))}
               </div>
               {totalPages > 1 && (
                 <div className="shop-pagination" aria-label="Paginación de la tienda">
-                  <Button variant="quiet" disabled={currentPage <= 1} onClick={() => { setPage(currentPage - 1); setSelectedSku(null); }}>Anterior</Button>
+                  <Button variant="quiet" disabled={currentPage <= 1} onClick={() => { setPage(currentPage - 1); setSelectedSku(null); setOrderMessage(null); }}>Anterior</Button>
                   <span>Página {currentPage} de {totalPages}</span>
-                  <Button variant="quiet" disabled={currentPage >= totalPages} onClick={() => { setPage(currentPage + 1); setSelectedSku(null); }}>Siguiente</Button>
+                  <Button variant="quiet" disabled={currentPage >= totalPages} onClick={() => { setPage(currentPage + 1); setSelectedSku(null); setOrderMessage(null); }}>Siguiente</Button>
                 </div>
               )}
             </>
           )}
         </div>
         <aside className="shop-detail-column" aria-label="Detalle de compra">
-          <ShopDetailPanel item={selectedItem} character={selectedCharacter} busy={busy} storeReady={storeReady} gamePath={gamePath} orderMessage={orderMessage} onBuy={() => void handleBuy()} />
+          <ShopDetailPanel item={selectedItem} character={selectedCharacter} busy={purchaseBusy} storeReady={storeReady} gamePath={gamePath} focName={focName} orderMessage={orderMessage} onBuy={openPurchaseDialog} />
         </aside>
       </div>
 
@@ -232,7 +269,7 @@ export function ShopSection({ apiUrl, token, gamePath, selectedCharacter, onRefr
                     <span>{order.guid === selectedCharacter?.guid ? selectedCharacter?.name ?? order.characterName : order.characterName} · {formatOrderDate(order.processedAt ?? order.createdAt)} · Pedido #{order.id}</span>
                     {order.error && <small className="shop-history-error">{order.error}</small>}
                   </div>
-                  <MoneyAmount copper={order.priceCopper} compact />
+                  <OrderPrice order={order} focName={focName} compact />
                   <span className={`shop-order-status status-${order.status}`}>{STATUS_LABEL[order.status] || order.status}</span>
                 </li>
               ))}
@@ -240,6 +277,17 @@ export function ShopSection({ apiUrl, token, gamePath, selectedCharacter, onRefr
           </>
         )}
       </Panel>
+
+      <ShopPurchaseDialog
+        item={purchaseItem}
+        character={selectedCharacter}
+        catalog={catalog}
+        focWallet={focWallet}
+        busy={purchaseBusy}
+        error={purchaseError}
+        onCancel={closePurchaseDialog}
+        onConfirm={(currency) => void handleBuy(currency)}
+      />
     </div>
   );
 }

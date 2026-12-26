@@ -1,5 +1,5 @@
 import { HardDrive, Server, ShieldCheck, Swords } from "lucide-react";
-import type { Health, RealmStatus } from "../../types";
+import type { GameStatus, Health, RealmStatus } from "../../types";
 import { folderNameFromPath } from "../../utils/format";
 
 interface StatsGridProps {
@@ -7,15 +7,18 @@ interface StatsGridProps {
   healthError: string | null;
   realm: RealmStatus | null;
   gamePath: string;
+  gameStatus: GameStatus | null;
 }
 
 /** Cuatro tarjetas de estado: API, autenticación, mundo y cliente local. */
-export function StatsGrid({ health, healthError, realm, gamePath }: StatsGridProps) {
+export function StatsGrid({ health, healthError, realm, gamePath, gameStatus }: StatsGridProps) {
   const apiKind = health?.ok ? "online" : healthError ? "offline" : "pending";
   const authKind = realm?.auth === true ? "online" : realm?.auth === false ? "offline" : "unknown";
   const worldKind = realm?.world === true ? "online" : realm?.world === false ? "offline" : "unknown";
-  const clientKind = gamePath ? "online" : "unknown";
+  const installed = gameStatus?.installed === true;
+  const clientKind = installed ? "online" : gamePath ? "pending" : "unknown";
   const folderName = folderNameFromPath(gamePath);
+  const realmMissing = healthError ? "Sin datos del reino" : "Comprobando conexión";
 
   return (
     <div className="stat-grid">
@@ -33,7 +36,7 @@ export function StatsGrid({ health, healthError, realm, gamePath }: StatsGridPro
         <div className="stat-copy">
           <p className="stat-label">Autenticación</p>
           <p className="stat-value">{authKind === "online" ? "En línea" : authKind === "offline" ? "Offline" : "Sin datos"}</p>
-          <p className="stat-note">{realm ? `${realm.host}:3724` : "Disponible en la app de escritorio"}</p>
+          <p className="stat-note">{realm ? `${realm.host}:3724` : realmMissing}</p>
         </div>
         <span className={`signal signal-${authKind}`} aria-label={`Autenticación ${authKind}`} />
       </article>
@@ -42,7 +45,7 @@ export function StatsGrid({ health, healthError, realm, gamePath }: StatsGridPro
         <div className="stat-copy">
           <p className="stat-label">Mundo</p>
           <p className="stat-value">{worldKind === "online" ? "En línea" : worldKind === "offline" ? "Offline" : "Sin datos"}</p>
-          <p className="stat-note">{realm ? `${realm.host}:8085` : "Disponible en la app de escritorio"}</p>
+          <p className="stat-note">{realm ? `${realm.host}:8085` : realmMissing}</p>
         </div>
         <span className={`signal signal-${worldKind}`} aria-label={`Mundo ${worldKind}`} />
       </article>
@@ -50,10 +53,10 @@ export function StatsGrid({ health, healthError, realm, gamePath }: StatsGridPro
         <div className="stat-icon"><HardDrive size={20} aria-hidden="true" /></div>
         <div className="stat-copy">
           <p className="stat-label">Cliente</p>
-          <p className="stat-value">{folderName ? "Localizado" : "Sin configurar"}</p>
-          <p className="stat-note">{folderName || "Elige la carpeta de tu World of Warcraft"}</p>
+          <p className="stat-value">{installed ? "Instalado" : gamePath ? "Sin instalar" : "Sin configurar"}</p>
+          <p className="stat-note">{folderName ? `${folderName}${installed ? "" : " · juego no detectado"}` : "Elige la carpeta de tu World of Warcraft"}</p>
         </div>
-        <span className={`signal signal-${clientKind}`} aria-label="Cliente" />
+        <span className={`signal signal-${clientKind}`} aria-label={`Cliente ${installed ? "instalado" : gamePath ? "sin instalar" : "sin configurar"}`} />
       </article>
     </div>
   );

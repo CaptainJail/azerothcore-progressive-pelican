@@ -22,9 +22,10 @@ const VARIANT_CLASS: Record<ButtonVariant, string> = {
 export function Button({ variant = "quiet", block = false, icon, trailing, loading = false, className = "", children, disabled, type = "button", ...rest }: ButtonProps) {
   const classes = [VARIANT_CLASS[variant], block ? "btn-wide" : "", className].filter(Boolean).join(" ");
   return (
-    <button type={type} className={classes} disabled={disabled || loading} {...rest}>
+    <button type={type} className={classes} disabled={disabled || loading} aria-busy={loading || undefined} {...rest}>
       {loading ? <LoaderCircle className="spin" size={17} aria-hidden="true" /> : icon}
       {children}
+      {loading && <span className="sr-only">Cargando…</span>}
       {!loading && trailing}
     </button>
   );

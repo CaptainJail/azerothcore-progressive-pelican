@@ -14,12 +14,13 @@ interface InstallFolderCardProps {
   operation: SyncOperation;
   notice: string | null;
   operationError: string | null;
+  localStateError?: string | null;
   onChooseFolder: () => void;
   onNavigate: (section: Section) => void;
 }
 
 /** Tarjeta de carpeta de instalación y estado local del cliente. */
-export function InstallFolderCard({ gamePath, localState, latest, desktop, operation, notice, operationError, onChooseFolder, onNavigate }: InstallFolderCardProps) {
+export function InstallFolderCard({ gamePath, localState, latest, desktop, operation, notice, operationError, localStateError, onChooseFolder, onNavigate }: InstallFolderCardProps) {
   const folderName = folderNameFromPath(gamePath);
   return (
     <Panel className="client-card install-folder-card">
@@ -45,6 +46,11 @@ export function InstallFolderCard({ gamePath, localState, latest, desktop, opera
       {notice && (
         <div className="form-notice" role="status">
           <Check size={17} aria-hidden="true" /><span>{notice}</span>
+        </div>
+      )}
+      {localStateError && (
+        <div className="form-error" role="alert">
+          <AlertTriangle size={17} aria-hidden="true" /><span>No se pudo comprobar la instalación local: {localStateError}</span>
         </div>
       )}
       {operationError && (

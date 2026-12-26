@@ -1,15 +1,16 @@
 import { Check, Package, Sparkles, Swords } from "lucide-react";
 import type { ShopItem } from "../../types";
-import { MoneyAmount } from "../ui/MoneyAmount";
+import { ShopPrice } from "./ShopPrice";
 
 interface ShopItemCardProps {
   item: ShopItem;
+  focName: string;
   selected: boolean;
   onSelect: () => void;
 }
 
 /** Tarjeta de producto de la tienda. */
-export function ShopItemCard({ item, selected, onSelect }: ShopItemCardProps) {
+export function ShopItemCard({ item, focName, selected, onSelect }: ShopItemCardProps) {
   const Icon = item.kind === "mount" ? Swords : Package;
   const status = item.owned ? "owned" : item.available ? "available" : "locked";
   return (
@@ -27,7 +28,7 @@ export function ShopItemCard({ item, selected, onSelect }: ShopItemCardProps) {
       <strong className="shop-item-name">{item.name}</strong>
       <p className="shop-item-description">{item.description || (item.kind === "mount" ? "Montura del reino." : "Artículo entregado por correo del juego.")}</p>
       <div className="shop-item-footer">
-        <MoneyAmount copper={item.priceCopper} />
+        <ShopPrice item={item} focName={focName} />
         <span className={`shop-item-status status-${status}`}>
           {item.owned ? "En tu colección" : item.available ? "Disponible" : "No disponible"}
         </span>

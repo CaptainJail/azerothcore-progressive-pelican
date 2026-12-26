@@ -1,5 +1,5 @@
 import type { Section } from "../../types";
-import { useGameDistribution } from "../../hooks/useGameDistribution";
+import type { GameDistribution } from "../../hooks/useGameDistribution";
 import { SectionIntro } from "../ui/SectionIntro";
 import { InstallFolderCard } from "../game/InstallFolderCard";
 import { GameReleaseCard } from "../game/GameReleaseCard";
@@ -7,6 +7,7 @@ import { DownloadProgressPanel } from "../game/DownloadProgressPanel";
 import { PatchesCard } from "../game/PatchesCard";
 
 interface GameSectionProps {
+  distribution: GameDistribution;
   gamePath: string;
   apiUrl: string;
   onChooseFolder: () => void;
@@ -15,9 +16,8 @@ interface GameSectionProps {
 }
 
 /** Sección de juego y parches: orquesta las tarjetas de descarga y actualización. */
-export function GameSection({ gamePath, apiUrl, onChooseFolder, onNavigate, onGameChanged }: GameSectionProps) {
-  const distribution = useGameDistribution(apiUrl, gamePath);
-  const { latest, patches, localState, loading, error, operation, progress, notice, operationError, desktop, totalGameBytes, applicablePatches, refresh, install, update } = distribution;
+export function GameSection({ distribution, gamePath, onChooseFolder, onNavigate, onGameChanged }: GameSectionProps) {
+  const { latest, patches, localState, loading, error, localStateError, operation, progress, notice, operationError, desktop, totalGameBytes, applicablePatches, refresh, install, update } = distribution;
 
   return (
     <div className="section-stack">
@@ -35,6 +35,7 @@ export function GameSection({ gamePath, apiUrl, onChooseFolder, onNavigate, onGa
           operation={operation}
           notice={notice}
           operationError={operationError}
+          localStateError={localStateError}
           onChooseFolder={onChooseFolder}
           onNavigate={onNavigate}
         />
@@ -56,6 +57,8 @@ export function GameSection({ gamePath, apiUrl, onChooseFolder, onNavigate, onGa
         localState={localState}
         applicablePatches={applicablePatches}
         loading={loading}
+        error={error}
+        unavailable={Boolean(error)}
         operation={operation}
         desktop={desktop}
         onRefresh={() => void refresh()}

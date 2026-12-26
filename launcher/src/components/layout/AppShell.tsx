@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { AuthSession, Health, RealmStatus, Section } from "../../types";
 import { Sidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";
@@ -10,6 +10,7 @@ import { AccountSection } from "../sections/AccountSection";
 import { SettingsSection } from "../sections/SettingsSection";
 import { AdminSection } from "../sections/AdminSection";
 import { useGameStatus } from "../../hooks/useGameStatus";
+import { useGameDistribution } from "../../hooks/useGameDistribution";
 import { useCharacters } from "../../hooks/useCharacters";
 import { useAdminPermissions } from "../../hooks/useAdminPermissions";
 import { ErrorBoundary } from "../ui/ErrorBoundary";
@@ -48,9 +49,12 @@ export function AppShell({ session, apiUrl, health, healthError, realm, gamePath
     const raw = localStorage.getItem(selectedStorageKey);
     return raw ? Number(raw) : null;
   });
-  const { permissions, refresh: refreshPermissions } = useAdminPermissions(apiUrl, session.token);
+  const { permissions, loading: permissionsLoading, error: permissionsError, refresh: refreshPermissions } = useAdminPermissions(apiUrl, session.token);
   const isAdmin = permissions?.isAdmin === true;
   const updater = useLauncherUpdater();
+  const distribution = useGameDistribution(apiUrl, gamePath);
+  const refreshCharacters = useCallback(() => { void reloadCharacters(); }, [reloadCharacters]);
+  const handleGameChanged = useCallback(() => { void refreshGameStatus(); }, [refreshGameStatus]);
 
   useEffect(() => {
     if (!characters) return;
@@ -75,7 +79,7 @@ export function AppShell({ session, apiUrl, health, healthError, realm, gamePath
   const { wallet: focWallet } = useFocWallet(apiUrl, session.token);
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" data-section={section}>
       <a className="skip-link" href="#main-content">Saltar al contenido</a>
       <AppBackdrop />
       <Sidebar session={session} health={health} realm={realm} section={section} gameStatus={gameStatus} isAdmin={isAdmin} shopEnabled={shopEnabled} launching={launching} onPlay={onPlay} onNavigate={setSection} onLogout={onLogout} />
@@ -87,12 +91,12 @@ export function AppShell({ session, apiUrl, health, healthError, realm, gamePath
           {section === "home" && (
             <HomeSection account={session.account} health={health} healthError={healthError} realm={realm} gamePath={gamePath} gameStatus={gameStatus} launching={launching} onPlay={onPlay} onChooseFolder={onChooseFolder} onNavigate={setSection} />
           )}
-          {section === "patches" && <GameSection gamePath={gamePath} apiUrl={apiUrl} onChooseFolder={onChooseFolder} onNavigate={setSection} onGameChanged={() => void refreshGameStatus()} />}
-          {section === "shop" && shopEnabled && <ShopSection apiUrl={apiUrl} token={session.token} gamePath={gamePath} selectedCharacter={selectedCharacter} onRefreshCharacters={() => reloadCharacters()} />}
-          {section === "economy" && <EconomySection apiUrl={apiUrl} token={session.token} selectedCharacter={selectedCharacter} onRefreshCharacters={() => reloadCharacters()} />}
+          {section === "patches" && <GameSection distribution={distribution} gamePath={gamePath} apiUrl={apiUrl} onChooseFolder={onChooseFolder} onNavigate={setSection} onGameChanged={handleGameChanged} />}
+          {section === "shop" && shopEnabled && <ShopSection apiUrl={apiUrl} token={session.token} gamePath={gamePath} selectedCharacter={selectedCharacter} focWallet={focWallet} onRefreshCharacters={refreshCharacters} />}
+          {section === "economy" && <EconomySection apiUrl={apiUrl} token={session.token} selectedCharacter={selectedCharacter} onRefreshCharacters={refreshCharacters} />}
           {section === "inventory" && <InventorySection apiUrl={apiUrl} token={session.token} selectedCharacter={selectedCharacter} gamePath={gamePath} />}
           {section === "account" && <AccountSection apiUrl={apiUrl} session={session} characters={characters} loading={charactersLoading} error={charactersError} onReload={() => void reloadCharacters()} onLogout={onLogout} />}
-          {section === "admin" && <AdminSection apiUrl={apiUrl} token={session.token} permissions={permissions} onRefreshPermissions={() => void refreshPermissions()} />}
+          {section === "admin" && <AdminSection apiUrl={apiUrl} token={session.token} permissions={permissions} permissionsLoading={permissionsLoading} permissionsError={permissionsError} onRefreshPermissions={() => void refreshPermissions()} />}
           {section === "settings" && (
             <SettingsSection apiUrl={apiUrl} health={health} healthError={healthError} onSaveApi={onSaveApi} onRefreshStatus={onRefreshStatus} gamePath={gamePath} onChooseFolder={onChooseFolder} onLogout={onLogout} />
           )}

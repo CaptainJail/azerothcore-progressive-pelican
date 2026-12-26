@@ -1,4 +1,4 @@
-import { RefreshCw } from "lucide-react";
+import { AlertTriangle, RefreshCw } from "lucide-react";
 import type { LocalState, ReleaseManifest } from "../../types";
 import type { SyncOperation } from "../../hooks/useGameDistribution";
 import { formatBytes } from "../../utils/format";
@@ -10,6 +10,8 @@ interface PatchesCardProps {
   localState: LocalState | null;
   applicablePatches: ReleaseManifest[];
   loading: boolean;
+  error: string | null;
+  unavailable?: boolean;
   operation: SyncOperation;
   desktop: boolean;
   onRefresh: () => void;
@@ -17,9 +19,9 @@ interface PatchesCardProps {
 }
 
 /** Lista de parches publicados y botón para aplicarlos sobre la instalación local. */
-export function PatchesCard({ patches, localState, applicablePatches, loading, operation, desktop, onRefresh, onUpdate }: PatchesCardProps) {
+export function PatchesCard({ patches, localState, applicablePatches, loading, error, unavailable = false, operation, desktop, onRefresh, onUpdate }: PatchesCardProps) {
   const count = applicablePatches.length;
-  const label = count > 0 ? `Aplicar ${count === 1 ? "parche" : `${count} parches`}` : "Buscar actualizaciones";
+  const label = count > 0 ? "Aplicar actualizaciones disponibles" : "Buscar actualizaciones";
   return (
     <Panel className="patches-panel">
       <div className="panel-heading">
@@ -29,10 +31,13 @@ export function PatchesCard({ patches, localState, applicablePatches, loading, o
         </button>
       </div>
       {loading && <div className="inline-state"><RefreshCw size={18} className="spin" aria-hidden="true" /> Consultando parches…</div>}
-      {!loading && patches.length === 0 && (
+      {!loading && !error && !unavailable && patches.length === 0 && (
         <p className="small-muted">No hay parches publicados todavía. Cuando el administrador publique una actualización, aparecerá aquí para aplicarla sobre tu instalación.</p>
       )}
-      {!loading && patches.length > 0 && (
+      {!loading && unavailable && (
+        <p className="small-muted">No se pudieron consultar los parches. Usa «Reintentar» en la tarjeta del cliente.</p>
+      )}
+      {!loading && !error && !unavailable && patches.length > 0 && (
         <>
           <ul className="patch-list">
             {patches.map((patch) => {

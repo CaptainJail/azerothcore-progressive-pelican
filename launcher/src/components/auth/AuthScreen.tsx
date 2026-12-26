@@ -21,7 +21,7 @@ interface AuthScreenProps {
   onLogin: (username: string, password: string, remember?: boolean) => Promise<void>;
   onRegister: (username: string, password: string, email: string) => Promise<string>;
   onClearNotice: () => void;
-  onCheckApi: () => void;
+  onCheckApi: () => Promise<void> | void;
 }
 
 /** Pantalla completa de acceso/registro; compone marca, pestañas y formularios. */
@@ -58,22 +58,22 @@ export function AuthScreen({ apiUrl, health, healthError, realm, notice, prefill
   const apiWarning = healthError || (!health ? "Comprobando la conexión con la API del launcher." : null);
 
   return (
-    <div className="auth-shell">
+    <main className="auth-shell">
       <BackgroundVideo className="auth-video" />
       <BrandIntro apiUrl={apiUrl} health={health} healthError={healthError} realm={realm} onCheckApi={onCheckApi} />
-      <section className="auth-panel" aria-label="Cuenta del servidor">
+      <section className="auth-panel" aria-labelledby="auth-title">
         <div className="auth-panel-inner auth-card">
           <div className="auth-card-heading">
             <div className="seal-mini" aria-hidden="true"><BrandLogo className="seal-crest" /></div>
             <div>
-              <h2>{mode === "register" ? "Forja tu cuenta" : mode === "reset" ? "Recupera tu cuenta" : "Accede al reino"}</h2>
+              <h2 id="auth-title">{mode === "register" ? "Forja tu cuenta" : mode === "reset" ? "Recupera tu cuenta" : "Accede al reino"}</h2>
               <p className="auth-subtitle">
                 {mode === "register" ? "Tu cuenta del servidor, lista en menos de un minuto." : mode === "reset" ? "Restablece la contraseña con un código temporal." : "Usa las mismas credenciales que en el juego."}
               </p>
             </div>
           </div>
 
-          <AuthTabs mode={mode} onChange={switchMode} />
+          {mode !== "reset" && <AuthTabs mode={mode} onChange={switchMode} />}
 
           {visibleNotice && (
             <div className="form-notice" role="status">
@@ -86,19 +86,23 @@ export function AuthScreen({ apiUrl, health, healthError, realm, notice, prefill
             </div>
           )}
 
-          {mode === "login" ? (
-            <LoginForm key="login" initialUsername={loginPrefill} onLogin={onLogin} onForgotPassword={() => switchMode("reset")} />
-          ) : mode === "reset" ? (
-            <ResetPasswordForm key="reset" apiUrl={apiUrl} initialUsername={loginPrefill} onRecovered={handleRecovered} />
-          ) : (
-            <RegisterForm key="register" onRegister={handleRegister} />
-          )}
+          <div id="auth-panel" role={mode === "reset" ? undefined : "tabpanel"} aria-labelledby={mode === "reset" ? "auth-title" : mode === "register" ? "auth-tab-register" : "auth-tab-login"}>
+            <div hidden={mode !== "login"}>
+              <LoginForm initialUsername={loginPrefill} onLogin={onLogin} onForgotPassword={(username) => { if (username) setLoginPrefill(username); switchMode("reset"); }} />
+            </div>
+            <div hidden={mode !== "register"}>
+              <RegisterForm onRegister={handleRegister} />
+            </div>
+            {mode === "reset" && (
+              <ResetPasswordForm key="reset" apiUrl={apiUrl} initialUsername={loginPrefill} onRecovered={handleRecovered} />
+            )}
+          </div>
 
           <div className="auth-switch">
-            {mode === "login" ? (
-              <button type="button" onClick={() => switchMode("register")}>¿Aún no tienes cuenta? <span>Forja una ahora</span></button>
-            ) : mode === "reset" ? (
+            {mode === "reset" ? (
               <button type="button" onClick={() => switchMode("login")}>¿Ya recordaste tu contraseña? <span>Inicia sesión</span></button>
+            ) : mode === "login" ? (
+              <button type="button" onClick={() => switchMode("register")}>¿Aún no tienes cuenta? <span>Forja una ahora</span></button>
             ) : (
               <button type="button" onClick={() => switchMode("login")}>¿Ya tienes cuenta? <span>Inicia sesión</span></button>
             )}
@@ -106,6 +110,6 @@ export function AuthScreen({ apiUrl, health, healthError, realm, notice, prefill
         </div>
         <p className="auth-footnote">{GAME_LABEL} · Launcher v{APP_VERSION}</p>
       </section>
-    </div>
+    </main>
   );
 }

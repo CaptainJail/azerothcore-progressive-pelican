@@ -11,10 +11,10 @@
   --stone: #0f1826;
   --stone-2: #182538;
   --stone-3: #2a3a4e;
-  --line: rgba(201, 162, 94, 0.24);
-  --line-strong: rgba(201, 162, 94, 0.54);
+  --line: rgba(127, 184, 220, 0.18);
+  --line-strong: rgba(127, 184, 220, 0.38);
   --line-soft: rgba(201, 162, 94, 0.15);
-  --line-ice: rgba(127, 184, 220, 0.22);
+  --line-ice: rgba(127, 184, 220, 0.42);
   --gold: #c9a25e;
   --gold-bright: #f0d49a;
   --gold-deep: #5a4526;
@@ -42,12 +42,12 @@
   /* Tipografía ----------------------------------------------------------- */
   --font-brand: "Forum", "Marcellus", Georgia, serif;
   --font-display: "Marcellus", Georgia, serif;
-  --font-hero: "Almendra", "Marcellus", Georgia, serif;
+  --font-hero: "Marcellus", Georgia, serif;
   --font-body: "Alegreya Sans", "Trebuchet MS", sans-serif;
   --font-mono: "Cascadia Code", Consolas, "Courier New", monospace;
 
-  --fs-2xs: 0.7rem;
-  --fs-xs: 0.78rem;
+  --fs-2xs: 0.75rem;
+  --fs-xs: 0.8rem;
   --fs-sm: 0.88rem;
   --fs-md: 0.95rem;
   --fs-base: 1rem;
@@ -228,8 +228,8 @@ p {
 }
 
 @keyframes fade-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 @keyframes rise {

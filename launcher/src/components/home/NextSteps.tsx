@@ -1,5 +1,5 @@
 import { Check, ScrollText } from "lucide-react";
-import type { Account, Section } from "../../types";
+import type { Account, GameStatus, Section } from "../../types";
 import { EXPANSION_NAMES } from "../../constants";
 import { Panel } from "../ui/Panel";
 import { Button } from "../ui/Button";
@@ -7,11 +7,13 @@ import { Button } from "../ui/Button";
 interface NextStepsProps {
   account: Account;
   gamePath: string;
+  gameStatus: GameStatus | null;
   onNavigate: (section: Section) => void;
 }
 
 /** Lista de pasos recomendados, desde la cuenta hasta el cliente instalado. */
-export function NextSteps({ account, gamePath, onNavigate }: NextStepsProps) {
+export function NextSteps({ account, gamePath, gameStatus, onNavigate }: NextStepsProps) {
+  const installed = gameStatus?.installed === true;
   return (
     <Panel className="steps-panel">
       <div className="panel-heading">
@@ -33,11 +35,11 @@ export function NextSteps({ account, gamePath, onNavigate }: NextStepsProps) {
             <p>Puede ser una carpeta vacía para instalar el cliente o una carpeta existente de World of Warcraft para reparar archivos.</p>
           </div>
         </li>
-        <li className={`step ${gamePath ? "current" : "upcoming"}`}>
-          <span className="step-mark">3</span>
+        <li className={`step ${installed ? "done" : gamePath ? "current" : "upcoming"}`}>
+          <span className="step-mark">{installed ? <Check size={15} aria-hidden="true" /> : "3"}</span>
           <div>
             <strong>Descarga el juego y sus parches</strong>
-          <p>El cliente completo y las actualizaciones se alojan en la VPS. Con el cliente configurado, la tienda del reino permite comprar monturas y otros objetos con el oro de tu personaje.</p>
+          <p>{installed ? "Cliente instalado y listo para jugar." : "El cliente completo y las actualizaciones se alojan en la VPS. Con el cliente configurado, la tienda del reino permite comprar monturas y otros objetos con el oro de tu personaje."}</p>
           </div>
         </li>
       </ol>

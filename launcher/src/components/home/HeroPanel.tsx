@@ -23,12 +23,14 @@ export function HeroPanel({ account, gamePath, gameStatus, launching, onPlay, on
       <div className="hero-copy">
         <h1>Bienvenido, <span>{account.username.toLowerCase()}.</span></h1>
         <p className="hero-description">
-          Tu cuenta del reino está lista. Elige la carpeta de tu cliente para descargar el juego completo, reparar archivos o aplicar parches sin salir del launcher.
+          {gameStatus?.installed
+            ? "Tu cuenta del reino está lista y tu cliente está instalado. Pulsa Jugar para entrar o cambia la carpeta si lo necesitas."
+            : "Tu cuenta del reino está lista. Elige la carpeta de tu cliente para descargar el juego completo, reparar archivos o aplicar parches sin salir del launcher."}
         </p>
         <div className="hero-actions">
           {gameStatus?.installed && <PlayButton variant="hero" loading={launching} onClick={onPlay} />}
-          <Button variant="primary" icon={<FolderOpen size={18} aria-hidden="true" />} onClick={onChooseFolder}>
-            {gamePath ? "Cambiar carpeta del juego" : "Elegir carpeta del juego"}
+          <Button variant={gameStatus?.installed ? "quiet" : "primary"} icon={<FolderOpen size={18} aria-hidden="true" />} onClick={onChooseFolder}>
+            {gamePath ? (gameStatus?.installed ? "Cambiar carpeta" : "Cambiar carpeta del juego") : "Elegir carpeta del juego"}
           </Button>
           <Button variant="quiet" icon={<Download size={16} aria-hidden="true" />} onClick={() => onNavigate("patches")}>
             Juego y parches

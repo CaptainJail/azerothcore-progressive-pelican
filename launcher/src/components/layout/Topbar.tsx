@@ -5,6 +5,7 @@ import { Button } from "../ui/Button";
 import { StatusBadge } from "../ui/StatusBadge";
 import { CharacterSwitcher } from "../account/CharacterSwitcher";
 import { FocCoin } from "../economy/FocCoin";
+import { formatFoc } from "../../utils/format";
 
 interface TopbarProps {
   section: Section;
@@ -24,6 +25,8 @@ interface TopbarProps {
 /** Cabecera del área principal: ubicación actual, estado y acceso a ajustes. */
 export function Topbar({ section, health, healthError, onOpenSettings, characters, charactersLoading, charactersError, selectedGuid, onSelectCharacter, avatarUrl, focWallet, onOpenWallet }: TopbarProps) {
   const meta = SECTION_META[section];
+  const focBalanceLabel = focWallet ? formatFoc(focWallet.balance, 2) : "";
+  const focReservedLabel = focWallet ? formatFoc(focWallet.reserved, 2) : "";
   return (
     <header className="topbar">
       <div className="topbar-crumb">
@@ -34,9 +37,9 @@ export function Topbar({ section, health, healthError, onOpenSettings, character
       <div className="topbar-actions">
         <CharacterSwitcher characters={characters} selectedGuid={selectedGuid} loading={charactersLoading} error={charactersError} onSelect={onSelectCharacter} avatarUrl={avatarUrl} />
         {focWallet && (
-          <button type="button" className="topbar-foc" onClick={onOpenWallet} title={`Cartera FOC: ${focWallet.balance.toLocaleString("es")} ${focWallet.name}${focWallet.reserved > 0 ? ` · ${focWallet.reserved.toLocaleString("es")} reservados` : ""}`} aria-label={`Cartera FOC, saldo ${focWallet.balance.toLocaleString("es")} ${focWallet.name}. Abrir cartera`}>
+          <button type="button" className="topbar-foc" onClick={onOpenWallet} title={`Cartera FOC: ${focBalanceLabel} ${focWallet.name}${focWallet.reserved > 0 ? ` · ${focReservedLabel} reservados` : ""}`} aria-label={`Cartera FOC, saldo ${focBalanceLabel} ${focWallet.name}. Abrir cartera`}>
             <FocCoin iconUrl={focWallet.iconUrl} size={22} />
-            <span className="topbar-foc-balance">{focWallet.balance.toLocaleString("es")}</span>
+            <span className="topbar-foc-balance">{focBalanceLabel}</span>
             <em>{focWallet.name}</em>
           </button>
         )}

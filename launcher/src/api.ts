@@ -317,11 +317,11 @@ export async function getShopCatalog(baseUrl: string, token: string, guid: numbe
   return browserRequest<ShopCatalogResponse>(baseUrl, `/api/v1/shop/catalog${query}`, { headers: authHeaders(token) });
 }
 
-export async function createShopOrder(baseUrl: string, token: string, guid: number, sku: string): Promise<ShopOrder> {
+export async function createShopOrder(baseUrl: string, token: string, guid: number, sku: string, currency: "gold" | "foc"): Promise<ShopOrder> {
   return browserRequest<ShopOrder>(baseUrl, "/api/v1/shop/orders", {
     method: "POST",
     headers: { ...authHeaders(token), "Content-Type": "application/json" },
-    body: JSON.stringify({ guid, sku }),
+    body: JSON.stringify({ guid, sku, currency }),
   });
 }
 

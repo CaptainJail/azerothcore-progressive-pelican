@@ -3,7 +3,9 @@ import type { CharacterSummary, ShopItem } from "../../types";
 import { Panel } from "../ui/Panel";
 import { Button } from "../ui/Button";
 import { MoneyAmount } from "../ui/MoneyAmount";
+import { formatFoc, formatMoney } from "../../utils/format";
 import { ModelPreview } from "./ModelPreview";
+import { ShopPrice } from "./ShopPrice";
 
 interface ShopDetailPanelProps {
   item: ShopItem | null;
@@ -11,12 +13,13 @@ interface ShopDetailPanelProps {
   busy: boolean;
   storeReady: boolean;
   gamePath: string;
+  focName: string;
   orderMessage: { kind: "pending" | "success" | "error"; text: string } | null;
   onBuy: () => void;
 }
 
 /** Panel de detalle del producto seleccionado y confirmación de compra. */
-export function ShopDetailPanel({ item, character, busy, storeReady, gamePath, orderMessage, onBuy }: ShopDetailPanelProps) {
+export function ShopDetailPanel({ item, character, busy, storeReady, gamePath, focName, orderMessage, onBuy }: ShopDetailPanelProps) {
   if (!item) {
     return (
       <Panel className="shop-detail-panel shop-detail-empty">
@@ -27,7 +30,18 @@ export function ShopDetailPanel({ item, character, busy, storeReady, gamePath, o
     );
   }
   const Icon = item.kind === "mount" ? Swords : Mail;
-  const disabled = busy || !item.available || !character || !storeReady;
+  const disabled = busy || !item.available || item.owned || !character || !storeReady;
+  const buyLabel = busy
+    ? "Procesando compra…"
+    : item.owned
+      ? "Ya es tuya"
+      : item.allowGold && item.allowFoc
+        ? "Comprar · elegir moneda"
+        : item.allowFoc
+          ? `Comprar por ${formatFoc(item.priceFoc, 2)} ${focName}`
+          : item.allowGold
+            ? `Comprar${item.priceCopper > 0 ? ` por ${formatMoney(item.priceCopper)}` : ""}`
+            : "No disponible";
   return (
     <Panel className="shop-detail-panel">
       <div className="shop-detail-head">
@@ -41,7 +55,13 @@ export function ShopDetailPanel({ item, character, busy, storeReady, gamePath, o
       <ModelPreview item={item} gamePath={gamePath} />
 
       <dl className="shop-detail-facts">
-        <div><dt>Precio</dt><dd><MoneyAmount copper={item.priceCopper} /></dd></div>
+        <div>
+          <dt>Precio</dt>
+          <dd>
+            <ShopPrice item={item} focName={focName} />
+            {item.allowGold && item.allowFoc && <span className="shop-price-note">Elige oro o {focName} al confirmar.</span>}
+          </dd>
+        </div>
         <div><dt>Entrega</dt><dd>{item.kind === "mount" ? "Se aprende al instante" : item.quantity > 1 ? `Correo del juego ×${item.quantity}` : "Correo del juego"}</dd></div>
         <div><dt>Referencia</dt><dd>{item.kind === "mount" ? `Hechizo #${item.refId}` : `Item #${item.refId}`}</dd></div>
       </dl>
@@ -80,9 +100,9 @@ export function ShopDetailPanel({ item, character, busy, storeReady, gamePath, o
       )}
 
       <Button variant="primary" block loading={busy} disabled={disabled} icon={item.kind === "mount" ? <Swords size={17} aria-hidden="true" /> : <ShoppingBag size={17} aria-hidden="true" />} onClick={onBuy}>
-        {busy ? "Procesando compra…" : item.owned ? "Ya es tuya" : `Comprar${item.priceCopper > 0 ? ` por ${Math.floor(item.priceCopper / 10000)}g` : ""}`}
+        {buyLabel}
       </Button>
-      <p className="form-hint">El servidor comprueba el oro y entrega el artículo. Puedes comprar con el personaje conectado o desconectado.</p>
+      <p className="form-hint">Al pulsar Comprar se abre una confirmación con la moneda y su conversión. El servidor valida el saldo y entrega el artículo, esté el personaje conectado o desconectado.</p>
     </Panel>
   );
 }

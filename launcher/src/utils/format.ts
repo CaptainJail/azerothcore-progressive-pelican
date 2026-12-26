@@ -69,3 +69,35 @@ export function formatMoney(copperValue: number): string {
   if (silver > 0) return `${silver}s ${copper}c`;
   return `${copper}c`;
 }
+
+/** Formatea FOC con dos decimales como máximo (1 FOC = 100 centiFOC). */
+export function formatFoc(value: number, minimumFractionDigits = 0): string {
+  const safe = Number.isFinite(value) ? value : 0;
+  return safe.toLocaleString("es", { minimumFractionDigits, maximumFractionDigits: 2 });
+}
+
+/** Convierte un texto decimal de FOC (coma o punto, hasta dos decimales) a centiFOC. */
+export function focInputToCenti(raw: string): number | null {
+  const normalized = raw.trim().replace(",", ".");
+  if (!/^\d+(\.\d{1,2})?$/.test(normalized)) return null;
+  const [whole, fraction = ""] = normalized.split(".");
+  const centi = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
+  return Number.isSafeInteger(centi) ? centi : null;
+}
+
+/** Convierte centiFOC a un texto editable con dos decimales. */
+export function focCentiToInput(centi: number): string {
+  const safe = Number.isFinite(centi) ? Math.round(centi) : 0;
+  const sign = safe < 0 ? "-" : "";
+  const absolute = Math.abs(safe);
+  const whole = Math.floor(absolute / 100);
+  const fraction = String(absolute % 100).padStart(2, "0");
+  return `${sign}${whole}.${fraction}`;
+}
+
+/** Cobre equivalente a una cantidad en centiFOC según la tasa de cobre por 1 FOC. */
+export function copperForFocCenti(centi: number, copperPerFoc: number, roundUp = true): number {
+  if (!Number.isFinite(centi) || !Number.isFinite(copperPerFoc) || centi <= 0 || copperPerFoc <= 0) return 0;
+  const product = centi * copperPerFoc;
+  return roundUp ? Math.ceil(product / 100) : Math.floor(product / 100);
+}

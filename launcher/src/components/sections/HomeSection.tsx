@@ -29,11 +29,11 @@ export function HomeSection({ account, health, healthError, realm, gamePath, gam
             <h2>Forge of Azeroth, de un vistazo</h2>
             <span className="small-muted">{health?.realm ? `${health.realm} · ${GAME_LABEL}` : GAME_LABEL}</span>
           </div>
-          <StatsGrid health={health} healthError={healthError} realm={realm} gamePath={gamePath} />
+          <StatsGrid health={health} healthError={healthError} realm={realm} gamePath={gamePath} gameStatus={gameStatus} />
           <AccountSummaryCard account={account} onNavigate={onNavigate} />
         </aside>
       </div>
-      <NextSteps account={account} gamePath={gamePath} onNavigate={onNavigate} />
+      <NextSteps account={account} gamePath={gamePath} gameStatus={gameStatus} onNavigate={onNavigate} />
     </div>
   );
 }

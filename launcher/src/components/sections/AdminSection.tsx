@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
 import QRCode from "qrcode";
 import {
   Activity, AlertTriangle, BarChart3, Check, ClipboardList, Coins, KeyRound, LoaderCircle, LockKeyhole,
@@ -10,16 +10,20 @@ import {
   getAdminOrders, getAdminSettings, adminRenameCategory, adminRetryOrder, saveAdminCatalogItem, saveAdminSettings, adminUnlock, generatePasswordResetCode,
   economyIconUrl, getAdminEconomySettings, getEconomyOverview, saveAdminEconomySettings, uploadAdminEconomyIcon,
 } from "../../api";
-import { errorMessage, formatMoney } from "../../utils/format";
+import { errorMessage, focCentiToInput, focInputToCenti, formatFoc, formatMoney } from "../../utils/format";
 import { SectionIntro } from "../ui/SectionIntro";
 import { Panel } from "../ui/Panel";
 import { Button } from "../ui/Button";
 import { MoneyAmount } from "../ui/MoneyAmount";
+import { ConfirmDialog } from "../ui/ConfirmDialog";
+import { OrderPrice, ShopPrice } from "../shop/ShopPrice";
 
 interface AdminSectionProps {
   apiUrl: string;
   token: string;
   permissions: AdminPermissions | null;
+  permissionsLoading?: boolean;
+  permissionsError?: string | null;
   onRefreshPermissions: () => void;
 }
 
@@ -35,6 +39,8 @@ interface AdminForm {
   category: string;
   icon: string;
   priceGold: string;
+  allowGold: boolean;
+  allowFoc: boolean;
   refId: string;
   quantity: string;
   enabled: boolean;
@@ -52,20 +58,38 @@ interface AdminForm {
 
 const EMPTY_FORM: AdminForm = {
   editing: false, sku: "", kind: "mount", name: "", description: "", category: "Monturas", icon: "mount",
-  priceGold: "100", refId: "", quantity: "1", enabled: true, sortOrder: "0",
+  priceGold: "100", allowGold: true, allowFoc: false, refId: "", quantity: "1", enabled: true, sortOrder: "0",
   level: "0", riding: "0", raceMask: "0", classMask: "0", profSkill: "0", profRank: "0", reqKind: "none", reqIds: "", reqLabel: "",
 };
+
+type AdminConfirm =
+  | { kind: "delete"; name: string }
+  | { kind: "cancel"; order: ShopOrder }
+  | { kind: "retry"; order: ShopOrder }
+  | { kind: "bulk"; enabled: boolean; count: number };
 
 const ORDER_FILTERS: Array<{ value: OrderFilter; label: string }> = [
   { value: "all", label: "Todos" }, { value: "pending", label: "Pendientes" },
   { value: "failed", label: "Fallidos" }, { value: "completed", label: "Completados" },
 ];
 
+const ORDER_STATUS_LABEL: Record<string, string> = {
+  pending: "Pendiente",
+  processing: "Procesando",
+  completed: "Completado",
+  failed: "Fallido",
+};
+
+function orderStatusLabel(status: string): string {
+  return ORDER_STATUS_LABEL[status] ?? status;
+}
+
 function formFromItem(item: ShopItem): AdminForm {
   const req = item.requirements;
   return {
     editing: true, sku: item.sku, kind: item.kind, name: item.name, description: item.description || "", category: item.category, icon: item.icon,
-    priceGold: (item.priceCopper / 10000).toFixed(2).replace(/\.00$/, ""), refId: String(item.refId), quantity: String(item.quantity),
+    priceGold: (item.priceCopper / 10000).toFixed(2).replace(/\.00$/, ""), allowGold: item.allowGold, allowFoc: item.allowFoc,
+    refId: String(item.refId), quantity: String(item.quantity),
     enabled: item.enabled, sortOrder: String(item.sortOrder), level: String(req.level), riding: String(req.riding),
     raceMask: String(req.raceMask), classMask: String(req.classMask), profSkill: String(req.profSkill), profRank: String(req.profRank),
     reqKind: req.reqKind || "none", reqIds: (req.reqIds || []).join(", "), reqLabel: req.reqLabel || "",
@@ -83,7 +107,7 @@ function formatDate(value: string | null): string {
 }
 
 /** Panel de administración: resumen, catálogo, pedidos, ajustes y 2FA. */
-export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions }: AdminSectionProps) {
+export function AdminSection({ apiUrl, token, permissions, permissionsLoading = false, permissionsError = null, onRefreshPermissions }: AdminSectionProps) {
   const [password, setPassword] = useState("");
   const [enrollmentCode, setEnrollmentCode] = useState("");
   const [totp, setTotp] = useState("");
@@ -119,7 +143,13 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
   const [economyVaultCapacity, setEconomyVaultCapacity] = useState(40);
   const [economyTransferFeeGold, setEconomyTransferFeeGold] = useState("0.5");
   const [economyGoldSendFeeGold, setEconomyGoldSendFeeGold] = useState("0.005");
+  const [economyMinFoc, setEconomyMinFoc] = useState("1.00");
+  const [economyMaxFoc, setEconomyMaxFoc] = useState("1000.00");
   const [economyBusy, setEconomyBusy] = useState(false);
+  const [confirmRequest, setConfirmRequest] = useState<AdminConfirm | null>(null);
+  const [adminExpiresAt, setAdminExpiresAt] = useState<number | null>(null);
+  const [adminRemaining, setAdminRemaining] = useState(0);
+  const [lockReason, setLockReason] = useState<string | null>(null);
 
   useEffect(() => {
     if (!enrollData) { setQrDataUrl(null); return; }
@@ -132,6 +162,7 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
 
   const loadAdminData = useCallback(async (adminKey: string) => {
     setDataLoading(true);
+    setError(null);
     try {
       const [items, orderList, dash, currentSettings, currentEconomy, economyOverview] = await Promise.all([
         getAdminCatalog(apiUrl, token, adminKey),
@@ -151,6 +182,8 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
       setEconomyVaultCapacity(currentEconomy.vaultCapacity);
       setEconomyTransferFeeGold(String(currentEconomy.itemTransferFeeCopper / 10000));
       setEconomyGoldSendFeeGold(String(currentEconomy.goldSendFeeCopper / 10000));
+      setEconomyMinFoc(focCentiToInput(Math.round(currentEconomy.minFoc * 100)));
+      setEconomyMaxFoc(focCentiToInput(Math.round(currentEconomy.maxFocPerOp * 100)));
       setEconomyIconPreview(economyIconUrl(apiUrl, economyOverview.iconUrl));
     } catch (loadError) {
       setError(errorMessage(loadError));
@@ -162,6 +195,18 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
   useEffect(() => {
     if (adminToken) void loadAdminData(adminToken);
   }, [adminToken, loadAdminData]);
+
+  useEffect(() => {
+    if (!adminToken || !adminExpiresAt) { setAdminRemaining(0); return; }
+    const tick = () => {
+      const left = Math.max(0, adminExpiresAt - Date.now());
+      setAdminRemaining(left);
+      if (left <= 0) lockPanel("La sesión administrativa caducó. Vuelve a verificarte para continuar.");
+    };
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [adminToken, adminExpiresAt]);
 
   async function handleEnroll() {
     setError(null); setBusy(true);
@@ -181,7 +226,9 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
     setError(null); setBusy(true);
     try {
       const result = await adminUnlock(apiUrl, token, password, totp.trim());
+      setLockReason(null);
       setAdminToken(result.adminToken);
+      setAdminExpiresAt(Date.now() + 15 * 60 * 1000);
       setPassword("");
       setEnrollmentCode("");
       setTotp("");
@@ -193,17 +240,64 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
     }
   }
 
-  function lockPanel() {
+  async function handleAccessSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!permissions || busy) return;
+    if (!password) return;
+    if (permissions.totpEnrolled || enrollData) {
+      if (totp.length === 6) await handleUnlock();
+    } else {
+      await handleEnroll();
+    }
+  }
+
+  function lockPanel(reason?: string) {
+    setLockReason(reason ?? null);
     setAdminToken(null);
+    setAdminExpiresAt(null);
+    setAdminRemaining(0);
+    setPassword("");
+    setEnrollmentCode("");
+    setTotp("");
+    setEnrollData(null);
+    setQrDataUrl(null);
     setCatalog([]);
     setOrders([]);
     setDashboard(null);
     setSettings(null);
+    setDataLoading(false);
     setForm(null);
+    setFormError(null);
+    setFormMessage(null);
+    setSaving(false);
     setError(null);
     setNotice(null);
+    setActionBusy(null);
     setSelectedSkus(new Set());
+    setSearch("");
+    setOrderFilter("all");
+    setCategoryFrom("");
+    setCategoryTo("");
+    setResetUsername("");
+    setResetCodeData(null);
+    setResetCodeBusy(false);
+    setEconomySettings(null);
+    setEconomyIconPreview(null);
+    setEconomyBuyGold("");
+    setEconomySellGold("");
+    setEconomyVaultCapacity(40);
+    setEconomyTransferFeeGold("0.5");
+    setEconomyGoldSendFeeGold("0.005");
+    setEconomyMinFoc("1.00");
+    setEconomyMaxFoc("1000.00");
+    setEconomyBusy(false);
+    setConfirmRequest(null);
     setTab("dashboard");
+  }
+
+  function remainingLabel(ms: number): string {
+    const total = Math.max(0, Math.ceil(ms / 1000));
+    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
   }
 
   function startNew() {
@@ -225,11 +319,16 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
     if (!/^[a-z0-9_-]{3,64}$/.test(sku)) { setFormError("El SKU debe tener 3–64 caracteres: minúsculas, números, guion o guion bajo."); return; }
     if (form.name.trim().length < 2) { setFormError("Escribe un nombre para el producto."); return; }
     const priceCopper = Math.round(Number(form.priceGold) * 10000);
-    if (!Number.isFinite(priceCopper) || priceCopper < 0) { setFormError("El precio en oro no es válido."); return; }
-    if (numberOrZero(form.refId) < 1) { setFormError("Indica el ID de hechizo (montura) o de item (correo)."); return; }
+    if (!form.priceGold.trim() || !Number.isFinite(priceCopper) || priceCopper < 0) { setFormError("El precio en oro no es válido."); return; }
+    if (!form.refId.trim() || !Number.isInteger(Number(form.refId)) || Number(form.refId) < 1) { setFormError("Indica el ID de hechizo (montura) o de item (correo)."); return; }
+    if (!form.allowGold && !form.allowFoc) { setFormError("Selecciona al menos una moneda de pago: oro, FOC o ambas."); return; }
+    if (form.kind !== "mount") {
+      const qty = Number(form.quantity);
+      if (!form.quantity.trim() || !Number.isInteger(qty) || qty < 1 || qty > 200) { setFormError("La cantidad debe ser un entero entre 1 y 200."); return; }
+    }
     const payload = {
       sku, kind: form.kind, name: form.name.trim(), description: form.description.trim() || null, category: form.category.trim() || "Monturas",
-      icon: form.icon.trim() || (form.kind === "mount" ? "mount" : "item"), priceCopper, refId: numberOrZero(form.refId),
+      icon: form.icon.trim() || (form.kind === "mount" ? "mount" : "item"), priceCopper, allowGold: form.allowGold, allowFoc: form.allowFoc, refId: numberOrZero(form.refId),
       quantity: numberOrZero(form.quantity) || 1, enabled: form.enabled, sortOrder: numberOrZero(form.sortOrder),
       requirements: {
         level: numberOrZero(form.level), riding: numberOrZero(form.riding), raceMask: numberOrZero(form.raceMask), classMask: numberOrZero(form.classMask),
@@ -242,7 +341,7 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
     try {
       await saveAdminCatalogItem(apiUrl, token, adminToken, payload);
       setFormMessage(form.editing ? "Producto actualizado." : "Producto creado.");
-      setForm({ ...form, editing: true });
+      setForm({ ...form, sku, editing: true });
       await loadAdminData(adminToken);
     } catch (saveError) {
       setFormError(errorMessage(saveError));
@@ -252,9 +351,9 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
   }
 
   async function handleDelete() {
-    if (!form || !adminToken) return;
-    if (!window.confirm(`¿Eliminar el producto «${form.name}»? Solo es posible si no tiene pedidos.`)) return;
+    if (!form || !adminToken || saving) return;
     setFormError(null);
+    setSaving(true);
     try {
       const result = await adminDeleteCatalogItem(apiUrl, token, adminToken, form.sku);
       setForm(null);
@@ -262,12 +361,14 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
       await loadAdminData(adminToken);
     } catch (deleteError) {
       setFormError(errorMessage(deleteError));
+    } finally {
+      setSaving(false);
     }
   }
 
   async function handleBulk(enabled: boolean) {
     if (!adminToken || selectedSkus.size === 0) return;
-    setActionBusy("bulk");
+    setActionBusy(enabled ? "bulk-on" : "bulk-off");
     try {
       const result = await adminBulkCatalog(apiUrl, token, adminToken, Array.from(selectedSkus), enabled);
       setNotice(result.message);
@@ -280,7 +381,6 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
 
   async function handleOrderAction(order: ShopOrder, action: "retry" | "cancel") {
     if (!adminToken) return;
-    if (action === "cancel" && !window.confirm(`¿Cancelar el pedido #${order.id}?`)) return;
     setActionBusy(`order-${order.id}`); setError(null); setNotice(null);
     try {
       const result = action === "retry" ? await adminRetryOrder(apiUrl, token, adminToken, order.id) : await adminCancelOrder(apiUrl, token, adminToken, order.id);
@@ -329,6 +429,12 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
 
   async function handleSaveEconomy() {
     if (!adminToken || !economySettings) return;
+    const minCenti = focInputToCenti(economyMinFoc);
+    const maxCenti = focInputToCenti(economyMaxFoc);
+    if (minCenti === null || minCenti <= 0 || maxCenti === null || maxCenti < minCenti) {
+      setError("Los límites FOC no son válidos: usa hasta dos decimales, un mínimo mayor que cero y un máximo no inferior al mínimo.");
+      return;
+    }
     setEconomyBusy(true); setError(null); setNotice(null);
     try {
       const saved = await saveAdminEconomySettings(apiUrl, token, adminToken, {
@@ -336,17 +442,32 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
         name: economySettings.name,
         buyRateCopper: Math.round(Number(economyBuyGold) * 10000),
         sellRateCopper: Math.round(Number(economySellGold) * 10000),
-        minFoc: economySettings.minFoc,
-        maxFocPerOp: economySettings.maxFocPerOp,
+        minFoc: minCenti / 100,
+        maxFocPerOp: maxCenti / 100,
         vaultCapacity: Math.max(1, Math.floor(Number(economyVaultCapacity) || 40)),
         itemTransferFeeCopper: Math.max(0, Math.round(Number(economyTransferFeeGold) * 10000) || 0),
         goldSendFeeCopper: Math.max(0, Math.round(Number(economyGoldSendFeeGold) * 10000) || 0),
       });
       setEconomySettings(saved);
+      setEconomyMinFoc(focCentiToInput(Math.round(saved.minFoc * 100)));
+      setEconomyMaxFoc(focCentiToInput(Math.round(saved.maxFocPerOp * 100)));
       setNotice("Ajustes de economía FOC guardados.");
     } catch (economyError) {
       setError(errorMessage(economyError));
     } finally { setEconomyBusy(false); }
+  }
+
+  async function executeConfirm() {
+    const request = confirmRequest;
+    if (!request) return;
+    try {
+      if (request.kind === "delete") await handleDelete();
+      else if (request.kind === "cancel") await handleOrderAction(request.order, "cancel");
+      else if (request.kind === "retry") await handleOrderAction(request.order, "retry");
+      else await handleBulk(request.enabled);
+    } finally {
+      setConfirmRequest(null);
+    }
   }
 
   async function handleEconomyIcon(event: ChangeEvent<HTMLInputElement>) {
@@ -387,6 +508,11 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
   }), [catalog, search]);
 
   const visibleOrders = useMemo(() => orders.filter((order) => orderFilter === "all" || order.status === orderFilter), [orders, orderFilter]);
+  const catalogFocName = economySettings?.name || "FOC";
+  const previewPriceCopper = form ? Math.round(Number(form.priceGold) * 10000) : 0;
+  const previewFocCenti = form && economySettings && economySettings.buyRateCopper > 0 && Number.isFinite(previewPriceCopper) && previewPriceCopper >= 0
+    ? Math.ceil((previewPriceCopper * 100) / economySettings.buyRateCopper)
+    : 0;
 
   /* ----------------------------- Puerta de acceso ------------------------- */
   if (!adminToken) {
@@ -397,14 +523,19 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
           <div className="admin-lock-heading">
             <span className="admin-lock-icon"><ShieldCheck size={28} aria-hidden="true" /></span>
             <div>
-              <h3>{permissions?.isAdmin ? "Verificación de administrador" : "Acceso restringido"}</h3>
-              <p>{permissions?.isAdmin ? "Introduce tu contraseña y el código de tu aplicación de autenticación. La sesión administrativa caduca a los 15 minutos." : "Esta cuenta no tiene el nivel de administrador requerido. Si crees que es un error, comprueba tu nivel GM en el servidor."}</p>
+              <h3>{permissionsLoading ? "Comprobando permisos…" : permissionsError ? "No se pudieron comprobar los permisos" : permissions?.isAdmin ? "Verificación de administrador" : "Acceso restringido"}</h3>
+              <p>{permissionsLoading ? "Consultando tu nivel de acceso al panel del reino." : permissionsError ? "Reintenta la comprobación antes de asumir que la cuenta no es administradora." : permissions?.isAdmin ? "Introduce tu contraseña y el código de tu aplicación de autenticación. La sesión administrativa caduca a los 15 minutos." : "Esta cuenta no tiene el nivel de administrador requerido. Si crees que es un error, comprueba tu nivel GM en el servidor."}</p>
             </div>
           </div>
-          {!permissions?.isAdmin ? (
+          {lockReason && <div className="form-error" role="alert"><AlertTriangle size={17} aria-hidden="true" /><span>{lockReason}</span></div>}
+          {permissionsLoading ? (
+            <div className="inline-state"><LoaderCircle size={18} className="spin" aria-hidden="true" /> Comprobando permisos…</div>
+          ) : permissionsError ? (
+            <div className="form-error" role="alert"><AlertTriangle size={17} aria-hidden="true" /><span>{permissionsError} <button type="button" className="inline-retry" onClick={onRefreshPermissions}>Reintentar</button></span></div>
+          ) : !permissions?.isAdmin ? (
             <div className="form-hint">Nivel mínimo requerido: GM {permissions?.minGmlevel ?? 3}.</div>
           ) : (
-            <div className="admin-unlock-form">
+            <form className="admin-unlock-form" onSubmit={(event) => void handleAccessSubmit(event)}>
               <label className="admin-field">
                 <span>Contraseña de la cuenta</span>
                 <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" placeholder="Tu contraseña del juego" />
@@ -415,7 +546,7 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
                     <span>Código de inscripción 2FA <small>Lo genera el administrador del VPS en ADMIN_ENROLLMENT_CODE</small></span>
                     <input type="password" value={enrollmentCode} onChange={(event) => setEnrollmentCode(event.target.value)} autoComplete="off" placeholder="Código de un solo uso del servidor" />
                   </label>
-                  <Button variant="primary" icon={<KeyRound size={17} aria-hidden="true" />} loading={busy} onClick={() => void handleEnroll()}>Generar mi 2FA</Button>
+                  <Button type="submit" variant="primary" icon={<KeyRound size={17} aria-hidden="true" />} loading={busy} disabled={!password}>Generar mi 2FA</Button>
                 </>
               )}
               {(permissions.totpEnrolled || enrollData) && (
@@ -431,12 +562,12 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
                     <span>Código de autenticación (6 dígitos)</span>
                     <input inputMode="numeric" maxLength={6} value={totp} onChange={(event) => setTotp(event.target.value.replace(/\D/g, ""))} autoComplete="one-time-code" placeholder="123456" />
                   </label>
-                  <Button variant="primary" icon={<LockKeyhole size={17} aria-hidden="true" />} loading={busy} disabled={totp.length !== 6} onClick={() => void handleUnlock()}>Desbloquear panel</Button>
+                  <Button type="submit" variant="primary" icon={<LockKeyhole size={17} aria-hidden="true" />} loading={busy} disabled={totp.length !== 6}>Desbloquear panel</Button>
                 </>
               )}
               {error && <div className="form-error" role="alert"><AlertTriangle size={17} aria-hidden="true" /><span>{error}</span></div>}
               <p className="form-hint">La verificación exige GM {permissions.minGmlevel} o superior, contraseña correcta y un código TOTP válido. Los intentos fallidos se bloquean temporalmente.</p>
-            </div>
+            </form>
           )}
         </Panel>
       </div>
@@ -448,22 +579,24 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
     <div className="section-stack admin-stack">
       <SectionIntro eyebrow="Administración del reino" title="Panel de administración" description="Resumen del reino, catálogo, pedidos, ajustes y auditoría." />
       <Panel className="admin-session-bar">
-        <div className="admin-session-info"><ShieldCheck size={18} aria-hidden="true" /><span>Sesión administrativa activa · caduca en 15 minutos</span></div>
-        <Button variant="quiet" icon={<LockKeyhole size={15} aria-hidden="true" />} onClick={lockPanel}>Bloquear panel</Button>
+        <div className="admin-session-info"><ShieldCheck size={18} aria-hidden="true" /><span>Sesión administrativa activa · caduca en {remainingLabel(adminRemaining || 15 * 60 * 1000)}</span></div>
+        <div className="admin-session-actions">
+          <Button variant="icon" icon={<RefreshCw size={17} className={dataLoading ? "spin" : ""} aria-hidden="true" />} onClick={() => adminToken && void loadAdminData(adminToken)} title="Actualizar datos" aria-label="Actualizar datos de administración" loading={dataLoading} />
+          <Button variant="quiet" icon={<LockKeyhole size={15} aria-hidden="true" />} onClick={() => lockPanel()}>Bloquear panel</Button>
+        </div>
       </Panel>
-      <div className="admin-tabs" role="tablist" aria-label="Secciones de administración">
-        <button type="button" role="tab" aria-selected={tab === "dashboard"} className={tab === "dashboard" ? "active" : ""} onClick={() => setTab("dashboard")}><BarChart3 size={15} aria-hidden="true" /> Resumen</button>
-        <button type="button" role="tab" aria-selected={tab === "catalog"} className={tab === "catalog" ? "active" : ""} onClick={() => setTab("catalog")}><ShoppingBag size={15} aria-hidden="true" /> Catálogo</button>
-        <button type="button" role="tab" aria-selected={tab === "orders"} className={tab === "orders" ? "active" : ""} onClick={() => setTab("orders")}><ClipboardList size={15} aria-hidden="true" /> Pedidos {orders.filter((order) => order.status === "failed").length > 0 && <span className="admin-badge">{orders.filter((order) => order.status === "failed").length}</span>}</button>
-        <button type="button" role="tab" aria-selected={tab === "settings"} className={tab === "settings" ? "active" : ""} onClick={() => setTab("settings")}><Settings size={15} aria-hidden="true" /> Ajustes</button>
-        <Button variant="icon" icon={<RefreshCw size={17} className={dataLoading ? "spin" : ""} aria-hidden="true" />} onClick={() => adminToken && void loadAdminData(adminToken)} title="Actualizar datos" aria-label="Actualizar datos de administración" disabled={dataLoading} />
+      <div className="admin-tabs" role="group" aria-label="Secciones de administración">
+        <button type="button" aria-pressed={tab === "dashboard"} className={tab === "dashboard" ? "active" : ""} onClick={() => setTab("dashboard")}><BarChart3 size={15} aria-hidden="true" /> Resumen</button>
+        <button type="button" aria-pressed={tab === "catalog"} className={tab === "catalog" ? "active" : ""} onClick={() => setTab("catalog")}><ShoppingBag size={15} aria-hidden="true" /> Catálogo</button>
+        <button type="button" aria-pressed={tab === "orders"} className={tab === "orders" ? "active" : ""} onClick={() => setTab("orders")}><ClipboardList size={15} aria-hidden="true" /> Pedidos {orders.filter((order) => order.status === "failed").length > 0 && <span className="admin-badge">{orders.filter((order) => order.status === "failed").length}</span>}</button>
+        <button type="button" aria-pressed={tab === "settings"} className={tab === "settings" ? "active" : ""} onClick={() => setTab("settings")}><Settings size={15} aria-hidden="true" /> Ajustes</button>
       </div>
       {error && <div className="form-error" role="alert"><AlertTriangle size={17} aria-hidden="true" /><span>{error}</span></div>}
       {notice && <div className="form-notice" role="status"><Check size={17} aria-hidden="true" /><span>{notice}</span></div>}
 
       {tab === "dashboard" && (
         <div className="admin-dashboard">
-          {!dashboard && dataLoading ? <div className="inline-state"><LoaderCircle size={18} className="spin" aria-hidden="true" /> Cargando resumen…</div> : dashboard && (
+          {!dashboard && dataLoading ? <div className="inline-state"><LoaderCircle size={18} className="spin" aria-hidden="true" /> Cargando resumen…</div> : !dashboard ? <p className="small-muted">No se pudo cargar el resumen. Usa «Actualizar datos» para reintentar.</p> : (
             <>
               <div className="admin-stat-grid">
                 <div className="admin-stat-card"><span className="admin-stat-icon"><ShoppingBag size={18} aria-hidden="true" /></span><div><small>Catálogo</small><strong>{dashboard.catalogEnabled} <em>/ {dashboard.catalogTotal}</em></strong><span>activos / totales</span></div></div>
@@ -471,6 +604,7 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
                 <div className="admin-stat-card warning"><span className="admin-stat-icon"><RotateCcw size={18} aria-hidden="true" /></span><div><small>Pendientes</small><strong>{dashboard.ordersPending}</strong><span>en cola</span></div></div>
                 <div className={`admin-stat-card ${dashboard.ordersFailed > 0 ? "danger" : ""}`}><span className="admin-stat-icon"><XCircle size={18} aria-hidden="true" /></span><div><small>Fallidos</small><strong>{dashboard.ordersFailed}</strong><span>requieren revisión</span></div></div>
                 <div className="admin-stat-card gold"><span className="admin-stat-icon"><Coins size={18} aria-hidden="true" /></span><div><small>Oro gastado</small><strong className="admin-money"><MoneyAmount copper={dashboard.revenueCopper} compact /></strong><span>pedidos completados</span></div></div>
+                <div className="admin-stat-card gold"><span className="admin-stat-icon"><Coins size={18} aria-hidden="true" /></span><div><small>{economySettings?.name || "FOC"} gastados</small><strong className="admin-money">{formatFoc(dashboard.revenueFoc, 2)} <em>{economySettings?.name || "FOC"}</em></strong><span>pedidos completados</span></div></div>
                 <div className={`admin-stat-card ${dashboard.bridgeOnline ? "" : "danger"}`}><span className="admin-stat-icon"><ShieldCheck size={18} aria-hidden="true" /></span><div><small>Puente de tienda</small><strong>{dashboard.bridgeOnline ? "En línea" : "Sin respuesta"}</strong><span>{dashboard.onlinePlayers} personaje(s) conectado(s)</span></div></div>
               </div>
               {!dashboard.shopEnabled && <div className="form-error" role="alert"><AlertTriangle size={17} aria-hidden="true" /><span>La tienda está en mantenimiento. Los jugadores no pueden crear pedidos nuevos.</span></div>}
@@ -479,7 +613,7 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
                 <Panel className="admin-dashboard-panel">
                   <div className="panel-heading"><div><p className="eyebrow">Ventas</p><h3>Productos más vendidos</h3></div><BarChart3 size={18} aria-hidden="true" /></div>
                   {dashboard.topProducts.length === 0 ? <p className="small-muted">Aún no hay ventas completadas.</p> : (
-                    <ul className="admin-top-list">{dashboard.topProducts.map((product) => <li key={product.sku}><div><strong>{product.itemName}</strong><small>{product.sku}</small></div><span>{product.sold} vendido(s)</span><MoneyAmount copper={product.revenueCopper} compact /></li>)}</ul>
+                    <ul className="admin-top-list">{dashboard.topProducts.map((product) => <li key={product.sku}><div><strong>{product.itemName}</strong><small>{product.sku}</small></div><span>{product.sold} vendido(s)</span><span className="admin-top-revenue">{product.revenueCopper > 0 && <MoneyAmount copper={product.revenueCopper} compact />}{product.revenueCopper > 0 && product.revenueFoc > 0 && <em> · </em>}{product.revenueFoc > 0 && <span className="shop-price-foc">{formatFoc(product.revenueFoc, 2)} <small>{economySettings?.name || "FOC"}</small></span>}{product.revenueCopper === 0 && product.revenueFoc === 0 && <span>—</span>}</span></li>)}</ul>
                   )}
                 </Panel>
                 <Panel className="admin-dashboard-panel">
@@ -492,7 +626,7 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
               <Panel className="admin-dashboard-panel">
                 <div className="panel-heading"><div><p className="eyebrow">Pedidos</p><h3>Actividad reciente</h3></div><ClipboardList size={18} aria-hidden="true" /></div>
                 {dashboard.recentOrders.length === 0 ? <p className="small-muted">Todavía no hay pedidos.</p> : (
-                  <div className="admin-orders-table-wrap"><table className="admin-orders-table"><thead><tr><th>Pedido</th><th>Personaje</th><th>Producto</th><th>Precio</th><th>Estado</th></tr></thead><tbody>{dashboard.recentOrders.map((order) => <tr key={order.id}><td>#{order.id}</td><td>{order.characterName}</td><td>{order.itemName}</td><td>{formatMoney(order.priceCopper)}</td><td><span className={`shop-order-status status-${order.status}`}>{order.status}</span></td></tr>)}</tbody></table></div>
+                  <div className="admin-orders-table-wrap"><table className="admin-orders-table"><thead><tr><th>Pedido</th><th>Personaje</th><th>Producto</th><th>Precio</th><th>Estado</th></tr></thead><tbody>{dashboard.recentOrders.map((order) => <tr key={order.id}><td>#{order.id}</td><td>{order.characterName}</td><td>{order.itemName}</td><td><OrderPrice order={order} focName={economySettings?.name || "FOC"} compact /></td><td><span className={`shop-order-status status-${order.status}`}>{orderStatusLabel(order.status)}</span></td></tr>)}</tbody></table></div>
                 )}
               </Panel>
             </>
@@ -508,21 +642,21 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
               <Button variant="primary" icon={<Plus size={16} aria-hidden="true" />} onClick={startNew}>Nuevo producto</Button>
             </div>
             {selectedSkus.size > 0 && (
-              <div className="admin-bulk-bar"><span>{selectedSkus.size} seleccionado(s)</span><Button variant="quiet" loading={actionBusy === "bulk"} onClick={() => void handleBulk(true)}>Activar</Button><Button variant="quiet" loading={actionBusy === "bulk"} onClick={() => void handleBulk(false)}>Desactivar</Button><Button variant="quiet" onClick={() => setSelectedSkus(new Set())}>Limpiar</Button></div>
+              <div className="admin-bulk-bar"><span>{selectedSkus.size} seleccionado(s)</span><Button variant="quiet" loading={actionBusy === "bulk-on"} onClick={() => setConfirmRequest({ kind: "bulk", enabled: true, count: selectedSkus.size })}>Activar</Button><Button variant="quiet" loading={actionBusy === "bulk-off"} onClick={() => setConfirmRequest({ kind: "bulk", enabled: false, count: selectedSkus.size })}>Desactivar</Button><Button variant="quiet" onClick={() => setSelectedSkus(new Set())}>Limpiar</Button></div>
             )}
             {dataLoading && catalog.length === 0 && <div className="inline-state"><LoaderCircle size={18} className="spin" aria-hidden="true" /> Cargando catálogo…</div>}
             <ul className="admin-item-list">
               {visibleCatalog.map((item) => (
                 <li key={item.sku} className={form?.sku === item.sku ? "editing" : ""}>
                   <input type="checkbox" className="admin-check" checked={selectedSkus.has(item.sku)} onChange={() => toggleSelected(item.sku)} aria-label={`Seleccionar ${item.name}`} />
-                  <div className="admin-item-copy"><strong>{item.name}</strong><span>{item.sku} · {item.category} · {item.kind === "mount" ? `Hechizo #${item.refId}` : `Item #${item.refId} ×${item.quantity}`}</span></div>
-                  <MoneyAmount copper={item.priceCopper} compact />
+                  <div className="admin-item-copy"><strong>{item.name}</strong><span>{item.sku} · {item.category} · {item.kind === "mount" ? `Hechizo #${item.refId}` : `Item #${item.refId} ×${item.quantity}`} · Pago: {item.allowGold && item.allowFoc ? `Oro o ${catalogFocName}` : item.allowFoc ? catalogFocName : "Oro"}</span></div>
+                  <ShopPrice item={item} focName={catalogFocName} compact />
                   <span className={`admin-enabled ${item.enabled ? "on" : "off"}`}>{item.enabled ? "Activo" : "Inactivo"}</span>
                   <Button variant="quiet" onClick={() => startEdit(item)}>Editar</Button>
                 </li>
               ))}
             </ul>
-            {visibleCatalog.length === 0 && !dataLoading && <p className="small-muted">No hay productos que coincidan con la búsqueda.</p>}
+            {visibleCatalog.length === 0 && !dataLoading && <p className="small-muted">{search.trim() ? "No hay productos que coincidan con la búsqueda." : "Todavía no hay productos en el catálogo."}</p>}
           </Panel>
 
           {form && (
@@ -537,6 +671,23 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
                 <label className="admin-field admin-field-wide"><span>Nombre</span><input value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} maxLength={128} /></label>
                 <label className="admin-field"><span>Categoría</span><input value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} maxLength={64} /></label>
                 <label className="admin-field"><span>Precio (oro) <small>decimal permitido</small></span><input type="number" min="0" step="0.01" value={form.priceGold} onChange={(event) => setForm({ ...form, priceGold: event.target.value })} /></label>
+                <fieldset className="admin-field admin-field-wide admin-currency-fieldset">
+                  <legend>Monedas con las que se puede comprar este artículo</legend>
+                  <div className="admin-payment-currencies">
+                    <label className="admin-payment-option"><input type="checkbox" checked={form.allowGold} onChange={(event) => { setForm({ ...form, allowGold: event.target.checked }); setFormError(null); }} /><span>Oro del personaje</span></label>
+                    <label className="admin-payment-option"><input type="checkbox" checked={form.allowFoc} onChange={(event) => { setForm({ ...form, allowFoc: event.target.checked }); setFormError(null); }} /><span>{catalogFocName} (cartera)</span></label>
+                  </div>
+                  <small className="form-hint">
+                    {form.allowGold && form.allowFoc
+                      ? `Con ambas activas, el jugador verá un modal para elegir y la conversión entre oro y ${catalogFocName}.`
+                      : form.allowFoc
+                        ? `Solo se podrá pagar con ${catalogFocName}: ${formatFoc(previewFocCenti / 100, 2)} ${catalogFocName} (calculado con la tasa de compra).`
+                        : form.allowGold
+                          ? `Solo se podrá pagar con oro: ${previewPriceCopper >= 0 ? formatMoney(previewPriceCopper) : "—"}.`
+                          : "Selecciona al menos una moneda de pago."}
+                    {form.allowFoc && economySettings && <> Precio en {catalogFocName}: {formatFoc(previewFocCenti / 100, 2)} {catalogFocName}.</>}
+                  </small>
+                </fieldset>
                 <label className="admin-field"><span>{form.kind === "mount" ? "ID de hechizo" : "Entry del item"}</span><input type="number" min="1" value={form.refId} onChange={(event) => setForm({ ...form, refId: event.target.value })} /></label>
                 <label className="admin-field"><span>Cantidad {form.kind === "mount" && <small>siempre 1</small>}</span><input type="number" min="1" max="200" disabled={form.kind === "mount"} value={form.kind === "mount" ? "1" : form.quantity} onChange={(event) => setForm({ ...form, quantity: event.target.value })} /></label>
                 <label className="admin-field"><span>Orden</span><input type="number" value={form.sortOrder} onChange={(event) => setForm({ ...form, sortOrder: event.target.value })} /></label>
@@ -560,7 +711,7 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
               <div className="panel-actions">
                 <Button variant="primary" icon={<Save size={16} aria-hidden="true" />} loading={saving} onClick={() => void handleSave()}>{form.editing ? "Guardar cambios" : "Crear producto"}</Button>
                 <Button variant="quiet" onClick={() => setForm(null)}>Cancelar</Button>
-                {form.editing && <Button variant="quiet" className="admin-danger-button" icon={<Trash2 size={16} aria-hidden="true" />} onClick={() => void handleDelete()}>Eliminar</Button>}
+                {form.editing && <Button variant="quiet" className="admin-danger-button" loading={saving} icon={<Trash2 size={16} aria-hidden="true" />} onClick={() => setConfirmRequest({ kind: "delete", name: form.name })}>Eliminar</Button>}
               </div>
             </Panel>
           )}
@@ -570,8 +721,8 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
       {tab === "orders" && (
         <Panel className="admin-orders-panel">
           <div className="panel-heading"><div><p className="eyebrow">Auditoría</p><h3>Pedidos</h3></div><ClipboardList size={18} aria-hidden="true" /></div>
-          <div className="admin-order-filters">{ORDER_FILTERS.map((filter) => <button key={filter.value} type="button" className={`shop-chip${orderFilter === filter.value ? " active" : ""}`} onClick={() => setOrderFilter(filter.value)}>{filter.label} ({filter.value === "all" ? orders.length : orders.filter((order) => order.status === filter.value).length})</button>)}</div>
-          {visibleOrders.length === 0 ? <p className="small-muted">No hay pedidos con este filtro.</p> : (
+          <div className="admin-order-filters">{ORDER_FILTERS.map((filter) => <button key={filter.value} type="button" aria-pressed={orderFilter === filter.value} className={`shop-chip${orderFilter === filter.value ? " active" : ""}`} onClick={() => setOrderFilter(filter.value)}>{filter.label} ({filter.value === "all" ? orders.length : orders.filter((order) => order.status === filter.value).length})</button>)}</div>
+          {dataLoading && orders.length === 0 ? <div className="inline-state"><LoaderCircle size={18} className="spin" aria-hidden="true" /> Cargando pedidos…</div> : visibleOrders.length === 0 ? <p className="small-muted">No hay pedidos con este filtro.</p> : (
             <div className="admin-orders-table-wrap">
               <table className="admin-orders-table">
                 <thead><tr><th>Pedido</th><th>Personaje</th><th>Producto</th><th>Precio</th><th>Estado</th><th>Error</th><th>Acciones</th></tr></thead>
@@ -580,12 +731,12 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
                     <tr key={order.id}>
                       <td>#{order.id}<small>{formatDate(order.processedAt ?? order.createdAt)}</small></td>
                       <td>{order.characterName} <small>({order.guid})</small></td><td>{order.itemName}</td>
-                      <td>{formatMoney(order.priceCopper)}</td>
-                      <td><span className={`shop-order-status status-${order.status}`}>{order.status}</span></td>
+                      <td><OrderPrice order={order} focName={catalogFocName} compact /></td>
+                      <td><span className={`shop-order-status status-${order.status}`}>{orderStatusLabel(order.status)}</span></td>
                       <td>{order.error || "—"}</td>
                       <td className="admin-order-actions">
-                        {order.status === "failed" && <Button variant="quiet" icon={<RotateCcw size={14} aria-hidden="true" />} loading={actionBusy === `order-${order.id}`} onClick={() => void handleOrderAction(order, "retry")}>Reintentar</Button>}
-                        {order.status === "pending" && <Button variant="quiet" icon={<XCircle size={14} aria-hidden="true" />} loading={actionBusy === `order-${order.id}`} onClick={() => void handleOrderAction(order, "cancel")}>Cancelar</Button>}
+                        {order.status === "failed" && <Button variant="quiet" icon={<RotateCcw size={14} aria-hidden="true" />} loading={actionBusy === `order-${order.id}`} onClick={() => setConfirmRequest({ kind: "retry", order })}>Reintentar</Button>}
+                        {order.status === "pending" && <Button variant="quiet" icon={<XCircle size={14} aria-hidden="true" />} loading={actionBusy === `order-${order.id}`} onClick={() => setConfirmRequest({ kind: "cancel", order })}>Cancelar</Button>}
                       </td>
                     </tr>
                   ))}
@@ -596,6 +747,11 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
         </Panel>
       )}
 
+      {tab === "settings" && !settings && (
+        <Panel className="admin-settings-panel">
+          {dataLoading ? <div className="inline-state"><LoaderCircle size={18} className="spin" aria-hidden="true" /> Cargando ajustes…</div> : <p className="small-muted">No se pudieron cargar los ajustes. Usa «Actualizar datos» para reintentar.</p>}
+        </Panel>
+      )}
       {tab === "settings" && settings && (
         <div className="admin-settings-grid">
           <Panel className="admin-settings-panel">
@@ -634,13 +790,13 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
                 <label className="admin-field"><span>Nombre / ticker</span><input value={economySettings.name} maxLength={12} onChange={(event) => setEconomySettings({ ...economySettings, name: event.target.value })} /></label>
                 <label className="admin-field"><span>Oro por 1 FOC (al comprar FOC)</span><input type="number" min="0.0001" step="0.0001" value={economyBuyGold} onChange={(event) => setEconomyBuyGold(event.target.value)} /></label>
                 <label className="admin-field"><span>Oro por 1 FOC (al vender FOC)</span><input type="number" min="0.0001" step="0.0001" value={economySellGold} onChange={(event) => setEconomySellGold(event.target.value)} /></label>
-                <label className="admin-field"><span>Mínimo FOC por operación</span><input type="number" min="1" step="1" value={economySettings.minFoc} onChange={(event) => setEconomySettings({ ...economySettings, minFoc: Math.max(1, Math.floor(Number(event.target.value) || 1)) })} /></label>
+                <label className="admin-field"><span>Mínimo FOC por operación <small>hasta 2 decimales</small></span><input type="number" min="0.01" step="0.01" inputMode="decimal" value={economyMinFoc} onChange={(event) => setEconomyMinFoc(event.target.value)} /></label>
                 <label className="admin-field"><span>Capacidad del baúl (objetos)</span><input type="number" min="1" max="500" step="1" value={economyVaultCapacity} onChange={(event) => setEconomyVaultCapacity(Number(event.target.value) || 1)} /></label>
                 <label className="admin-field"><span>Comisión por traspaso de objeto (oro)</span><input type="number" min="0" step="0.0001" value={economyTransferFeeGold} onChange={(event) => setEconomyTransferFeeGold(event.target.value)} /></label>
                 <label className="admin-field"><span>Comisión por envío de oro (oro)</span><input type="number" min="0" step="0.0001" value={economyGoldSendFeeGold} onChange={(event) => setEconomyGoldSendFeeGold(event.target.value)} /></label>
-                <label className="admin-field"><span>Máximo FOC por operación</span><input type="number" min="1" step="1" value={economySettings.maxFocPerOp} onChange={(event) => setEconomySettings({ ...economySettings, maxFocPerOp: Math.max(1, Math.floor(Number(event.target.value) || 1)) })} /></label>
+                <label className="admin-field"><span>Máximo FOC por operación <small>hasta 2 decimales</small></span><input type="number" min="0.01" step="0.01" inputMode="decimal" value={economyMaxFoc} onChange={(event) => setEconomyMaxFoc(event.target.value)} /></label>
               </div>
-              <p className="form-hint">El oro se expresa en oro del juego (1 = 1 moneda de oro). La tasa de venta no puede superar a la de compra para evitar arbitraje.</p>
+              <p className="form-hint">El oro se expresa en oro del juego (1 = 1 moneda de oro). Los importes FOC admiten dos decimales (por ejemplo 0.01 o 12.50). En la tienda, el precio en FOC de cada artículo se calcula con la tasa de compra. La tasa de venta no puede superar a la de compra para evitar arbitraje.</p>
               <div className="economy-admin-icon-preview">
                 {economyIconPreview ? <img src={economyIconPreview} alt="Icono FOC actual" /> : <span className="foc-coin-fallback" style={{ width: 36, height: 36, fontSize: 12 }}><span>FC</span></span>}
                 <span>{economyIconPreview ? "Icono PNG personalizado. Si no existe, se muestran las letras FC decoradas." : "Sin PNG: se usa el respaldo FC decorado."}</span>
@@ -651,6 +807,52 @@ export function AdminSection({ apiUrl, token, permissions, onRefreshPermissions 
           )}
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(confirmRequest)}
+        title={confirmRequest?.kind === "delete" ? "Eliminar producto del catálogo" : confirmRequest?.kind === "cancel" ? `Cancelar pedido #${confirmRequest.order.id}` : confirmRequest?.kind === "retry" ? `Reintentar pedido #${confirmRequest.order.id}` : confirmRequest?.kind === "bulk" ? `${confirmRequest.enabled ? "Activar" : "Desactivar"} ${confirmRequest.count} producto(s)` : ""}
+        eyebrow="Administración"
+        icon={confirmRequest?.kind === "delete" ? <Trash2 size={23} aria-hidden="true" /> : confirmRequest?.kind === "cancel" ? <XCircle size={23} aria-hidden="true" /> : confirmRequest?.kind === "retry" ? <RotateCcw size={23} aria-hidden="true" /> : <AlertTriangle size={23} aria-hidden="true" />}
+        tone={confirmRequest?.kind === "bulk" && confirmRequest.enabled ? "default" : "danger"}
+        confirmLabel={confirmRequest?.kind === "delete" ? "Eliminar producto" : confirmRequest?.kind === "cancel" ? "Cancelar pedido" : confirmRequest?.kind === "retry" ? "Reintentar pedido" : confirmRequest?.kind === "bulk" ? (confirmRequest.enabled ? "Activar productos" : "Desactivar productos") : "Confirmar"}
+        cancelLabel="Volver"
+        busy={saving || actionBusy !== null}
+        onCancel={() => { if (!saving && actionBusy === null) setConfirmRequest(null); }}
+        onConfirm={() => void executeConfirm()}
+      >
+        {confirmRequest?.kind === "delete" && (
+          <>
+            <p>Vas a eliminar <strong>{confirmRequest.name}</strong> del catálogo de la tienda.</p>
+            <p className="confirm-note">Solo es posible si el producto no tiene pedidos asociados. Esta acción no se puede deshacer.</p>
+          </>
+        )}
+        {confirmRequest?.kind === "cancel" && (
+          <>
+            <p>Vas a cancelar el pedido <strong>#{confirmRequest.order.id}</strong> de <strong>{confirmRequest.order.itemName}</strong> para {confirmRequest.order.characterName}.</p>
+            <div className="confirm-summary">
+              <div className="confirm-summary-line"><span>Importe</span><strong><OrderPrice order={confirmRequest.order} focName={catalogFocName} compact /></strong></div>
+              <div className="confirm-summary-line"><span>Efecto</span><strong>{confirmRequest.order.currency === "foc" && confirmRequest.order.priceFoc > 0 ? `Se devolverán ${formatFoc(confirmRequest.order.priceFoc, 2)} ${catalogFocName}` : "El pedido quedará fallido y no se cobrará"}</strong></div>
+            </div>
+            <p className="confirm-warning"><AlertTriangle size={16} aria-hidden="true" style={{ flex: "none", marginTop: 2 }} /><span>El puente de la tienda podría estar procesando el pedido en este instante. Si ya se entregó, la cancelación no tendrá efecto.</span></p>
+          </>
+        )}
+        {confirmRequest?.kind === "bulk" && (
+          <>
+            <p>Vas a {confirmRequest.enabled ? "activar" : "desactivar"} <strong>{confirmRequest.count}</strong> producto(s) seleccionado(s).</p>
+            <p className="confirm-note">{confirmRequest.enabled ? "Los productos volverán a estar disponibles si el resto de ajustes de la tienda lo permiten." : "Los productos desactivados dejarán de mostrarse y de poder comprarse; se conserva su historial."}</p>
+          </>
+        )}
+        {confirmRequest?.kind === "retry" && (
+          <>
+            <p>Vas a devolver a la cola el pedido <strong>#{confirmRequest.order.id}</strong> de <strong>{confirmRequest.order.itemName}</strong> para {confirmRequest.order.characterName}.</p>
+            <div className="confirm-summary">
+              <div className="confirm-summary-line"><span>Importe</span><strong><OrderPrice order={confirmRequest.order} focName={catalogFocName} compact /></strong></div>
+              <div className="confirm-summary-line"><span>Efecto</span><strong>{confirmRequest.order.currency === "foc" && confirmRequest.order.priceFoc > 0 ? `Se reservarán de nuevo ${formatFoc(confirmRequest.order.priceFoc, 2)} ${catalogFocName}` : "Se volverá a intentar el cobro y la entrega"}</strong></div>
+            </div>
+            <p className="confirm-note">El servidor comprobará el saldo actual antes de reenviarlo al puente de la tienda. Si falla otra vez, el pedido volverá a quedar fallido y se devolverá la reserva FOC.</p>
+          </>
+        )}
+      </ConfirmDialog>
     </div>
   );
 }

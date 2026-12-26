@@ -182,7 +182,7 @@
 .stat-note {
   margin: 0.12rem 0 0;
   color: var(--muted);
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
@@ -328,7 +328,7 @@
   background: rgba(5, 9, 16, 0.6);
   color: var(--gold-bright);
   font-family: var(--font-body);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 700;
 }
 
@@ -475,7 +475,7 @@
   background: rgba(5, 9, 16, 0.55);
   color: var(--ice-bright);
   font-family: var(--font-mono);
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 600;
   white-space: nowrap;
 }

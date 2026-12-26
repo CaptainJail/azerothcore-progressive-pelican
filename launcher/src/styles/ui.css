@@ -174,6 +174,7 @@
   left: 18px;
   height: 1px;
   background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--gold) 42%, transparent), transparent);
+  opacity: 0.3;
   pointer-events: none;
 }
 
@@ -384,7 +385,7 @@
   padding: 0 0.35rem 0 0.85rem;
   border: 1px solid color-mix(in srgb, var(--ice) 24%, transparent);
   border-radius: var(--radius-sm);
-  background: linear-gradient(180deg, var(--field-top), var(--field-bottom));
+  background: var(--field-bottom);
   box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.34);
   transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
 }
@@ -395,7 +396,7 @@
 
 .field-control:focus-within {
   border-color: var(--ice-bright);
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.3), 0 0 0 3px color-mix(in srgb, var(--ice) 16%, transparent);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.3), 0 0 0 2px color-mix(in srgb, var(--ice) 24%, transparent);
 }
 
 .field-control > svg {
@@ -408,15 +409,38 @@
 }
 
 .field-control input {
+  align-self: stretch;
   width: 100%;
   min-width: 0;
-  padding: 0.65rem 0;
+  min-height: 44px;
+  padding: 0;
   border: 0;
-  outline: 0;
+  border-radius: 0;
   background: transparent;
   color: var(--text);
+  caret-color: var(--text);
   font-size: var(--fs-base);
 }
+
+.field-control input:focus,
+.field-control input:focus-visible { outline: 0; }
+
+.field-label { display: flex; justify-content: space-between; align-items: baseline; gap: 0.7rem; color: var(--text); font-size: var(--fs-sm); font-weight: 600; }
+.field-label label { font-weight: 600; }
+
+.field-control input:-webkit-autofill,
+.field-control input:-webkit-autofill:hover,
+.field-control input:-webkit-autofill:focus,
+.field-control input:-webkit-autofill:active {
+  -webkit-box-shadow: 0 0 0 1000px var(--field-bottom) inset !important;
+  box-shadow: 0 0 0 1000px var(--field-bottom) inset !important;
+  -webkit-text-fill-color: var(--text) !important;
+  caret-color: var(--text);
+  border-radius: 0;
+  transition: background-color 999999s ease-out 0s;
+}
+.field-control.has-error { border-color: color-mix(in srgb, var(--danger) 65%, transparent); }
+.field-error { margin: 0; color: var(--danger); font-size: var(--fs-2xs); line-height: 1.4; }
 
 .field-control input::placeholder {
   color: color-mix(in srgb, var(--muted-2) 80%, var(--ink));

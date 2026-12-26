@@ -20,7 +20,11 @@ function messageTime(unixSeconds: number): string {
 
 /** Panel lateral de amigos de WoW y mensajes desde el launcher. */
 export function FriendsDock({ apiUrl, token, character }: FriendsDockProps) {
-  const [open, setOpen] = useState(() => localStorage.getItem("forja.friendsOpen") !== "0");
+  const [open, setOpen] = useState(() => {
+    const stored = localStorage.getItem("forja.friendsOpen");
+    if (stored !== null) return stored !== "0";
+    return typeof window === "undefined" ? true : !window.matchMedia("(max-width: 980px)").matches;
+  });
   const [friends, setFriends] = useState<FriendSummary[]>([]);
   const [selectedGuid, setSelectedGuid] = useState<number | null>(null);
   const [messages, setMessages] = useState<FriendMessage[]>([]);
@@ -85,6 +89,12 @@ export function FriendsDock({ apiUrl, token, character }: FriendsDockProps) {
   }, [loadFriends, character, open]);
 
   useEffect(() => {
+    setMessages([]);
+    setMessagesLoading(false);
+    setDraft("");
+  }, [character?.guid, selectedGuid]);
+
+  useEffect(() => {
     void loadMessages();
     if (!character || selectedGuid === null) return;
     const timer = window.setInterval(() => { if (open && document.visibilityState === "visible") void loadMessages(); }, 3000);
@@ -137,7 +147,7 @@ export function FriendsDock({ apiUrl, token, character }: FriendsDockProps) {
                 {loading && friends.length === 0 && <div className="friends-inline"><LoaderCircle size={15} className="spin" aria-hidden="true" /> Cargando amigos…</div>}
                 {!loading && friends.length === 0 && <p className="friends-empty">No tienes amigos agregados en {character.name}.</p>}
                 {friends.map((friend) => (
-                  <button key={friend.guid} type="button" role="option" aria-selected={friend.guid === selectedGuid} className={`friend-row${friend.guid === selectedGuid ? " active" : ""}`} onClick={() => setSelectedGuid(friend.guid)}>
+                  <button key={friend.guid} type="button" role="option" aria-selected={friend.guid === selectedGuid} className={`friend-row${friend.guid === selectedGuid ? " active" : ""}`} onClick={() => { setSelectedGuid(friend.guid); setMessages([]); }}>
                     <span className={`friend-presence${friend.online ? " online" : ""}`} aria-hidden="true" />
                     <span className="friend-row-copy">
                       <strong>{friend.name}</strong>

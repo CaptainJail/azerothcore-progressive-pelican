@@ -112,8 +112,8 @@ export function applyBranding(root: BrandRoot = document.documentElement): void 
   set("--stone", colors.surface);
   set("--stone-2", colors.surfaceRaised);
   set("--stone-3", mix(colors.surfaceRaised, 78, colors.accent));
-  set("--line", mix(colors.accent, 24, "transparent"));
-  set("--line-strong", mix(colors.accent, 54, "transparent"));
+  set("--line", mix(colors.ice, 18, "transparent"));
+  set("--line-strong", mix(colors.ice, 38, "transparent"));
   set("--gold", colors.accent);
   set("--gold-bright", colors.accentBright);
   set("--gold-deep", mix(colors.accent, 55, colors.background));
@@ -130,7 +130,7 @@ export function applyBranding(root: BrandRoot = document.documentElement): void 
   set("--ice-bright", colors.iceBright);
   set("--ice-deep", mix(colors.ice, 42, colors.background));
   set("--ice-wash", mix(colors.ice, 10, "transparent"));
-  set("--line-ice", mix(colors.ice, 22, "transparent"));
+  set("--line-ice", mix(colors.ice, 42, "transparent"));
 
   set("--panel-top", mix(colors.surface, 92, colors.background));
   set("--panel-bottom", mixBackground(92));

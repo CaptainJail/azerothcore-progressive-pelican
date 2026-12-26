@@ -55,12 +55,30 @@
   }
 
   .auth-brand {
-    min-height: 520px;
-    padding: clamp(1.2rem, 4vw, 2.2rem);
+    min-height: 0;
+    padding: 1rem clamp(1.1rem, 4vw, 2rem);
+    gap: 0.65rem;
+  }
+
+  .brand-copy {
+    margin: 0;
+    padding: 0.55rem 0 0.1rem;
+  }
+
+  .brand-kicker,
+  .brand-lead,
+  .brand-actions {
+    display: none;
+  }
+
+  .brand-copy h1 {
+    max-width: 26ch;
+    font-size: clamp(1.65rem, 4.4vw, 2.35rem);
   }
 
   .auth-panel {
-    padding: 2rem clamp(1.1rem, 4vw, 2.4rem) 1.6rem;
+    justify-content: flex-start;
+    padding: 1.25rem clamp(1.1rem, 4vw, 2.4rem) 1.6rem;
     border-top: 1px solid var(--line);
     border-left: 0;
     box-shadow: 0 -20px 50px rgba(0, 0, 0, 0.35);
@@ -112,7 +130,7 @@
   }
 
   .sidebar-brand-name {
-    font-size: 0.6rem;
+    font-size: 0.75rem;
     text-align: left;
   }
 
@@ -127,19 +145,29 @@
     justify-content: flex-end;
     gap: 0.25rem;
     width: auto;
+    min-width: 0;
     margin-left: auto;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
+
+  .side-nav::-webkit-scrollbar { display: none; }
 
   .side-nav-button {
     flex-direction: row;
     flex: 0 0 auto;
     gap: 0.4rem;
     width: auto;
-    min-height: 38px;
-    padding: 0.35rem 0.6rem;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0.35rem 0.5rem;
     font-size: 0.78rem;
     white-space: nowrap;
   }
+
+  .side-nav-label { display: none; }
+
+  .sidebar { max-width: 100vw; }
 
   .side-nav-button.active {
     box-shadow: inset 0 -2px 0 var(--gold);
@@ -240,42 +268,34 @@
   body { font-size: 16px; }
 
   .auth-brand {
-    min-height: 460px;
-    padding: 1.15rem;
+    min-height: 0;
+    padding: 0.85rem 1rem;
+    gap: 0.5rem;
   }
 
-  .brand-crest { width: 46px; height: 46px; }
+  .brand-crest { width: 42px; height: 42px; }
   .brand-name { font-size: 0.82rem; letter-spacing: 0.1em; }
-  .auth-brand .eyebrow { font-size: 0.6rem; letter-spacing: 0.1em; }
+  .auth-brand .eyebrow { font-size: 0.75rem; letter-spacing: 0.1em; }
   .brand-edition { display: none; }
 
   .brand-copy {
-    padding: 1.6rem 0 1.4rem;
+    padding: 0.4rem 0 0.05rem;
   }
 
   .brand-kicker {
-    margin-bottom: 0.85rem;
-    padding: 0.28rem 0.55rem;
-    font-size: 0.64rem;
+    display: none;
   }
 
-  .brand-copy h1 { font-size: clamp(2.05rem, 10.5vw, 3rem); }
-  .brand-copy h1 span { font-size: 0.62em; }
-  .brand-lead { margin: 1rem 0; font-size: 0.95rem; line-height: 1.58; }
-
-  .brand-actions { gap: 0.35rem; }
-  .brand-actions span {
-    width: 100%;
-    padding: 0.42rem 0.58rem;
-    font-size: 0.82rem;
-  }
+  .brand-copy h1 { font-size: clamp(1.55rem, 8vw, 2rem); }
+  .brand-copy h1 span { font-size: 0.68em; }
+  .brand-lead, .brand-actions { display: none; }
 
   .brand-status {
     gap: 0.38rem 0.45rem;
     padding: 0.5rem 0.55rem;
   }
 
-  .brand-status .status-badge { font-size: 0.7rem; }
+  .brand-status .status-badge { font-size: 0.75rem; }
   .brand-status .status-detail { display: none; }
 
   .api-url {
@@ -306,7 +326,24 @@
   .field-label small { text-align: left; }
   .field-control { min-height: 48px; }
   .btn { font-size: 0.9rem; }
-  .auth-footnote { font-size: 0.68rem; margin-top: 0.85rem; }
+  .auth-footnote { font-size: 0.75rem; margin-top: 0.85rem; }
+
+  input,
+  select,
+  textarea { font-size: 16px !important; }
+  .btn { min-height: 44px; }
+  .icon-button,
+  .btn-icon-quiet,
+  .status-refresh,
+  .friends-send,
+  .panel-icon-button { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
+  .side-nav-button { min-width: 44px; min-height: 44px; }
+  .friends-toggle { min-height: 44px; }
+  .admin-check { width: 24px; height: 24px; }
+  .auth-forgot,
+  .auth-switch button,
+  .inventory-stale button,
+  .friend-row { min-height: 44px; }
 
   .sidebar {
     padding: 0.45rem 0.6rem;
@@ -326,7 +363,7 @@
   .side-nav-button {
     min-height: 36px;
     padding: 0.3rem 0.45rem;
-    font-size: 0.72rem;
+    font-size: 0.75rem;
   }
 
   .side-nav-label {
@@ -347,7 +384,7 @@
   .topbar .character-switcher { flex: 1; width: auto; min-width: 0; }
   .topbar-section { font-size: var(--fs-sm); }
   .topbar .status-detail { display: none; }
-  .topbar .status-badge { font-size: 0.68rem; padding: 0.22rem 0.45rem; }
+  .topbar .status-badge { font-size: 0.75rem; padding: 0.22rem 0.45rem; }
 
   .main-content { padding: 0.85rem 0.8rem 2rem; }
   .section-stack { gap: 0.9rem; }
@@ -416,7 +453,7 @@
   .account-facts dd { text-align: left; }
 
   .patch-list li { align-items: flex-start; }
-  .patch-ready { font-size: 0.68rem; }
+  .patch-ready { font-size: 0.75rem; }
   .release-version-pill { margin-left: 0; }
 
   .shop-hero-panel { padding: 1.35rem 1.05rem; }
