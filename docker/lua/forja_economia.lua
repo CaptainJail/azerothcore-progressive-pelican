@@ -15,6 +15,18 @@ local function asInt(value)
     return math.floor(tonumber(value) or 0)
 end
 
+--- Los importes FOC se guardan en centiFOC (1 FOC = 100); solo se formatean para los logs.
+local function formatFoc(centi)
+    local value = asInt(centi)
+    local sign = value < 0 and "-" or ""
+    local absolute = math.abs(value)
+    local whole = math.floor(absolute / 100)
+    local fraction = absolute % 100
+    if fraction == 0 then return sign .. tostring(whole) end
+    if fraction % 10 == 0 then return string.format("%s%d.%d", sign, whole, fraction / 10) end
+    return string.format("%s%d.%02d", sign, whole, fraction)
+end
+
 local function getUInt(row, index)
     local ok, value = pcall(row.GetUInt32, row, index)
     if ok and value then return asInt(value) end
@@ -56,7 +68,7 @@ end
 
 local function refundReserved(accountId, amount)
     CharDBQuery(string.format(
-        "UPDATE economy_wallets SET foc_reserved = foc_reserved - %d, foc_balance = foc_balance + %d WHERE account_id = %d AND foc_reserved >= %d",
+        "UPDATE economy_wallets SET foc_reserved_centi = foc_reserved_centi - %d, foc_balance_centi = foc_balance_centi + %d WHERE account_id = %d AND foc_reserved_centi >= %d",
         amount, amount, accountId, amount))
 end
 
@@ -109,41 +121,41 @@ local function processGoldToFoc(id, accountId, guid, copper, foc)
         end
         deducted = true
         CharDBQuery(string.format(
-            "INSERT INTO economy_wallets (account_id, foc_balance, foc_reserved) VALUES (%d, %d, 0) " ..
-            "ON DUPLICATE KEY UPDATE foc_balance = foc_balance + %d", accountId, foc, foc))
-        local wallet = CharDBQuery(string.format("SELECT CAST(foc_balance AS CHAR) AS balance FROM economy_wallets WHERE account_id=%d LIMIT 1", accountId))
+            "INSERT INTO economy_wallets (account_id, foc_balance_centi, foc_reserved_centi) VALUES (%d, %d, 0) " ..
+            "ON DUPLICATE KEY UPDATE foc_balance_centi = foc_balance_centi + %d", accountId, foc, foc))
+        local wallet = CharDBQuery(string.format("SELECT CAST(foc_balance_centi AS CHAR) AS balance FROM economy_wallets WHERE account_id=%d LIMIT 1", accountId))
         if not wallet or math.floor(tonumber(getText(wallet, 0)) or 0) < foc then
             error("No se pudo acreditar la cartera FOC.")
         end
         credited = true
         CharDBQuery(string.format(
-            "INSERT INTO economy_ledger (account_id, character_guid, kind, foc_delta, gold_delta, ref_id) VALUES (%d, %d, 'exchange_gold_to_foc', %d, -%d, %d)",
+            "INSERT INTO economy_ledger (account_id, character_guid, kind, foc_delta_centi, gold_delta, ref_id) VALUES (%d, %d, 'exchange_gold_to_foc', %d, -%d, %d)",
             accountId, guid, foc, copper, id))
     end)
     if not success then
         if credited then
-            CharDBQuery(string.format("UPDATE economy_wallets SET foc_balance = foc_balance - %d WHERE account_id=%d AND foc_balance >= %d", foc, accountId, foc))
+            CharDBQuery(string.format("UPDATE economy_wallets SET foc_balance_centi = foc_balance_centi - %d WHERE account_id=%d AND foc_balance_centi >= %d", foc, accountId, foc))
         end
         if deducted then addGold(guid, character.player, copper) end
         return failOperation(id, "Error interno al comprar FOC: " .. tostring(err))
     end
     completeOperation(id)
-    log(string.format("Oro→FOC op #%d: -%d cobre, +%d FOC (cuenta %d)", id, copper, foc, accountId))
+    log(string.format("Oro→FOC op #%d: -%d cobre, +%s FOC (cuenta %d)", id, copper, formatFoc(foc), accountId))
 end
 
 local function processFocToGold(id, accountId, guid, copper, foc)
     accountId = asInt(accountId); guid = asInt(guid); copper = asInt(copper); foc = asInt(foc)
     if foc <= 0 or copper <= 0 then return failOperation(id, "Importe de operación inválido.") end
-    local wallet = CharDBQuery(string.format("SELECT CAST(foc_reserved AS CHAR) AS reserved FROM economy_wallets WHERE account_id=%d LIMIT 1", accountId))
+    local wallet = CharDBQuery(string.format("SELECT CAST(foc_reserved_centi AS CHAR) AS reserved FROM economy_wallets WHERE account_id=%d LIMIT 1", accountId))
     if not wallet then return failOperation(id, "No se pudo leer la cartera FOC.") end
     local reservedBefore = math.floor(tonumber(getText(wallet, 0)) or 0)
     if reservedBefore < foc then
         return failOperation(id, "La reserva de FOC no es suficiente; contacta con administración.")
     end
     CharDBQuery(string.format(
-        "UPDATE economy_wallets SET foc_reserved = foc_reserved - %d WHERE account_id = %d AND foc_reserved >= %d",
+        "UPDATE economy_wallets SET foc_reserved_centi = foc_reserved_centi - %d WHERE account_id = %d AND foc_reserved_centi >= %d",
         foc, accountId, foc))
-    local afterWallet = CharDBQuery(string.format("SELECT CAST(foc_reserved AS CHAR) AS reserved FROM economy_wallets WHERE account_id=%d LIMIT 1", accountId))
+    local afterWallet = CharDBQuery(string.format("SELECT CAST(foc_reserved_centi AS CHAR) AS reserved FROM economy_wallets WHERE account_id=%d LIMIT 1", accountId))
     if not afterWallet or math.floor(tonumber(getText(afterWallet, 0)) or 0) > reservedBefore - foc then
         return failOperation(id, "No se pudo consumir la reserva FOC; inténtalo de nuevo.")
     end
@@ -157,7 +169,7 @@ local function processFocToGold(id, accountId, guid, copper, foc)
             error("No se pudo entregar el oro al personaje.")
         end
         CharDBQuery(string.format(
-            "INSERT INTO economy_ledger (account_id, character_guid, kind, foc_delta, gold_delta, ref_id) VALUES (%d, %d, 'exchange_foc_to_gold', -%d, %d, %d)",
+            "INSERT INTO economy_ledger (account_id, character_guid, kind, foc_delta_centi, gold_delta, ref_id) VALUES (%d, %d, 'exchange_foc_to_gold', -%d, %d, %d)",
             accountId, guid, foc, copper, id))
     end)
     if not success then
@@ -168,7 +180,7 @@ local function processFocToGold(id, accountId, guid, copper, foc)
         return failOperation(id, "Error interno al vender FOC: " .. tostring(err))
     end
     completeOperation(id)
-    log(string.format("FOC→Oro op #%d: -%d FOC, +%d cobre (cuenta %d)", id, foc, copper, accountId))
+    log(string.format("FOC→Oro op #%d: -%s FOC, +%d cobre (cuenta %d)", id, formatFoc(foc), copper, accountId))
 end
 
 local function isOnline(guid)
@@ -280,7 +292,7 @@ local function processItemTransfer(id, accountId, sourceGuid, targetGuid, itemGu
     end
     if fee > 0 then
         CharDBQuery(string.format(
-            "INSERT INTO economy_ledger (account_id, character_guid, kind, foc_delta, gold_delta, ref_id) VALUES (%d, %d, 'item_transfer_fee', 0, -%d, %d)",
+            "INSERT INTO economy_ledger (account_id, character_guid, kind, foc_delta_centi, gold_delta, ref_id) VALUES (%d, %d, 'item_transfer_fee', 0, -%d, %d)",
             accountId, sourceGuid, fee, id))
     end
     completeOperation(id)
@@ -314,7 +326,7 @@ local function processGoldSend(id, accountId, sourceGuid, targetGuid, amount, fe
     end
     if fee > 0 then
         CharDBQuery(string.format(
-            "INSERT INTO economy_ledger (account_id, character_guid, kind, foc_delta, gold_delta, ref_id) VALUES (%d, %d, 'gold_send_fee', 0, -%d, %d)",
+            "INSERT INTO economy_ledger (account_id, character_guid, kind, foc_delta_centi, gold_delta, ref_id) VALUES (%d, %d, 'gold_send_fee', 0, -%d, %d)",
             accountId, sourceGuid, fee, id))
     end
     completeOperation(id)
@@ -323,7 +335,7 @@ end
 
 local function ProcessEconomyOperations()
     local ok, result = pcall(CharDBQuery,
-        "SELECT id, account_id, character_guid, target_guid, CAST(item_guid AS CHAR) AS item_text, kind, CAST(amount_foc AS CHAR) AS foc_text, CAST(amount_copper AS CHAR) AS copper_text, CAST(fee_copper AS CHAR) AS fee_text " ..
+        "SELECT id, account_id, character_guid, target_guid, CAST(item_guid AS CHAR) AS item_text, kind, CAST(amount_foc_centi AS CHAR) AS foc_text, CAST(amount_copper AS CHAR) AS copper_text, CAST(fee_copper AS CHAR) AS fee_text " ..
         "FROM economy_operations WHERE status='pending' ORDER BY id LIMIT " .. BATCH)
     if not ok or not result then return end
     local operations = {}

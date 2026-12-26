@@ -113,6 +113,8 @@ pub(crate) struct CatalogRow {
     pub preview_entry: Option<u32>,
     pub preview_display_id: Option<u32>,
     pub price_copper: u64,
+    pub allow_gold: i64,
+    pub allow_foc: i64,
     pub ref_id: u32,
     pub quantity: u32,
     pub requirements: Option<String>,
@@ -131,6 +133,10 @@ pub struct ShopItemView {
     pub icon: String,
     pub preview_display_id: Option<u32>,
     pub price_copper: u64,
+    pub allow_gold: bool,
+    pub allow_foc: bool,
+    #[serde(rename = "priceFoc", serialize_with = "crate::foc::serialize_centi_as_foc")]
+    pub price_foc_centi: i64,
     pub ref_id: u32,
     pub quantity: u32,
     pub requirements: Requirements,
@@ -149,6 +155,9 @@ pub struct CatalogResponse {
     pub character: Option<CharacterSummary>,
     pub shop_enabled: bool,
     pub bridge_online: bool,
+    pub foc_enabled: bool,
+    pub foc_name: String,
+    pub foc_buy_rate_copper: u64,
 }
 
 #[derive(FromRow, Serialize, Clone, Debug)]
@@ -163,6 +172,9 @@ pub struct OrderView {
     pub ref_id: u32,
     pub quantity: u32,
     pub price_copper: u64,
+    pub currency: String,
+    #[serde(rename = "priceFoc", serialize_with = "crate::foc::serialize_centi_as_foc")]
+    pub price_foc_centi: i64,
     pub status: String,
     pub error: Option<String>,
     #[serde(rename = "createdAt")]
@@ -396,6 +408,8 @@ pub(crate) async fn evaluate_item(
     info: &CharacterInfo,
     row: &CatalogRow,
     owned: bool,
+    foc_balance_centi: i64,
+    economy: &super::economy::EconomySettings,
 ) -> Result<(bool, Option<String>), ApiError> {
     let req = parse_requirements(row.requirements.as_deref());
     if owned {
@@ -429,17 +443,55 @@ pub(crate) async fn evaluate_item(
             ));
         }
     }
-    if info.money < row.price_copper {
-        let missing = row.price_copper - info.money;
+    let allow_gold = row.allow_gold != 0;
+    let allow_foc = row.allow_foc != 0;
+    if !allow_gold && !allow_foc {
         return Ok((
             false,
-            Some(format!(
-                "Oro insuficiente: te faltan {}.",
-                format_money(missing)
-            )),
+            Some("Este producto no tiene una moneda de pago configurada.".to_string()),
         ));
     }
-    Ok((true, None))
+    let can_pay_gold = allow_gold && info.money >= row.price_copper;
+    let foc_price = crate::foc::foc_price_centi_from_copper(
+        row.price_copper,
+        economy.buy_rate_copper,
+    );
+    let can_pay_foc = allow_foc
+        && economy.enabled
+        && foc_price.map(|price| foc_balance_centi >= price).unwrap_or(false);
+    if can_pay_gold || can_pay_foc {
+        return Ok((true, None));
+    }
+    let mut reasons: Vec<String> = Vec::new();
+    if allow_gold && info.money < row.price_copper {
+        reasons.push(format!(
+            "Oro insuficiente: te faltan {}.",
+            format_money(row.price_copper - info.money)
+        ));
+    }
+    if allow_foc {
+        if !economy.enabled {
+            reasons.push(format!(
+                "El pago con {} está desactivado temporalmente.",
+                economy.name
+            ));
+        } else if let Some(price) = foc_price {
+            if foc_balance_centi < price {
+                reasons.push(format!(
+                    "Saldo {} insuficiente: te faltan {} {}.",
+                    economy.name,
+                    crate::foc::format_centi(price - foc_balance_centi),
+                    economy.name
+                ));
+            }
+        } else {
+            reasons.push(format!(
+                "No se pudo calcular el precio en {}.",
+                economy.name
+            ));
+        }
+    }
+    Ok((false, Some(reasons.join(" "))))
 }
 
 fn format_money(copper: u64) -> String {
@@ -544,9 +596,9 @@ pub(crate) async fn load_catalog_rows(
 ) -> Result<Vec<CatalogRow>, ApiError> {
     let pool = pool_for_catalog(state)?;
     let sql = if include_disabled {
-        "SELECT sku, kind, name, description, category, icon, preview_entry, preview_display_id, price_copper, ref_id, quantity, requirements, enabled, sort_order FROM shop_items ORDER BY sort_order ASC, name ASC"
+        "SELECT sku, kind, name, description, category, icon, preview_entry, preview_display_id, price_copper, allow_gold, allow_foc, ref_id, quantity, requirements, enabled, sort_order FROM shop_items ORDER BY sort_order ASC, name ASC"
     } else {
-        "SELECT sku, kind, name, description, category, icon, preview_entry, preview_display_id, price_copper, ref_id, quantity, requirements, enabled, sort_order FROM shop_items WHERE enabled = 1 ORDER BY sort_order ASC, name ASC"
+        "SELECT sku, kind, name, description, category, icon, preview_entry, preview_display_id, price_copper, allow_gold, allow_foc, ref_id, quantity, requirements, enabled, sort_order FROM shop_items WHERE enabled = 1 ORDER BY sort_order ASC, name ASC"
     };
     sqlx::query_as::<_, CatalogRow>(sql)
         .fetch_all(pool)
@@ -559,6 +611,7 @@ pub(crate) fn view_for(
     owned: bool,
     available: bool,
     reason: Option<String>,
+    buy_rate_copper: u64,
 ) -> ShopItemView {
     ShopItemView {
         sku: row.sku.clone(),
@@ -569,6 +622,13 @@ pub(crate) fn view_for(
         icon: row.icon.clone(),
         preview_display_id: row.preview_display_id,
         price_copper: row.price_copper,
+        allow_gold: row.allow_gold != 0,
+        allow_foc: row.allow_foc != 0,
+        price_foc_centi: crate::foc::foc_price_centi_from_copper(
+            row.price_copper,
+            buy_rate_copper,
+        )
+        .unwrap_or(0),
         ref_id: row.ref_id,
         quantity: row.quantity,
         requirements: parse_requirements(row.requirements.as_deref()),
@@ -588,6 +648,15 @@ pub(crate) async fn catalog(
     let (_, account) = super::session_account(&state, &headers).await?;
     let rows = load_catalog_rows(&state, false).await?;
     let settings = load_settings(&state).await?;
+    let pool = characters_pool(&state)?;
+    let economy = super::economy::load_settings(pool).await?;
+    let foc_balance_centi: i64 = sqlx::query_scalar(
+        "SELECT CAST(COALESCE((SELECT foc_balance_centi FROM economy_wallets WHERE account_id = ?), 0) AS SIGNED)",
+    )
+    .bind(account.id)
+    .fetch_one(pool)
+    .await
+    .map_err(|error| ApiError::internal(format!("No se pudo consultar la cartera FOC: {error}")))?;
     let bridge = bridge_status(&state).await?;
     let mut character_summary = None;
     let mut info = None;
@@ -603,7 +672,8 @@ pub(crate) async fn catalog(
         let mut reason = None;
         if let Some(info) = &info {
             owned = is_owned(&state, info.guid, row).await?;
-            let (can, why) = evaluate_item(&state, info, row, owned).await?;
+            let (can, why) =
+                evaluate_item(&state, info, row, owned, foc_balance_centi, &economy).await?;
             available = can;
             reason = why;
         } else {
@@ -613,7 +683,13 @@ pub(crate) async fn catalog(
             available = false;
             reason = Some("La tienda está temporalmente en mantenimiento.".to_string());
         }
-        items.push(view_for(row, owned, available, reason));
+        items.push(view_for(
+            row,
+            owned,
+            available,
+            reason,
+            economy.buy_rate_copper,
+        ));
     }
     let mut categories: Vec<String> = items.iter().map(|item| item.category.clone()).collect();
     categories.sort();
@@ -624,6 +700,9 @@ pub(crate) async fn catalog(
         character: character_summary,
         shop_enabled: settings.enabled != 0,
         bridge_online: bridge.online,
+        foc_enabled: economy.enabled,
+        foc_name: economy.name.clone(),
+        foc_buy_rate_copper: economy.buy_rate_copper,
     }))
 }
 
@@ -631,6 +710,8 @@ pub(crate) async fn catalog(
 pub struct CreateOrderRequest {
     pub guid: u32,
     pub sku: String,
+    #[serde(default)]
+    pub currency: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -659,7 +740,7 @@ pub(crate) async fn create_order(
     }
     let sku = payload.sku.trim();
     let row = sqlx::query_as::<_, CatalogRow>(
-        "SELECT sku, kind, name, description, category, icon, preview_entry, preview_display_id, price_copper, ref_id, quantity, requirements, enabled, sort_order FROM shop_items WHERE sku = ? AND enabled = 1 LIMIT 1",
+        "SELECT sku, kind, name, description, category, icon, preview_entry, preview_display_id, price_copper, allow_gold, allow_foc, ref_id, quantity, requirements, enabled, sort_order FROM shop_items WHERE sku = ? AND enabled = 1 LIMIT 1",
     )
     .bind(sku)
     .fetch_optional(pool)
@@ -671,12 +752,97 @@ pub(crate) async fn create_order(
     }
     let info = character_info(&state, account.id, payload.guid).await?;
     let owned = is_owned(&state, info.guid, &row).await?;
-    let (available, reason) = evaluate_item(&state, &info, &row, owned).await?;
+    let economy = super::economy::load_settings(pool).await?;
+    let wallet_balance: i64 = sqlx::query_scalar(
+        "SELECT CAST(COALESCE((SELECT foc_balance_centi FROM economy_wallets WHERE account_id = ?), 0) AS SIGNED)",
+    )
+    .bind(account.id)
+    .fetch_one(pool)
+    .await
+    .map_err(|error| ApiError::internal(format!("No se pudo consultar la cartera FOC: {error}")))?;
+    let (available, reason) = evaluate_item(
+        &state,
+        &info,
+        &row,
+        owned,
+        wallet_balance,
+        &economy,
+    )
+    .await?;
     if !available {
         return Err(ApiError::bad_request(reason.unwrap_or_else(|| {
             "El personaje no puede comprar este producto.".to_string()
         })));
     }
+    let requested = payload
+        .currency
+        .as_deref()
+        .map(|value| value.trim().to_ascii_lowercase())
+        .filter(|value| !value.is_empty());
+    let currency = match requested.as_deref() {
+        None => {
+            if row.allow_gold != 0 && row.allow_foc != 0 {
+                return Err(ApiError::bad_request(
+                    "Este artículo admite oro y FOC: elige una moneda de pago.",
+                ));
+            } else if row.allow_gold != 0 {
+                "gold"
+            } else if row.allow_foc != 0 {
+                "foc"
+            } else {
+                return Err(ApiError::bad_request(
+                    "Este producto no tiene una moneda de pago configurada.",
+                ));
+            }
+        }
+        Some("gold") if row.allow_gold != 0 => "gold",
+        Some("gold") => {
+            return Err(ApiError::bad_request(
+                "Este artículo no se puede comprar con oro.",
+            ));
+        }
+        Some("foc") if row.allow_foc != 0 => "foc",
+        Some("foc") => {
+            return Err(ApiError::bad_request(
+                "Este artículo no se puede comprar con FOC.",
+            ));
+        }
+        Some(_) => {
+            return Err(ApiError::bad_request(
+                "Moneda de pago no válida. Usa 'gold' o 'foc'.",
+            ));
+        }
+    };
+    let price_foc_centi = if currency == "foc" {
+        if !economy.enabled {
+            return Err(ApiError::bad_request(
+                "El pago con FOC está desactivado temporalmente.",
+            ));
+        }
+        let price = crate::foc::foc_price_centi_from_copper(
+            row.price_copper,
+            economy.buy_rate_copper,
+        )
+        .ok_or_else(|| {
+            ApiError::bad_request("No se pudo calcular el precio del artículo en FOC.")
+        })?;
+        if wallet_balance < price {
+            return Err(ApiError::bad_request(format!(
+                "Saldo FOC insuficiente: necesitas {} FOC y tienes {} FOC disponibles.",
+                crate::foc::format_centi(price),
+                crate::foc::format_centi(wallet_balance.max(0))
+            )));
+        }
+        price
+    } else {
+        if info.money < row.price_copper {
+            return Err(ApiError::bad_request(format!(
+                "Oro insuficiente: te faltan {}.",
+                format_money(row.price_copper - info.money)
+            )));
+        }
+        0
+    };
     let pending: Option<(u64,)> = sqlx::query_as("SELECT id FROM shop_orders WHERE guid = ? AND sku = ? AND status IN ('pending','processing') LIMIT 1")
         .bind(info.guid)
         .bind(&row.sku)
@@ -688,8 +854,29 @@ pub(crate) async fn create_order(
             "Ya hay una compra en proceso para este artículo (pedido #{id})."
         )));
     }
+    let mut transaction = pool
+        .begin()
+        .await
+        .map_err(|error| ApiError::internal(format!("No se pudo iniciar la compra: {error}")))?;
+    if currency == "foc" && price_foc_centi > 0 {
+        let reserved = sqlx::query(
+            "UPDATE economy_wallets SET foc_balance_centi = foc_balance_centi - ?, foc_reserved_centi = foc_reserved_centi + ? WHERE account_id = ? AND foc_balance_centi >= ?",
+        )
+        .bind(price_foc_centi)
+        .bind(price_foc_centi)
+        .bind(account.id)
+        .bind(price_foc_centi)
+        .execute(&mut *transaction)
+        .await
+        .map_err(|error| ApiError::internal(format!("No se pudo reservar el saldo FOC: {error}")))?;
+        if reserved.rows_affected() == 0 {
+            return Err(ApiError::bad_request(
+                "Saldo FOC insuficiente para completar la compra.",
+            ));
+        }
+    }
     let result = sqlx::query(
-        "INSERT INTO shop_orders (account_id, guid, character_name, sku, item_name, kind, ref_id, quantity, price_copper, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')",
+        "INSERT INTO shop_orders (account_id, guid, character_name, sku, item_name, kind, ref_id, quantity, price_copper, currency, price_foc_centi, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')",
     )
     .bind(account.id)
     .bind(info.guid)
@@ -700,13 +887,19 @@ pub(crate) async fn create_order(
     .bind(row.ref_id)
     .bind(row.quantity)
     .bind(row.price_copper)
-    .execute(pool)
+    .bind(currency)
+    .bind(price_foc_centi)
+    .execute(&mut *transaction)
     .await
     .map_err(|error| ApiError::internal(format!("No se pudo crear el pedido: {error}")))?;
     let id = result.last_insert_id();
+    transaction
+        .commit()
+        .await
+        .map_err(|error| ApiError::internal(format!("No se pudo confirmar el pedido: {error}")))?;
     info!(
-        "Pedido de tienda creado: #{id} cuenta {} personaje {} sku {}",
-        account.id, info.guid, row.sku
+        "Pedido de tienda creado: #{id} cuenta {} personaje {} sku {} moneda {}",
+        account.id, info.guid, row.sku, currency
     );
     let order = fetch_order_by_id(&state, account.id, id).await?;
     Ok(Json(order))
@@ -719,7 +912,7 @@ async fn fetch_order_by_id(
 ) -> Result<OrderView, ApiError> {
     let pool = characters_pool(state)?;
     sqlx::query_as::<_, OrderView>(
-        "SELECT id, guid, character_name, sku, item_name, kind, ref_id, quantity, price_copper, status, error, \
+        "SELECT id, guid, character_name, sku, item_name, kind, ref_id, quantity, price_copper, currency, CAST(price_foc_centi AS SIGNED) AS price_foc_centi, status, error, \
          DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%sZ') AS created_at, \
          DATE_FORMAT(processed_at, '%Y-%m-%dT%H:%i:%sZ') AS processed_at \
          FROM shop_orders WHERE id = ? AND account_id = ? LIMIT 1",
@@ -750,7 +943,7 @@ pub(crate) async fn list_orders(
     let pool = characters_pool(&state)?;
     let rows = if let Some(guid) = query.guid {
         sqlx::query_as::<_, OrderView>(
-            "SELECT id, guid, character_name, sku, item_name, kind, ref_id, quantity, price_copper, status, error, \
+            "SELECT id, guid, character_name, sku, item_name, kind, ref_id, quantity, price_copper, currency, CAST(price_foc_centi AS SIGNED) AS price_foc_centi, status, error, \
              DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%sZ') AS created_at, DATE_FORMAT(processed_at, '%Y-%m-%dT%H:%i:%sZ') AS processed_at \
              FROM shop_orders WHERE account_id = ? AND guid = ? ORDER BY id DESC LIMIT 50",
         )
@@ -760,7 +953,7 @@ pub(crate) async fn list_orders(
         .await
     } else {
         sqlx::query_as::<_, OrderView>(
-            "SELECT id, guid, character_name, sku, item_name, kind, ref_id, quantity, price_copper, status, error, \
+            "SELECT id, guid, character_name, sku, item_name, kind, ref_id, quantity, price_copper, currency, CAST(price_foc_centi AS SIGNED) AS price_foc_centi, status, error, \
              DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%sZ') AS created_at, DATE_FORMAT(processed_at, '%Y-%m-%dT%H:%i:%sZ') AS processed_at \
              FROM shop_orders WHERE account_id = ? ORDER BY id DESC LIMIT 50",
         )
@@ -775,7 +968,7 @@ pub(crate) async fn list_orders(
 pub(crate) async fn admin_orders(state: &AppState) -> Result<Vec<OrderView>, ApiError> {
     let pool = characters_pool(state)?;
     sqlx::query_as::<_, OrderView>(
-        "SELECT id, guid, character_name, sku, item_name, kind, ref_id, quantity, price_copper, status, error, \
+        "SELECT id, guid, character_name, sku, item_name, kind, ref_id, quantity, price_copper, currency, CAST(price_foc_centi AS SIGNED) AS price_foc_centi, status, error, \
          DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%sZ') AS created_at, DATE_FORMAT(processed_at, '%Y-%m-%dT%H:%i:%sZ') AS processed_at \
          FROM shop_orders ORDER BY id DESC LIMIT 100",
     )

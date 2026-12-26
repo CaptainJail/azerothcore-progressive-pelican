@@ -32,6 +32,7 @@ mod admin;
 mod appearance;
 mod distribution;
 mod economy;
+mod foc;
 mod friends;
 mod inventory;
 mod shop;

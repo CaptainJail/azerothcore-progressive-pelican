@@ -420,9 +420,10 @@ pub(crate) async fn catalog(
 ) -> Result<Json<Vec<ShopItemView>>, ApiError> {
     require_admin_http(&state, &headers).await?;
     let rows = shop::load_catalog_rows(&state, true).await?;
+    let economy = crate::economy::load_settings(shop::characters_pool(&state)?).await?;
     Ok(Json(
         rows.iter()
-            .map(|row| view_for(row, false, false, None))
+            .map(|row| view_for(row, false, false, None, economy.buy_rate_copper))
             .collect(),
     ))
 }
@@ -440,6 +441,10 @@ pub(crate) struct CatalogEdit {
     #[serde(default)]
     icon: Option<String>,
     price_copper: u64,
+    #[serde(default)]
+    allow_gold: Option<bool>,
+    #[serde(default)]
+    allow_foc: Option<bool>,
     ref_id: u32,
     #[serde(default = "default_quantity")]
     quantity: u32,
@@ -518,6 +523,13 @@ pub(crate) async fn save_catalog_item(
     if payload.price_copper > 4_000_000_000 {
         return Err(ApiError::bad_request("El precio es demasiado alto."));
     }
+    let allow_gold = payload.allow_gold.unwrap_or(true);
+    let allow_foc = payload.allow_foc.unwrap_or(false);
+    if !allow_gold && !allow_foc {
+        return Err(ApiError::bad_request(
+            "El producto debe aceptar oro, FOC o ambas monedas.",
+        ));
+    }
     if payload.ref_id == 0 {
         return Err(ApiError::bad_request(
             "La referencia (hechizo o item) es obligatoria.",
@@ -579,9 +591,9 @@ pub(crate) async fn save_catalog_item(
     })?;
     let pool = shop::characters_pool(&state)?;
     sqlx::query(
-        "INSERT INTO shop_items (sku, kind, name, description, category, icon, price_copper, ref_id, quantity, requirements, enabled, sort_order) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
-         ON DUPLICATE KEY UPDATE kind = VALUES(kind), name = VALUES(name), description = VALUES(description), category = VALUES(category), icon = VALUES(icon), price_copper = VALUES(price_copper), ref_id = VALUES(ref_id), quantity = VALUES(quantity), requirements = VALUES(requirements), enabled = VALUES(enabled), sort_order = VALUES(sort_order)",
+        "INSERT INTO shop_items (sku, kind, name, description, category, icon, price_copper, allow_gold, allow_foc, ref_id, quantity, requirements, enabled, sort_order) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
+         ON DUPLICATE KEY UPDATE kind = VALUES(kind), name = VALUES(name), description = VALUES(description), category = VALUES(category), icon = VALUES(icon), price_copper = VALUES(price_copper), allow_gold = VALUES(allow_gold), allow_foc = VALUES(allow_foc), ref_id = VALUES(ref_id), quantity = VALUES(quantity), requirements = VALUES(requirements), enabled = VALUES(enabled), sort_order = VALUES(sort_order)",
     )
     .bind(&sku)
     .bind(&kind)
@@ -590,6 +602,8 @@ pub(crate) async fn save_catalog_item(
     .bind(&category)
     .bind(&icon)
     .bind(payload.price_copper)
+    .bind(allow_gold)
+    .bind(allow_foc)
     .bind(payload.ref_id)
     .bind(quantity)
     .bind(&requirements)
@@ -599,7 +613,7 @@ pub(crate) async fn save_catalog_item(
     .await
     .map_err(|error| ApiError::internal(format!("No se pudo guardar el producto: {error}")))?;
     let row = sqlx::query_as::<_, CatalogRow>(
-        "SELECT sku, kind, name, description, category, icon, preview_entry, preview_display_id, price_copper, ref_id, quantity, requirements, enabled, sort_order FROM shop_items WHERE sku = ? LIMIT 1",
+        "SELECT sku, kind, name, description, category, icon, preview_entry, preview_display_id, price_copper, allow_gold, allow_foc, ref_id, quantity, requirements, enabled, sort_order FROM shop_items WHERE sku = ? LIMIT 1",
     )
     .bind(&sku)
     .fetch_one(pool)
@@ -613,7 +627,14 @@ pub(crate) async fn save_catalog_item(
         Some(&row.name),
     )
     .await?;
-    Ok(Json(view_for(&row, false, false, None)))
+    let economy = crate::economy::load_settings(pool).await?;
+    Ok(Json(view_for(
+        &row,
+        false,
+        false,
+        None,
+        economy.buy_rate_copper,
+    )))
 }
 
 pub(crate) async fn orders(
@@ -638,6 +659,7 @@ pub(crate) struct TopProduct {
     item_name: String,
     sold: u64,
     revenue_copper: u64,
+    revenue_foc: f64,
 }
 
 #[derive(FromRow, Serialize)]
@@ -660,6 +682,7 @@ pub(crate) struct DashboardResponse {
     orders_failed: u64,
     orders_completed: u64,
     revenue_copper: u64,
+    revenue_foc: f64,
     bridge_online: bool,
     bridge_last_seen: u64,
     online_players: u32,
@@ -710,11 +733,16 @@ pub(crate) async fn dashboard(
     .await?;
     let revenue_copper = scalar_u64(
         &state,
-        "SELECT CAST(COALESCE(SUM(price_copper), 0) AS SIGNED) FROM shop_orders WHERE status = 'completed'",
+        "SELECT CAST(COALESCE(SUM(CASE WHEN currency = 'gold' THEN price_copper ELSE 0 END), 0) AS SIGNED) FROM shop_orders WHERE status = 'completed'",
     )
     .await?;
-    let top_products: Vec<TopProduct> = sqlx::query_as::<_, (String, String, i64, i64)>(
-        "SELECT sku, item_name, CAST(COUNT(*) AS SIGNED), CAST(COALESCE(SUM(price_copper), 0) AS SIGNED) FROM shop_orders WHERE status = 'completed' GROUP BY sku, item_name ORDER BY COUNT(*) DESC LIMIT 5",
+    let revenue_foc_centi = scalar_u64(
+        &state,
+        "SELECT CAST(COALESCE(SUM(CASE WHEN currency = 'foc' THEN price_foc_centi ELSE 0 END), 0) AS SIGNED) FROM shop_orders WHERE status = 'completed'",
+    )
+    .await?;
+    let top_products: Vec<TopProduct> = sqlx::query_as::<_, (String, String, i64, i64, i64)>(
+        "SELECT sku, item_name, CAST(COUNT(*) AS SIGNED), CAST(COALESCE(SUM(CASE WHEN currency = 'gold' THEN price_copper ELSE 0 END), 0) AS SIGNED), CAST(COALESCE(SUM(CASE WHEN currency = 'foc' THEN price_foc_centi ELSE 0 END), 0) AS SIGNED) FROM shop_orders WHERE status = 'completed' GROUP BY sku, item_name ORDER BY COUNT(*) DESC LIMIT 5",
     )
     .fetch_all(pool)
     .await
@@ -724,11 +752,12 @@ pub(crate) async fn dashboard(
         ))
     })?
     .into_iter()
-    .map(|(sku, item_name, sold, revenue_copper)| TopProduct {
+    .map(|(sku, item_name, sold, revenue_copper, revenue_foc_centi)| TopProduct {
         sku,
         item_name,
         sold: sold.max(0) as u64,
         revenue_copper: revenue_copper.max(0) as u64,
+        revenue_foc: crate::foc::centi_to_foc(revenue_foc_centi.max(0)),
     })
     .collect();
     let mut recent_orders = shop::admin_orders(&state).await?;
@@ -746,6 +775,7 @@ pub(crate) async fn dashboard(
         orders_failed,
         orders_completed,
         revenue_copper,
+        revenue_foc: crate::foc::centi_to_foc(revenue_foc_centi as i64),
         bridge_online: bridge.online,
         bridge_last_seen: bridge.last_seen,
         online_players: bridge.online_players,
@@ -834,18 +864,26 @@ pub(crate) async fn save_settings(
     Ok(Json(SettingsView::from(&settings)))
 }
 
-async fn admin_order_status(state: &AppState, id: u64) -> Result<String, ApiError> {
-    let pool = shop::characters_pool(state)?;
-    let row: Option<(String,)> =
-        sqlx::query_as("SELECT status FROM shop_orders WHERE id = ? LIMIT 1")
-            .bind(id)
-            .fetch_optional(pool)
-            .await
-            .map_err(|error| {
-                ApiError::internal(format!("No se pudo consultar el pedido: {error}"))
-            })?;
-    row.map(|value| value.0)
-        .ok_or_else(|| ApiError::not_found("Pedido no encontrado."))
+#[derive(FromRow)]
+struct AdminOrderRow {
+    status: String,
+    account_id: u32,
+    currency: String,
+    price_foc_centi: i64,
+}
+
+async fn admin_order_row(
+    pool: &sqlx::MySqlPool,
+    id: u64,
+) -> Result<AdminOrderRow, ApiError> {
+    sqlx::query_as::<_, AdminOrderRow>(
+        "SELECT status, account_id, currency, CAST(price_foc_centi AS SIGNED) AS price_foc_centi FROM shop_orders WHERE id = ? LIMIT 1",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await
+    .map_err(|error| ApiError::internal(format!("No se pudo consultar el pedido: {error}")))?
+    .ok_or_else(|| ApiError::not_found("Pedido no encontrado."))
 }
 
 pub(crate) async fn retry_order(
@@ -854,18 +892,49 @@ pub(crate) async fn retry_order(
     AxumPath(id): AxumPath<u64>,
 ) -> Result<Json<OrderActionResponse>, ApiError> {
     let actor = require_admin_http(&state, &headers).await?;
-    let status = admin_order_status(&state, id).await?;
-    if status != "failed" {
+    let pool = shop::characters_pool(&state)?;
+    let mut transaction = pool
+        .begin()
+        .await
+        .map_err(|error| ApiError::internal(format!("No se pudo iniciar el reintento: {error}")))?;
+    let order = admin_order_row(pool, id).await?;
+    if order.status != "failed" {
         return Err(ApiError::bad_request(
             "Solo se pueden reintentar pedidos fallidos.",
         ));
     }
-    let pool = shop::characters_pool(&state)?;
-    sqlx::query("UPDATE shop_orders SET status = 'pending', error = NULL, processed_at = NULL, attempts = attempts + 1 WHERE id = ? AND status = 'failed'")
+    if order.currency == "foc" && order.price_foc_centi > 0 {
+        let reserved = sqlx::query(
+            "UPDATE economy_wallets SET foc_balance_centi = foc_balance_centi - ?, foc_reserved_centi = foc_reserved_centi + ? WHERE account_id = ? AND foc_balance_centi >= ?",
+        )
+        .bind(order.price_foc_centi)
+        .bind(order.price_foc_centi)
+        .bind(order.account_id)
+        .bind(order.price_foc_centi)
+        .execute(&mut *transaction)
+        .await
+        .map_err(|error| ApiError::internal(format!("No se pudo reservar el saldo FOC: {error}")))?;
+        if reserved.rows_affected() == 0 {
+            return Err(ApiError::bad_request(format!(
+                "No hay saldo FOC suficiente para reintentar el pedido: se necesitan {} FOC.",
+                crate::foc::format_centi(order.price_foc_centi)
+            )));
+        }
+    }
+    let updated = sqlx::query("UPDATE shop_orders SET status = 'pending', error = NULL, processed_at = NULL, attempts = attempts + 1 WHERE id = ? AND status = 'failed'")
         .bind(id)
-        .execute(pool)
+        .execute(&mut *transaction)
         .await
         .map_err(|error| ApiError::internal(format!("No se pudo reintentar el pedido: {error}")))?;
+    if updated.rows_affected() == 0 {
+        return Err(ApiError::conflict(
+            "El pedido cambió de estado mientras se reintentaba.",
+        ));
+    }
+    transaction
+        .commit()
+        .await
+        .map_err(|error| ApiError::internal(format!("No se pudo confirmar el reintento: {error}")))?;
     write_audit(&state, actor, "order.retry", Some(&format!("#{id}")), None).await?;
     Ok(Json(OrderActionResponse {
         ok: true,
@@ -879,22 +948,59 @@ pub(crate) async fn cancel_order(
     AxumPath(id): AxumPath<u64>,
 ) -> Result<Json<OrderActionResponse>, ApiError> {
     let actor = require_admin_http(&state, &headers).await?;
-    let status = admin_order_status(&state, id).await?;
-    if status != "pending" {
+    let pool = shop::characters_pool(&state)?;
+    let mut transaction = pool
+        .begin()
+        .await
+        .map_err(|error| ApiError::internal(format!("No se pudo iniciar la cancelación: {error}")))?;
+    let order = admin_order_row(pool, id).await?;
+    if order.status != "pending" {
         return Err(ApiError::bad_request(
             "Solo se pueden cancelar pedidos pendientes.",
         ));
     }
-    let pool = shop::characters_pool(&state)?;
-    sqlx::query("UPDATE shop_orders SET status = 'failed', error = 'Cancelado por administrador.', processed_at = NOW() WHERE id = ? AND status = 'pending'")
+    let updated = sqlx::query("UPDATE shop_orders SET status = 'failed', error = 'Cancelado por administrador.', processed_at = NOW() WHERE id = ? AND status = 'pending'")
         .bind(id)
-        .execute(pool)
+        .execute(&mut *transaction)
         .await
         .map_err(|error| ApiError::internal(format!("No se pudo cancelar el pedido: {error}")))?;
+    if updated.rows_affected() == 0 {
+        return Err(ApiError::conflict(
+            "El pedido ya no está pendiente; no se canceló.",
+        ));
+    }
+    if order.currency == "foc" && order.price_foc_centi > 0 {
+        let released = sqlx::query(
+            "UPDATE economy_wallets SET foc_reserved_centi = foc_reserved_centi - ?, foc_balance_centi = foc_balance_centi + ? WHERE account_id = ? AND foc_reserved_centi >= ?",
+        )
+        .bind(order.price_foc_centi)
+        .bind(order.price_foc_centi)
+        .bind(order.account_id)
+        .bind(order.price_foc_centi)
+        .execute(&mut *transaction)
+        .await
+        .map_err(|error| ApiError::internal(format!("No se pudo devolver la reserva FOC: {error}")))?;
+        if released.rows_affected() == 0 {
+            return Err(ApiError::internal(
+                "No se pudo devolver la reserva FOC; el pedido no se canceló.",
+            ));
+        }
+    }
+    transaction
+        .commit()
+        .await
+        .map_err(|error| ApiError::internal(format!("No se pudo confirmar la cancelación: {error}")))?;
     write_audit(&state, actor, "order.cancel", Some(&format!("#{id}")), None).await?;
     Ok(Json(OrderActionResponse {
         ok: true,
-        message: format!("Pedido #{id} cancelado."),
+        message: if order.currency == "foc" && order.price_foc_centi > 0 {
+            format!(
+                "Pedido #{id} cancelado. Se devolvieron {} FOC.",
+                crate::foc::format_centi(order.price_foc_centi)
+            )
+        } else {
+            format!("Pedido #{id} cancelado.")
+        },
     }))
 }
 

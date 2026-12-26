@@ -16,12 +16,14 @@ const ICON_MAX_BYTES: usize = 512 * 1024;
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct EconomySettings {
-    enabled: bool,
-    name: String,
-    buy_rate_copper: u64,
-    sell_rate_copper: u64,
-    min_foc: u64,
-    max_foc_per_op: u64,
+    pub(crate) enabled: bool,
+    pub(crate) name: String,
+    pub(crate) buy_rate_copper: u64,
+    pub(crate) sell_rate_copper: u64,
+    #[serde(rename = "minFoc", serialize_with = "crate::foc::serialize_centi_as_foc")]
+    min_foc_centi: i64,
+    #[serde(rename = "maxFocPerOp", serialize_with = "crate::foc::serialize_centi_as_foc")]
+    max_foc_per_op_centi: i64,
     icon_version: u32,
     vault_capacity: u32,
     item_transfer_fee_copper: u64,
@@ -34,8 +36,8 @@ struct EconomySettingsRow {
     name: String,
     buy_rate_copper: i64,
     sell_rate_copper: i64,
-    min_foc: i64,
-    max_foc_per_op: i64,
+    min_foc_centi: i64,
+    max_foc_per_op_centi: i64,
     icon_version: i64,
     vault_capacity: i64,
     item_transfer_fee_copper: i64,
@@ -44,8 +46,8 @@ struct EconomySettingsRow {
 
 #[derive(FromRow)]
 struct WalletRow {
-    foc_balance: i64,
-    foc_reserved: i64,
+    foc_balance_centi: i64,
+    foc_reserved_centi: i64,
 }
 
 #[derive(Serialize)]
@@ -58,7 +60,8 @@ pub(crate) struct EconomyOperation {
     #[serde(rename = "itemGuid")]
     item_guid: Option<u64>,
     kind: String,
-    amount_foc: u64,
+    #[serde(rename = "amountFoc", serialize_with = "crate::foc::serialize_centi_as_foc")]
+    amount_foc_centi: i64,
     amount_copper: u64,
     fee_copper: u64,
     status: String,
@@ -73,7 +76,7 @@ struct LedgerRow {
     id: i64,
     character_guid: i64,
     kind: String,
-    foc_delta: i64,
+    foc_delta_centi: i64,
     gold_delta: i64,
     created_at: i64,
 }
@@ -84,7 +87,8 @@ pub(crate) struct LedgerEntry {
     id: u64,
     character_guid: u32,
     kind: String,
-    foc_delta: i64,
+    #[serde(rename = "focDelta", serialize_with = "crate::foc::serialize_centi_as_foc")]
+    foc_delta_centi: i64,
     gold_delta: i64,
     created_at: u64,
 }
@@ -96,7 +100,7 @@ struct OperationRow {
     target_guid: Option<i64>,
     item_guid: Option<i64>,
     kind: String,
-    amount_foc: i64,
+    amount_foc_centi: i64,
     amount_copper: i64,
     fee_copper: i64,
     status: String,
@@ -107,20 +111,20 @@ struct OperationRow {
 
 pub async fn ensure_tables(pool: &MySqlPool) -> Result<(), sqlx::Error> {
     for statement in [
-        "CREATE TABLE IF NOT EXISTS economy_settings (id TINYINT UNSIGNED NOT NULL PRIMARY KEY, enabled TINYINT(1) NOT NULL DEFAULT 1, name VARCHAR(48) NOT NULL DEFAULT 'FOC', buy_rate_copper BIGINT UNSIGNED NOT NULL DEFAULT 10000, sell_rate_copper BIGINT UNSIGNED NOT NULL DEFAULT 9000, min_foc BIGINT UNSIGNED NOT NULL DEFAULT 1, max_foc_per_op BIGINT UNSIGNED NOT NULL DEFAULT 100000, icon_version INT UNSIGNED NOT NULL DEFAULT 0, updated_by INT UNSIGNED NULL, updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
-        "INSERT IGNORE INTO economy_settings (id, enabled, name, buy_rate_copper, sell_rate_copper, min_foc, max_foc_per_op) VALUES (1, 1, 'FOC', 10000, 9000, 1, 100000)",
-        "CREATE TABLE IF NOT EXISTS economy_wallets (account_id INT UNSIGNED NOT NULL PRIMARY KEY, foc_balance BIGINT UNSIGNED NOT NULL DEFAULT 0, foc_reserved BIGINT UNSIGNED NOT NULL DEFAULT 0, updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
-        "CREATE TABLE IF NOT EXISTS economy_operations (id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, account_id INT UNSIGNED NOT NULL, character_guid INT UNSIGNED NOT NULL, kind VARCHAR(32) NOT NULL, amount_foc BIGINT UNSIGNED NOT NULL, amount_copper BIGINT UNSIGNED NOT NULL, status VARCHAR(16) NOT NULL DEFAULT 'pending', error VARCHAR(255) NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, processed_at TIMESTAMP NULL, KEY idx_economy_operations_status (status, id), KEY idx_economy_operations_account (account_id, id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
-        "CREATE TABLE IF NOT EXISTS economy_ledger (id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, account_id INT UNSIGNED NOT NULL, character_guid INT UNSIGNED NOT NULL, kind VARCHAR(32) NOT NULL, foc_delta BIGINT NOT NULL, gold_delta BIGINT NOT NULL, ref_id BIGINT UNSIGNED NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, KEY idx_economy_ledger_account (account_id, id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        "CREATE TABLE IF NOT EXISTS economy_settings (id TINYINT UNSIGNED NOT NULL PRIMARY KEY, enabled TINYINT(1) NOT NULL DEFAULT 1, name VARCHAR(48) NOT NULL DEFAULT 'FOC', buy_rate_copper BIGINT UNSIGNED NOT NULL DEFAULT 10000, sell_rate_copper BIGINT UNSIGNED NOT NULL DEFAULT 9000, min_foc_centi BIGINT UNSIGNED NOT NULL DEFAULT 100, max_foc_per_op_centi BIGINT UNSIGNED NOT NULL DEFAULT 10000000, icon_version INT UNSIGNED NOT NULL DEFAULT 0, updated_by INT UNSIGNED NULL, updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        "INSERT IGNORE INTO economy_settings (id, enabled, name, buy_rate_copper, sell_rate_copper, min_foc_centi, max_foc_per_op_centi) VALUES (1, 1, 'FOC', 10000, 9000, 100, 10000000)",
+        "CREATE TABLE IF NOT EXISTS economy_wallets (account_id INT UNSIGNED NOT NULL PRIMARY KEY, foc_balance_centi BIGINT UNSIGNED NOT NULL DEFAULT 0, foc_reserved_centi BIGINT UNSIGNED NOT NULL DEFAULT 0, updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        "CREATE TABLE IF NOT EXISTS economy_operations (id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, account_id INT UNSIGNED NOT NULL, character_guid INT UNSIGNED NOT NULL, kind VARCHAR(32) NOT NULL, amount_foc_centi BIGINT UNSIGNED NOT NULL, amount_copper BIGINT UNSIGNED NOT NULL, status VARCHAR(16) NOT NULL DEFAULT 'pending', error VARCHAR(255) NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, processed_at TIMESTAMP NULL, KEY idx_economy_operations_status (status, id), KEY idx_economy_operations_account (account_id, id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        "CREATE TABLE IF NOT EXISTS economy_ledger (id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, account_id INT UNSIGNED NOT NULL, character_guid INT UNSIGNED NOT NULL, kind VARCHAR(32) NOT NULL, foc_delta_centi BIGINT NOT NULL, gold_delta BIGINT NOT NULL, ref_id BIGINT UNSIGNED NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, KEY idx_economy_ledger_account (account_id, id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     ] {
         sqlx::query(statement).execute(pool).await?;
     }
     Ok(())
 }
 
-async fn load_settings(pool: &MySqlPool) -> Result<EconomySettings, ApiError> {
+pub(crate) async fn load_settings(pool: &MySqlPool) -> Result<EconomySettings, ApiError> {
     let row = sqlx::query_as::<_, EconomySettingsRow>(
-        "SELECT enabled, name, CAST(buy_rate_copper AS SIGNED) AS buy_rate_copper, CAST(sell_rate_copper AS SIGNED) AS sell_rate_copper, CAST(min_foc AS SIGNED) AS min_foc, CAST(max_foc_per_op AS SIGNED) AS max_foc_per_op, CAST(icon_version AS SIGNED) AS icon_version, CAST(vault_capacity AS SIGNED) AS vault_capacity, CAST(item_transfer_fee_copper AS SIGNED) AS item_transfer_fee_copper, CAST(gold_send_fee_copper AS SIGNED) AS gold_send_fee_copper FROM economy_settings WHERE id = 1",
+        "SELECT enabled, name, CAST(buy_rate_copper AS SIGNED) AS buy_rate_copper, CAST(sell_rate_copper AS SIGNED) AS sell_rate_copper, CAST(min_foc_centi AS SIGNED) AS min_foc_centi, CAST(max_foc_per_op_centi AS SIGNED) AS max_foc_per_op_centi, CAST(icon_version AS SIGNED) AS icon_version, CAST(vault_capacity AS SIGNED) AS vault_capacity, CAST(item_transfer_fee_copper AS SIGNED) AS item_transfer_fee_copper, CAST(gold_send_fee_copper AS SIGNED) AS gold_send_fee_copper FROM economy_settings WHERE id = 1",
     )
     .fetch_one(pool)
     .await
@@ -133,8 +137,8 @@ async fn load_settings(pool: &MySqlPool) -> Result<EconomySettings, ApiError> {
         name: row.name,
         buy_rate_copper: row.buy_rate_copper.max(0) as u64,
         sell_rate_copper: row.sell_rate_copper.max(0) as u64,
-        min_foc: row.min_foc.max(0) as u64,
-        max_foc_per_op: row.max_foc_per_op.max(0) as u64,
+        min_foc_centi: row.min_foc_centi.max(0),
+        max_foc_per_op_centi: row.max_foc_per_op_centi.max(0),
         icon_version: row.icon_version.max(0) as u32,
         vault_capacity: row.vault_capacity.max(0) as u32,
         item_transfer_fee_copper: row.item_transfer_fee_copper.max(0) as u64,
@@ -154,7 +158,7 @@ pub(crate) async fn overview(
     let pool = super::shop::characters_pool(&state)?;
     let settings = load_settings(pool).await?;
     let wallet = sqlx::query_as::<_, WalletRow>(
-        "SELECT CAST(foc_balance AS SIGNED) AS foc_balance, CAST(foc_reserved AS SIGNED) AS foc_reserved FROM economy_wallets WHERE account_id = ? LIMIT 1",
+        "SELECT CAST(foc_balance_centi AS SIGNED) AS foc_balance_centi, CAST(foc_reserved_centi AS SIGNED) AS foc_reserved_centi FROM economy_wallets WHERE account_id = ? LIMIT 1",
     )
     .bind(account.id)
     .fetch_optional(pool)
@@ -164,7 +168,7 @@ pub(crate) async fn overview(
         ApiError::internal("No se pudo consultar la cartera FOC.")
     })?;
     let operation_rows = sqlx::query_as::<_, OperationRow>(
-        "SELECT CAST(id AS SIGNED) AS id, CAST(character_guid AS SIGNED) AS character_guid, CAST(target_guid AS SIGNED) AS target_guid, CAST(item_guid AS SIGNED) AS item_guid, kind, CAST(amount_foc AS SIGNED) AS amount_foc, CAST(amount_copper AS SIGNED) AS amount_copper, CAST(fee_copper AS SIGNED) AS fee_copper, status, error, CAST(UNIX_TIMESTAMP(created_at) AS SIGNED) AS created_at, CAST(UNIX_TIMESTAMP(processed_at) AS SIGNED) AS processed_at FROM economy_operations WHERE account_id = ? ORDER BY id DESC LIMIT 15",
+        "SELECT CAST(id AS SIGNED) AS id, CAST(character_guid AS SIGNED) AS character_guid, CAST(target_guid AS SIGNED) AS target_guid, CAST(item_guid AS SIGNED) AS item_guid, kind, CAST(amount_foc_centi AS SIGNED) AS amount_foc_centi, CAST(amount_copper AS SIGNED) AS amount_copper, CAST(fee_copper AS SIGNED) AS fee_copper, status, error, CAST(UNIX_TIMESTAMP(created_at) AS SIGNED) AS created_at, CAST(UNIX_TIMESTAMP(processed_at) AS SIGNED) AS processed_at FROM economy_operations WHERE account_id = ? ORDER BY id DESC LIMIT 15",
     )
     .bind(account.id)
     .fetch_all(pool)
@@ -181,7 +185,7 @@ pub(crate) async fn overview(
             target_guid: row.target_guid.map(|value| value.max(0) as u32),
             item_guid: row.item_guid.map(|value| value.max(0) as u64),
             kind: row.kind,
-            amount_foc: row.amount_foc.max(0) as u64,
+            amount_foc_centi: row.amount_foc_centi.max(0),
             amount_copper: row.amount_copper.max(0) as u64,
             fee_copper: row.fee_copper.max(0) as u64,
             status: row.status,
@@ -191,7 +195,7 @@ pub(crate) async fn overview(
         })
         .collect();
     let ledger_rows = sqlx::query_as::<_, LedgerRow>(
-        "SELECT CAST(id AS SIGNED) AS id, CAST(character_guid AS SIGNED) AS character_guid, kind, CAST(foc_delta AS SIGNED) AS foc_delta, CAST(gold_delta AS SIGNED) AS gold_delta, CAST(UNIX_TIMESTAMP(created_at) AS SIGNED) AS created_at FROM economy_ledger WHERE account_id = ? ORDER BY id DESC LIMIT 20",
+        "SELECT CAST(id AS SIGNED) AS id, CAST(character_guid AS SIGNED) AS character_guid, kind, CAST(foc_delta_centi AS SIGNED) AS foc_delta_centi, CAST(gold_delta AS SIGNED) AS gold_delta, CAST(UNIX_TIMESTAMP(created_at) AS SIGNED) AS created_at FROM economy_ledger WHERE account_id = ? ORDER BY id DESC LIMIT 20",
     )
     .bind(account.id)
     .fetch_all(pool)
@@ -206,7 +210,7 @@ pub(crate) async fn overview(
             id: row.id.max(0) as u64,
             character_guid: row.character_guid.max(0) as u32,
             kind: row.kind,
-            foc_delta: row.foc_delta,
+            foc_delta_centi: row.foc_delta_centi,
             gold_delta: row.gold_delta,
             created_at: row.created_at.max(0) as u64,
         })
@@ -218,8 +222,8 @@ pub(crate) async fn overview(
     Ok(Json(serde_json::json!({
         "settings": settings,
         "wallet": {
-            "focBalance": wallet.as_ref().map(|row| row.foc_balance.max(0) as u64).unwrap_or(0),
-            "focReserved": wallet.as_ref().map(|row| row.foc_reserved.max(0) as u64).unwrap_or(0),
+            "focBalance": crate::foc::centi_to_foc(wallet.as_ref().map(|row| row.foc_balance_centi.max(0)).unwrap_or(0)),
+            "focReserved": crate::foc::centi_to_foc(wallet.as_ref().map(|row| row.foc_reserved_centi.max(0)).unwrap_or(0)),
         },
         "iconUrl": if icon_exists { Some(format!("/api/v1/economy/icon?v={}", settings.icon_version)) } else { None },
         "operations": operations,
@@ -236,7 +240,7 @@ pub(crate) async fn wallet(
     let pool = super::shop::characters_pool(&state)?;
     let settings = load_settings(pool).await?;
     let wallet = sqlx::query_as::<_, WalletRow>(
-        "SELECT CAST(foc_balance AS SIGNED) AS foc_balance, CAST(foc_reserved AS SIGNED) AS foc_reserved FROM economy_wallets WHERE account_id = ? LIMIT 1",
+        "SELECT CAST(foc_balance_centi AS SIGNED) AS foc_balance_centi, CAST(foc_reserved_centi AS SIGNED) AS foc_reserved_centi FROM economy_wallets WHERE account_id = ? LIMIT 1",
     )
     .bind(account.id)
     .fetch_optional(pool)
@@ -251,8 +255,8 @@ pub(crate) async fn wallet(
         .unwrap_or(false);
     Ok(Json(serde_json::json!({
         "name": settings.name,
-        "balance": wallet.as_ref().map(|row| row.foc_balance.max(0) as u64).unwrap_or(0),
-        "reserved": wallet.as_ref().map(|row| row.foc_reserved.max(0) as u64).unwrap_or(0),
+        "balance": crate::foc::centi_to_foc(wallet.as_ref().map(|row| row.foc_balance_centi.max(0)).unwrap_or(0)),
+        "reserved": crate::foc::centi_to_foc(wallet.as_ref().map(|row| row.foc_reserved_centi.max(0)).unwrap_or(0)),
         "enabled": settings.enabled,
         "iconUrl": if icon_exists { Some(format!("/api/v1/economy/icon?v={}", settings.icon_version)) } else { None },
     })))
@@ -263,7 +267,7 @@ pub(crate) async fn wallet(
 pub(crate) struct ExchangeRequest {
     character_guid: u32,
     direction: String,
-    foc_amount: u64,
+    foc_amount: serde_json::Value,
 }
 
 pub(crate) async fn exchange(
@@ -279,11 +283,13 @@ pub(crate) async fn exchange(
             "El intercambio de FOC está desactivado temporalmente.",
         ));
     }
-    let amount = payload.foc_amount;
-    if amount < settings.min_foc || amount > settings.max_foc_per_op {
+    let amount = crate::foc::parse_foc_centi(&payload.foc_amount)
+        .map_err(|message| ApiError::bad_request(message))?;
+    if amount <= 0 || amount < settings.min_foc_centi || amount > settings.max_foc_per_op_centi {
         return Err(ApiError::bad_request(format!(
-            "La cantidad debe estar entre {} y {} FOC.",
-            settings.min_foc, settings.max_foc_per_op
+            "La cantidad debe estar entre {} y {} FOC (máximo dos decimales).",
+            crate::foc::format_centi(settings.min_foc_centi),
+            crate::foc::format_centi(settings.max_foc_per_op_centi)
         )));
     }
     let owned: Option<(u32,)> =
@@ -306,13 +312,15 @@ pub(crate) async fn exchange(
         "foc_to_gold" => false,
         _ => return Err(ApiError::bad_request("Dirección de intercambio no válida.")),
     };
-    let copper = amount
-        .checked_mul(if is_buy {
+    let copper = crate::foc::copper_from_foc_centi(
+        amount,
+        if is_buy {
             settings.buy_rate_copper
         } else {
             settings.sell_rate_copper
-        })
-        .filter(|value| *value > 0 && *value <= i64::MAX as u64 / 2)
+        },
+        is_buy,
+    )
         .ok_or_else(|| {
             ApiError::bad_request("La cantidad produce un importe de oro fuera de rango.")
         })?;
@@ -333,7 +341,7 @@ pub(crate) async fn exchange(
             .await
             .map_err(|err| ApiError::internal(format!("No se pudo preparar la cartera: {err}")))?;
         let reserved = sqlx::query(
-            "UPDATE economy_wallets SET foc_balance = foc_balance - ?, foc_reserved = foc_reserved + ? WHERE account_id = ? AND foc_balance >= ?",
+            "UPDATE economy_wallets SET foc_balance_centi = foc_balance_centi - ?, foc_reserved_centi = foc_reserved_centi + ? WHERE account_id = ? AND foc_balance_centi >= ?",
         )
         .bind(amount)
         .bind(amount)
@@ -346,7 +354,7 @@ pub(crate) async fn exchange(
             return Err(ApiError::bad_request("No tienes saldo FOC suficiente."));
         }
         let result = sqlx::query(
-            "INSERT INTO economy_operations (account_id, character_guid, kind, amount_foc, amount_copper, status) VALUES (?, ?, ?, ?, ?, 'pending')",
+            "INSERT INTO economy_operations (account_id, character_guid, kind, amount_foc_centi, amount_copper, status) VALUES (?, ?, ?, ?, ?, 'pending')",
         )
         .bind(account.id)
         .bind(payload.character_guid)
@@ -362,7 +370,9 @@ pub(crate) async fn exchange(
         })?;
         info!(
             "FOC→oro solicitado por cuenta {}: {} FOC por {} de cobre (op #{id})",
-            account.id, amount, copper
+            account.id,
+            crate::foc::format_centi(amount),
+            copper
         );
         return Ok(Json(EconomyOperation {
             id,
@@ -370,8 +380,8 @@ pub(crate) async fn exchange(
             target_guid: None,
             item_guid: None,
             kind: kind.to_string(),
-            amount_foc: amount,
-            amount_copper: copper,
+            amount_foc_centi: amount,
+            amount_copper: copper.max(0) as u64,
             fee_copper: 0,
             status: "pending".to_string(),
             error: None,
@@ -381,7 +391,7 @@ pub(crate) async fn exchange(
     }
 
     let result = sqlx::query(
-        "INSERT INTO economy_operations (account_id, character_guid, kind, amount_foc, amount_copper, status) VALUES (?, ?, ?, ?, ?, 'pending')",
+        "INSERT INTO economy_operations (account_id, character_guid, kind, amount_foc_centi, amount_copper, status) VALUES (?, ?, ?, ?, ?, 'pending')",
     )
     .bind(account.id)
     .bind(payload.character_guid)
@@ -394,7 +404,9 @@ pub(crate) async fn exchange(
     let id = result.last_insert_id();
     info!(
         "Oro→FOC solicitado por cuenta {}: {} FOC por {} de cobre (op #{id})",
-        account.id, amount, copper
+        account.id,
+        crate::foc::format_centi(amount),
+        copper
     );
     Ok(Json(EconomyOperation {
         id,
@@ -402,8 +414,8 @@ pub(crate) async fn exchange(
         target_guid: None,
         item_guid: None,
         kind: kind.to_string(),
-        amount_foc: amount,
-        amount_copper: copper,
+        amount_foc_centi: amount,
+        amount_copper: copper.max(0) as u64,
         fee_copper: 0,
         status: "pending".to_string(),
         error: None,
@@ -581,7 +593,7 @@ pub(crate) async fn vault_deposit(
     owned_character_id(pool, account.id, payload.character_guid).await?;
     ensure_item_available(pool, payload.character_guid, payload.item_guid).await?;
     let result = sqlx::query(
-        "INSERT INTO economy_operations (account_id, character_guid, item_guid, kind, amount_foc, amount_copper, fee_copper, status) VALUES (?, ?, ?, 'vault_deposit', 0, 0, 0, 'pending')",
+        "INSERT INTO economy_operations (account_id, character_guid, item_guid, kind, amount_foc_centi, amount_copper, fee_copper, status) VALUES (?, ?, ?, 'vault_deposit', 0, 0, 0, 'pending')",
     )
     .bind(account.id)
     .bind(payload.character_guid)
@@ -633,7 +645,7 @@ pub(crate) async fn vault_withdraw(
         ));
     }
     let result = sqlx::query(
-        "INSERT INTO economy_operations (account_id, character_guid, target_guid, item_guid, kind, amount_foc, amount_copper, fee_copper, status) VALUES (?, ?, ?, ?, 'vault_withdraw', 0, 0, 0, 'pending')",
+        "INSERT INTO economy_operations (account_id, character_guid, target_guid, item_guid, kind, amount_foc_centi, amount_copper, fee_copper, status) VALUES (?, ?, ?, ?, 'vault_withdraw', 0, 0, 0, 'pending')",
     )
     .bind(account.id)
     .bind(payload.character_guid)
@@ -672,7 +684,7 @@ pub(crate) async fn item_transfer(
     }
     ensure_item_available(pool, payload.character_guid, payload.item_guid).await?;
     let result = sqlx::query(
-        "INSERT INTO economy_operations (account_id, character_guid, target_guid, item_guid, kind, amount_foc, amount_copper, fee_copper, status) VALUES (?, ?, ?, ?, 'item_transfer', 0, 0, ?, 'pending')",
+        "INSERT INTO economy_operations (account_id, character_guid, target_guid, item_guid, kind, amount_foc_centi, amount_copper, fee_copper, status) VALUES (?, ?, ?, ?, 'item_transfer', 0, 0, ?, 'pending')",
     )
     .bind(account.id)
     .bind(payload.character_guid)
@@ -714,7 +726,7 @@ pub(crate) async fn gold_send(
         return Err(ApiError::bad_request("No puedes enviarte oro a ti mismo."));
     }
     let result = sqlx::query(
-        "INSERT INTO economy_operations (account_id, character_guid, target_guid, kind, amount_foc, amount_copper, fee_copper, status) VALUES (?, ?, ?, 'gold_send', 0, ?, ?, 'pending')",
+        "INSERT INTO economy_operations (account_id, character_guid, target_guid, kind, amount_foc_centi, amount_copper, fee_copper, status) VALUES (?, ?, ?, 'gold_send', 0, ?, ?, 'pending')",
     )
     .bind(account.id)
     .bind(payload.character_guid)
@@ -736,8 +748,8 @@ pub(crate) struct SettingsEdit {
     name: String,
     buy_rate_copper: u64,
     sell_rate_copper: u64,
-    min_foc: u64,
-    max_foc_per_op: u64,
+    min_foc: serde_json::Value,
+    max_foc_per_op: serde_json::Value,
     #[serde(default)]
     vault_capacity: u64,
     #[serde(default)]
@@ -782,12 +794,16 @@ pub(crate) async fn admin_save_settings(
             "La tasa de compra de FOC no puede ser inferior a la de venta (evitaría arbitraje).",
         ));
     }
-    if payload.min_foc == 0
-        || payload.max_foc_per_op < payload.min_foc
-        || payload.max_foc_per_op > 1_000_000_000
+    let min_foc_centi = crate::foc::parse_foc_centi(&payload.min_foc)
+        .map_err(|message| ApiError::bad_request(format!("Mínimo FOC: {message}")))?;
+    let max_foc_centi = crate::foc::parse_foc_centi(&payload.max_foc_per_op)
+        .map_err(|message| ApiError::bad_request(format!("Máximo FOC: {message}")))?;
+    if min_foc_centi <= 0
+        || max_foc_centi < min_foc_centi
+        || max_foc_centi > 100_000_000_000
     {
         return Err(ApiError::bad_request(
-            "Los límites por operación no son válidos.",
+            "Los límites por operación no son válidos: mínimo mayor que cero, máximo no inferior al mínimo y ambos con un máximo de dos decimales.",
         ));
     }
     if payload.vault_capacity < 1 || payload.vault_capacity > 500 {
@@ -802,14 +818,14 @@ pub(crate) async fn admin_save_settings(
     }
     let pool = super::shop::characters_pool(&state)?;
     sqlx::query(
-        "UPDATE economy_settings SET enabled = ?, name = ?, buy_rate_copper = ?, sell_rate_copper = ?, min_foc = ?, max_foc_per_op = ?, vault_capacity = ?, item_transfer_fee_copper = ?, gold_send_fee_copper = ?, updated_by = ? WHERE id = 1",
+        "UPDATE economy_settings SET enabled = ?, name = ?, buy_rate_copper = ?, sell_rate_copper = ?, min_foc_centi = ?, max_foc_per_op_centi = ?, vault_capacity = ?, item_transfer_fee_copper = ?, gold_send_fee_copper = ?, updated_by = ? WHERE id = 1",
     )
     .bind(payload.enabled)
     .bind(name)
     .bind(payload.buy_rate_copper)
     .bind(payload.sell_rate_copper)
-    .bind(payload.min_foc)
-    .bind(payload.max_foc_per_op)
+    .bind(min_foc_centi)
+    .bind(max_foc_centi)
     .bind(payload.vault_capacity)
     .bind(payload.item_transfer_fee_copper)
     .bind(payload.gold_send_fee_copper)
