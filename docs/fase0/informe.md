@@ -68,7 +68,13 @@ El núcleo combina `item_template` con la instancia (`enchantments`, semilla ale
 
 ## 3. Custodia de personajes: prototipo aislado
 
-Se ejecutó una prueba temporal usando tres cuentas sintéticas (vendedor, custodia y comprador) y un personaje clonado de prueba. La cuenta de custodia se bloqueó (`locked=1`), perdió sus sesiones y no se usó ninguna cuenta real. El script verificó y después eliminó todos los datos creados.
+La prueba válida se ejecutó en un **staging aislado**, no sobre las tablas reales:
+
+- Se clonaron únicamente las estructuras (`mysqldump --no-data`) de autenticación y personajes en dos esquemas temporales `acore_phase0_*`, con **cero filas importadas**.
+- Se inició una instancia privada de la misma imagen API 0.8.1 en `127.0.0.1:18081`, con un archivo de entorno temporal `0600` que solo sustituía los nombres de base de datos. No tenía etiquetas de Traefik ni ruta pública.
+- Se comprobó mediante consultas que las cuentas, personajes, operaciones y sesiones iniciales eran cero antes de crear nada.
+
+La prueba usó tres cuentas sintéticas (vendedor, custodia y comprador) y un personaje sintético creado desde cero, sin copiar filas reales. La cuenta de custodia se bloqueó (`locked=1`), perdió sus sesiones y no se usó ninguna cuenta real. Al terminar se eliminaron el contenedor de staging, los esquemas temporales, los permisos concedidos y todos los archivos temporales; el staging no permanece activo.
 
 Pasos probados:
 
@@ -79,11 +85,13 @@ Pasos probados:
 5. Un intento de retirar el personaje usando la condición del vendedor original afecta a cero filas y no altera dueño ni contadores.
 6. La devolución al vendedor restaura la visibilidad, el propietario, los contadores y la huella de los campos comprobados (GUID, nombre, oro, nivel, experiencia, clase, raza, género y número de hechizos).
 
-Resultado: **15 comprobaciones superadas**, incluyendo la limpieza de las tres cuentas y del personaje con recuento residual cero. El GUID del personaje se conserva.
+Resultado: **15 comprobaciones superadas**. Al final del recorrido el staging contenía exactamente tres cuentas, un personaje y tres contadores de reino, todos creados por la prueba. El GUID del personaje se conserva. La API y el worldserver reales no se reiniciaron ni se alteraron; el health público siguió respondiendo 0.8.1.
+
+Transparencia sobre el proceso: antes de montar este staging se hizo un primer ensayo exploratorio con cuentas y filas sintéticas sobre los esquemas de producción; se comprobó que no quedaron filas residuales. Ese ensayo no era un aislamiento de staging suficiente, por lo que se sustituyó por la ejecución aislada descrita arriba como evidencia de cierre.
 
 Limitaciones del prototipo, que deberán resolverse antes de producción:
 
-- Se ejecutó en la base de datos de producción con fixtures temporales, no en un servidor de staging independiente. No se aplicó ninguna migración ni quedó la cuenta de custodia.
+- El staging compartió el servidor MySQL físico de producción, pero usó esquemas separados y vacíos; no fue un servidor independiente. Se verificó que solo las bases temporales contenían los datos sintéticos. No se aplicó ninguna migración ni quedó la cuenta de custodia.
 - No se probó un inicio de sesión real del cliente WoW con el personaje dentro de la custodia, ni la caché del mundo tras un relevo de cuenta. Debe hacerse en staging con worldserver real.
 - Es una simulación transaccional de las operaciones, no el procedimiento definitivo. La implementación debe incluir idempotencia, auditoría, asientos del mercado y recuperación de fallos.
 - Antes de listar un personaje habrá que definir y validar correo/subastas pendientes, hermandad, equipos de arena, nombre, incapacidades y demás estados. La transferencia de identidad entre cuentas de AzerothCore tiene efectos que un simple `UPDATE` no cubre para todos esos casos.
