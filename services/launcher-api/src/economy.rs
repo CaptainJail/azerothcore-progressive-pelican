@@ -164,7 +164,7 @@ pub(crate) async fn overview(
         ApiError::internal("No se pudo consultar la cartera FOC.")
     })?;
     let operation_rows = sqlx::query_as::<_, OperationRow>(
-        "SELECT CAST(id AS SIGNED) AS id, CAST(character_guid AS SIGNED) AS character_guid, kind, CAST(amount_foc AS SIGNED) AS amount_foc, CAST(amount_copper AS SIGNED) AS amount_copper, status, error, CAST(UNIX_TIMESTAMP(created_at) AS SIGNED) AS created_at, CAST(UNIX_TIMESTAMP(processed_at) AS SIGNED) AS processed_at FROM economy_operations WHERE account_id = ? ORDER BY id DESC LIMIT 15",
+        "SELECT CAST(id AS SIGNED) AS id, CAST(character_guid AS SIGNED) AS character_guid, CAST(target_guid AS SIGNED) AS target_guid, CAST(item_guid AS SIGNED) AS item_guid, kind, CAST(amount_foc AS SIGNED) AS amount_foc, CAST(amount_copper AS SIGNED) AS amount_copper, CAST(fee_copper AS SIGNED) AS fee_copper, status, error, CAST(UNIX_TIMESTAMP(created_at) AS SIGNED) AS created_at, CAST(UNIX_TIMESTAMP(processed_at) AS SIGNED) AS processed_at FROM economy_operations WHERE account_id = ? ORDER BY id DESC LIMIT 15",
     )
     .bind(account.id)
     .fetch_all(pool)
