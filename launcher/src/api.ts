@@ -62,31 +62,52 @@ function messageFrom(error: unknown): string {
   return "No se pudo completar la operación.";
 }
 
+class LauncherApiError extends Error {
+  status: number | null;
+  constructor(message: string, status: number | null = null) {
+    super(message);
+    this.name = "LauncherApiError";
+    this.status = status;
+  }
+}
+
 async function parseResponse<T>(response: Response): Promise<T> {
   const text = await response.text();
   let data: unknown = null;
+  let parsed = false;
   if (text) {
     try {
       data = JSON.parse(text);
+      parsed = true;
     } catch {
-      // La API puede devolver HTML si el proxy está mal configurado.
+      // Se informa abajo: un 2xx sin JSON no puede tratarse como éxito.
     }
   }
   if (!response.ok) {
-    const error = data && typeof data === "object" && "error" in data ? String((data as { error: unknown }).error) : "";
-    throw new Error(error || `El servidor respondió ${response.status}.`);
+    const error = parsed && data && typeof data === "object" && "error" in data ? String((data as { error: unknown }).error) : "";
+    throw new LauncherApiError(error || `El servidor respondió ${response.status}.`, response.status);
+  }
+  if (!parsed || data === null) {
+    throw new LauncherApiError("La API devolvió una respuesta no válida. Comprueba el estado de la operación antes de reintentar.");
   }
   return data as T;
 }
 
 async function browserRequest<T>(baseUrl: string, path: string, init?: RequestInit): Promise<T> {
-  let response: Response;
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 25000);
   try {
-    response = await fetch(`${baseUrl}${path}`, init);
-  } catch {
+    const response = await fetch(`${baseUrl}${path}`, { ...init, signal: controller.signal });
+    return await parseResponse<T>(response);
+  } catch (error) {
+    if (error instanceof LauncherApiError) throw error;
+    if (controller.signal.aborted) {
+      throw new LauncherApiError("La API tardó demasiado. La operación puede haberse registrado: actualiza el estado antes de reintentarla.");
+    }
     throw new Error("No se pudo contactar con la API del launcher. Comprueba la URL en Ajustes y que el servicio esté encendido.");
+  } finally {
+    window.clearTimeout(timeout);
   }
-  return parseResponse<T>(response);
 }
 
 async function tauriCall<T>(command: string, args: Record<string, unknown>): Promise<T> {
@@ -189,11 +210,11 @@ export async function getEconomyOverview(baseUrl: string, token: string): Promis
   return browserRequest<EconomyOverview>(baseUrl, "/api/v1/economy/overview", { headers: authHeaders(token) });
 }
 
-export async function exchangeFoc(baseUrl: string, token: string, characterGuid: number, direction: "gold_to_foc" | "foc_to_gold", focAmount: number): Promise<EconomyOperation> {
+export async function exchangeFoc(baseUrl: string, token: string, characterGuid: number, direction: "gold_to_foc" | "foc_to_gold", focAmount: number, expectedCopper: number): Promise<EconomyOperation> {
   return browserRequest<EconomyOperation>(baseUrl, "/api/v1/economy/exchange", {
     method: "POST",
     headers: { ...authHeaders(token), "Content-Type": "application/json" },
-    body: JSON.stringify({ characterGuid, direction, focAmount }),
+    body: JSON.stringify({ characterGuid, direction, focAmount, expectedCopper }),
   });
 }
 
@@ -317,11 +338,11 @@ export async function getShopCatalog(baseUrl: string, token: string, guid: numbe
   return browserRequest<ShopCatalogResponse>(baseUrl, `/api/v1/shop/catalog${query}`, { headers: authHeaders(token) });
 }
 
-export async function createShopOrder(baseUrl: string, token: string, guid: number, sku: string, currency: "gold" | "foc"): Promise<ShopOrder> {
+export async function createShopOrder(baseUrl: string, token: string, guid: number, sku: string, currency: "gold" | "foc", expectedPriceCopper: number, expectedPriceFocCenti: number): Promise<ShopOrder> {
   return browserRequest<ShopOrder>(baseUrl, "/api/v1/shop/orders", {
     method: "POST",
     headers: { ...authHeaders(token), "Content-Type": "application/json" },
-    body: JSON.stringify({ guid, sku, currency }),
+    body: JSON.stringify({ guid, sku, currency, expectedPriceCopper, expectedPriceFocCenti }),
   });
 }
 
@@ -492,6 +513,6 @@ export async function transferItem(baseUrl: string, token: string, characterGuid
   return browserRequest(baseUrl, "/api/v1/economy/items/transfer", { method: "POST", headers: { ...authHeaders(token), "Content-Type": "application/json" }, body: JSON.stringify({ characterGuid, targetName, itemGuid }) });
 }
 
-export async function sendGold(baseUrl: string, token: string, characterGuid: number, targetName: string, amountCopper: number): Promise<{ id: number; status: string; targetName: string; feeCopper: number }> {
-  return browserRequest(baseUrl, "/api/v1/economy/gold/send", { method: "POST", headers: { ...authHeaders(token), "Content-Type": "application/json" }, body: JSON.stringify({ characterGuid, targetName, amountCopper }) });
+export async function sendGold(baseUrl: string, token: string, characterGuid: number, targetName: string, amountCopper: number, expectedFeeCopper: number): Promise<{ id: number; status: string; targetName: string; feeCopper: number }> {
+  return browserRequest(baseUrl, "/api/v1/economy/gold/send", { method: "POST", headers: { ...authHeaders(token), "Content-Type": "application/json" }, body: JSON.stringify({ characterGuid, targetName, amountCopper, expectedFeeCopper }) });
 }

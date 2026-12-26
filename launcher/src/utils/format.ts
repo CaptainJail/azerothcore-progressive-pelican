@@ -97,7 +97,9 @@ export function focCentiToInput(centi: number): string {
 
 /** Cobre equivalente a una cantidad en centiFOC según la tasa de cobre por 1 FOC. */
 export function copperForFocCenti(centi: number, copperPerFoc: number, roundUp = true): number {
-  if (!Number.isFinite(centi) || !Number.isFinite(copperPerFoc) || centi <= 0 || copperPerFoc <= 0) return 0;
-  const product = centi * copperPerFoc;
-  return roundUp ? Math.ceil(product / 100) : Math.floor(product / 100);
+  if (!Number.isSafeInteger(centi) || !Number.isSafeInteger(copperPerFoc) || centi <= 0 || copperPerFoc <= 0) return 0;
+  const product = BigInt(centi) * BigInt(copperPerFoc);
+  const copper = roundUp ? (product + 99n) / 100n : product / 100n;
+  if (copper <= 0n || copper > BigInt(Number.MAX_SAFE_INTEGER)) return 0;
+  return Number(copper);
 }

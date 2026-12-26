@@ -63,7 +63,7 @@ const EMPTY_FORM: AdminForm = {
 };
 
 type AdminConfirm =
-  | { kind: "delete"; name: string }
+  | { kind: "delete"; name: string; sku: string }
   | { kind: "cancel"; order: ShopOrder }
   | { kind: "retry"; order: ShopOrder }
   | { kind: "bulk"; enabled: boolean; count: number };
@@ -80,6 +80,12 @@ const ORDER_STATUS_LABEL: Record<string, string> = {
   failed: "Fallido",
 };
 
+function matchesOrderFilter(order: ShopOrder, filter: OrderFilter): boolean {
+  if (filter === "all") return true;
+  if (filter === "pending") return order.status === "pending" || order.status === "processing";
+  return order.status === filter;
+}
+
 function orderStatusLabel(status: string): string {
   return ORDER_STATUS_LABEL[status] ?? status;
 }
@@ -88,7 +94,7 @@ function formFromItem(item: ShopItem): AdminForm {
   const req = item.requirements;
   return {
     editing: true, sku: item.sku, kind: item.kind, name: item.name, description: item.description || "", category: item.category, icon: item.icon,
-    priceGold: (item.priceCopper / 10000).toFixed(2).replace(/\.00$/, ""), allowGold: item.allowGold, allowFoc: item.allowFoc,
+    priceGold: copperToGoldText(item.priceCopper), allowGold: item.allowGold, allowFoc: item.allowFoc,
     refId: String(item.refId), quantity: String(item.quantity),
     enabled: item.enabled, sortOrder: String(item.sortOrder), level: String(req.level), riding: String(req.riding),
     raceMask: String(req.raceMask), classMask: String(req.classMask), profSkill: String(req.profSkill), profRank: String(req.profRank),
@@ -99,6 +105,23 @@ function formFromItem(item: ShopItem): AdminForm {
 function numberOrZero(value: string): number {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? Math.max(0, Math.floor(parsed)) : 0;
+}
+
+/** Convierte oro escrito con hasta 4 decimales a cobre exacto; null si no es válido. */
+function goldTextToCopper(raw: string, maxCopper: number): number | null {
+  const normalized = raw.trim().replace(",", ".");
+  if (!/^\d+(\.\d{1,4})?$/.test(normalized)) return null;
+  const [whole, fraction = ""] = normalized.split(".");
+  const copper = Number(whole + fraction.padEnd(4, "0"));
+  return Number.isSafeInteger(copper) && copper >= 0 && copper <= maxCopper ? copper : null;
+}
+
+/** Muestra el cobre sin perder precisión al editar; 1 cobre se ve 0.0001 oro. */
+function copperToGoldText(copper: number): string {
+  const safe = Number.isFinite(copper) ? Math.max(0, Math.round(copper)) : 0;
+  const whole = Math.floor(safe / 10000);
+  const fraction = String(safe % 10000).padStart(4, "0").replace(/0+$/, "");
+  return fraction ? `${whole}.${fraction}` : String(whole);
 }
 
 function formatDate(value: string | null): string {
@@ -228,7 +251,7 @@ export function AdminSection({ apiUrl, token, permissions, permissionsLoading = 
       const result = await adminUnlock(apiUrl, token, password, totp.trim());
       setLockReason(null);
       setAdminToken(result.adminToken);
-      setAdminExpiresAt(Date.now() + 15 * 60 * 1000);
+      setAdminExpiresAt(result.expiresAt * 1000);
       setPassword("");
       setEnrollmentCode("");
       setTotp("");
@@ -313,13 +336,13 @@ export function AdminSection({ apiUrl, token, permissions, permissionsLoading = 
   }
 
   async function handleSave() {
-    if (!form || !adminToken) return;
+    if (!form || !adminToken || saving) return;
     setFormError(null); setFormMessage(null);
     const sku = form.sku.trim().toLowerCase();
     if (!/^[a-z0-9_-]{3,64}$/.test(sku)) { setFormError("El SKU debe tener 3–64 caracteres: minúsculas, números, guion o guion bajo."); return; }
     if (form.name.trim().length < 2) { setFormError("Escribe un nombre para el producto."); return; }
-    const priceCopper = Math.round(Number(form.priceGold) * 10000);
-    if (!form.priceGold.trim() || !Number.isFinite(priceCopper) || priceCopper < 0) { setFormError("El precio en oro no es válido."); return; }
+    const priceCopper = goldTextToCopper(form.priceGold, 4_000_000_000);
+    if (priceCopper === null) { setFormError("El precio en oro no es válido: usa como máximo 4 decimales y hasta 400.000 de oro."); return; }
     if (!form.refId.trim() || !Number.isInteger(Number(form.refId)) || Number(form.refId) < 1) { setFormError("Indica el ID de hechizo (montura) o de item (correo)."); return; }
     if (!form.allowGold && !form.allowFoc) { setFormError("Selecciona al menos una moneda de pago: oro, FOC o ambas."); return; }
     if (form.kind !== "mount") {
@@ -350,12 +373,12 @@ export function AdminSection({ apiUrl, token, permissions, permissionsLoading = 
     }
   }
 
-  async function handleDelete() {
+  async function handleDelete(targetSku?: string) {
     if (!form || !adminToken || saving) return;
     setFormError(null);
     setSaving(true);
     try {
-      const result = await adminDeleteCatalogItem(apiUrl, token, adminToken, form.sku);
+      const result = await adminDeleteCatalogItem(apiUrl, token, adminToken, targetSku ?? form.sku);
       setForm(null);
       setNotice(result.message);
       await loadAdminData(adminToken);
@@ -428,30 +451,56 @@ export function AdminSection({ apiUrl, token, permissions, permissionsLoading = 
   }
 
   async function handleSaveEconomy() {
-    if (!adminToken || !economySettings) return;
+    if (!adminToken || !economySettings || economyBusy) return;
     const minCenti = focInputToCenti(economyMinFoc);
     const maxCenti = focInputToCenti(economyMaxFoc);
-    if (minCenti === null || minCenti <= 0 || maxCenti === null || maxCenti < minCenti) {
+    if (minCenti === null || minCenti <= 0 || maxCenti === null || maxCenti < minCenti || maxCenti > 100_000_000_000) {
       setError("Los límites FOC no son válidos: usa hasta dos decimales, un mínimo mayor que cero y un máximo no inferior al mínimo.");
+      return;
+    }
+    const buyRateCopper = goldTextToCopper(economyBuyGold, 1_000_000_000_000);
+    const sellRateCopper = goldTextToCopper(economySellGold, 1_000_000_000_000);
+    const transferFeeCopper = goldTextToCopper(economyTransferFeeGold, 1_000_000_000);
+    const sendFeeCopper = goldTextToCopper(economyGoldSendFeeGold, 1_000_000_000);
+    if (buyRateCopper === null || buyRateCopper <= 0 || sellRateCopper === null || sellRateCopper <= 0 || sellRateCopper > buyRateCopper) {
+      setError("Las tasas de cambio deben ser mayores que cero y la de venta no puede superar la de compra.");
+      return;
+    }
+    if (transferFeeCopper === null || sendFeeCopper === null) {
+      setError("Las comisiones deben ser importes válidos (hasta 4 decimales de oro y 100.000 de oro como máximo).");
+      return;
+    }
+    if (!Number.isInteger(economyVaultCapacity) || economyVaultCapacity < 1 || economyVaultCapacity > 500) {
+      setError("La capacidad del baúl debe ser un entero entre 1 y 500.");
+      return;
+    }
+    if (!economySettings.name.trim() || economySettings.name.trim().length > 12) {
+      setError("El nombre de la moneda debe tener entre 1 y 12 caracteres.");
       return;
     }
     setEconomyBusy(true); setError(null); setNotice(null);
     try {
       const saved = await saveAdminEconomySettings(apiUrl, token, adminToken, {
         enabled: economySettings.enabled,
-        name: economySettings.name,
-        buyRateCopper: Math.round(Number(economyBuyGold) * 10000),
-        sellRateCopper: Math.round(Number(economySellGold) * 10000),
+        name: economySettings.name.trim(),
+        buyRateCopper,
+        sellRateCopper,
         minFoc: minCenti / 100,
         maxFocPerOp: maxCenti / 100,
-        vaultCapacity: Math.max(1, Math.floor(Number(economyVaultCapacity) || 40)),
-        itemTransferFeeCopper: Math.max(0, Math.round(Number(economyTransferFeeGold) * 10000) || 0),
-        goldSendFeeCopper: Math.max(0, Math.round(Number(economyGoldSendFeeGold) * 10000) || 0),
+        vaultCapacity: economyVaultCapacity,
+        itemTransferFeeCopper: transferFeeCopper,
+        goldSendFeeCopper: sendFeeCopper,
       });
       setEconomySettings(saved);
+      setEconomyBuyGold(copperToGoldText(saved.buyRateCopper));
+      setEconomySellGold(copperToGoldText(saved.sellRateCopper));
+      setEconomyVaultCapacity(saved.vaultCapacity);
+      setEconomyTransferFeeGold(copperToGoldText(saved.itemTransferFeeCopper));
+      setEconomyGoldSendFeeGold(copperToGoldText(saved.goldSendFeeCopper));
       setEconomyMinFoc(focCentiToInput(Math.round(saved.minFoc * 100)));
       setEconomyMaxFoc(focCentiToInput(Math.round(saved.maxFocPerOp * 100)));
       setNotice("Ajustes de economía FOC guardados.");
+      await loadAdminData(adminToken);
     } catch (economyError) {
       setError(errorMessage(economyError));
     } finally { setEconomyBusy(false); }
@@ -461,7 +510,7 @@ export function AdminSection({ apiUrl, token, permissions, permissionsLoading = 
     const request = confirmRequest;
     if (!request) return;
     try {
-      if (request.kind === "delete") await handleDelete();
+      if (request.kind === "delete") await handleDelete(request.sku);
       else if (request.kind === "cancel") await handleOrderAction(request.order, "cancel");
       else if (request.kind === "retry") await handleOrderAction(request.order, "retry");
       else await handleBulk(request.enabled);
@@ -507,10 +556,10 @@ export function AdminSection({ apiUrl, token, permissions, permissionsLoading = 
     return !term || item.name.toLowerCase().includes(term) || item.sku.toLowerCase().includes(term) || item.category.toLowerCase().includes(term);
   }), [catalog, search]);
 
-  const visibleOrders = useMemo(() => orders.filter((order) => orderFilter === "all" || order.status === orderFilter), [orders, orderFilter]);
+  const visibleOrders = useMemo(() => orders.filter((order) => matchesOrderFilter(order, orderFilter)), [orders, orderFilter]);
   const catalogFocName = economySettings?.name || "FOC";
-  const previewPriceCopper = form ? Math.round(Number(form.priceGold) * 10000) : 0;
-  const previewFocCenti = form && economySettings && economySettings.buyRateCopper > 0 && Number.isFinite(previewPriceCopper) && previewPriceCopper >= 0
+  const previewPriceCopper = form ? goldTextToCopper(form.priceGold, 4_000_000_000) : null;
+  const previewFocCenti = form && economySettings && previewPriceCopper !== null && economySettings.buyRateCopper > 0
     ? Math.ceil((previewPriceCopper * 100) / economySettings.buyRateCopper)
     : 0;
 
@@ -683,7 +732,7 @@ export function AdminSection({ apiUrl, token, permissions, permissionsLoading = 
                       : form.allowFoc
                         ? `Solo se podrá pagar con ${catalogFocName}: ${formatFoc(previewFocCenti / 100, 2)} ${catalogFocName} (calculado con la tasa de compra).`
                         : form.allowGold
-                          ? `Solo se podrá pagar con oro: ${previewPriceCopper >= 0 ? formatMoney(previewPriceCopper) : "—"}.`
+                          ? `Solo se podrá pagar con oro: ${previewPriceCopper !== null ? formatMoney(previewPriceCopper) : "—"}.`
                           : "Selecciona al menos una moneda de pago."}
                     {form.allowFoc && economySettings && <> Precio en {catalogFocName}: {formatFoc(previewFocCenti / 100, 2)} {catalogFocName}.</>}
                   </small>
@@ -711,7 +760,7 @@ export function AdminSection({ apiUrl, token, permissions, permissionsLoading = 
               <div className="panel-actions">
                 <Button variant="primary" icon={<Save size={16} aria-hidden="true" />} loading={saving} onClick={() => void handleSave()}>{form.editing ? "Guardar cambios" : "Crear producto"}</Button>
                 <Button variant="quiet" onClick={() => setForm(null)}>Cancelar</Button>
-                {form.editing && <Button variant="quiet" className="admin-danger-button" loading={saving} icon={<Trash2 size={16} aria-hidden="true" />} onClick={() => setConfirmRequest({ kind: "delete", name: form.name })}>Eliminar</Button>}
+                {form.editing && <Button variant="quiet" className="admin-danger-button" loading={saving} icon={<Trash2 size={16} aria-hidden="true" />} onClick={() => setConfirmRequest({ kind: "delete", name: form.name, sku: form.sku })}>Eliminar</Button>}
               </div>
             </Panel>
           )}
@@ -721,7 +770,7 @@ export function AdminSection({ apiUrl, token, permissions, permissionsLoading = 
       {tab === "orders" && (
         <Panel className="admin-orders-panel">
           <div className="panel-heading"><div><p className="eyebrow">Auditoría</p><h3>Pedidos</h3></div><ClipboardList size={18} aria-hidden="true" /></div>
-          <div className="admin-order-filters">{ORDER_FILTERS.map((filter) => <button key={filter.value} type="button" aria-pressed={orderFilter === filter.value} className={`shop-chip${orderFilter === filter.value ? " active" : ""}`} onClick={() => setOrderFilter(filter.value)}>{filter.label} ({filter.value === "all" ? orders.length : orders.filter((order) => order.status === filter.value).length})</button>)}</div>
+          <div className="admin-order-filters">{ORDER_FILTERS.map((filter) => <button key={filter.value} type="button" aria-pressed={orderFilter === filter.value} className={`shop-chip${orderFilter === filter.value ? " active" : ""}`} onClick={() => setOrderFilter(filter.value)}>{filter.label} ({orders.filter((order) => matchesOrderFilter(order, filter.value)).length})</button>)}</div>
           {dataLoading && orders.length === 0 ? <div className="inline-state"><LoaderCircle size={18} className="spin" aria-hidden="true" /> Cargando pedidos…</div> : visibleOrders.length === 0 ? <p className="small-muted">No hay pedidos con este filtro.</p> : (
             <div className="admin-orders-table-wrap">
               <table className="admin-orders-table">

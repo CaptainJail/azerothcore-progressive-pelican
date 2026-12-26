@@ -87,13 +87,21 @@ export function EconomySection({ apiUrl, token, selectedCharacter, onRefreshChar
     feeCopper: number;
   } | null>(null);
   const [goldSendError, setGoldSendError] = useState<string | null>(null);
+  const [stale, setStale] = useState(false);
   const previousStatusesRef = useRef<Map<number, string>>(new Map());
+  const requestRef = useRef(0);
+  const inFlightRef = useRef(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (force = false) => {
+    if (inFlightRef.current && !force) return;
+    const requestId = ++requestRef.current;
+    inFlightRef.current = true;
     try {
       const next = await getEconomyOverview(apiUrl, token);
+      if (requestId !== requestRef.current) return;
       setOverview(next);
       setLoadError(null);
+      setStale(false);
       const previous = previousStatusesRef.current;
       const finished: EconomyOperation[] = [];
       const failed: EconomyOperation[] = [];
@@ -111,9 +119,14 @@ export function EconomySection({ apiUrl, token, selectedCharacter, onRefreshChar
         if (failed.length > 0) setActionError(failed.map((operation) => `Operación #${operation.id} rechazada: ${operation.error || "sin detalle"}.`).join(" "));
       }
     } catch (loadFailure) {
+      if (requestId !== requestRef.current) return;
       setLoadError(errorMessage(loadFailure));
+      setStale(true);
     } finally {
-      setLoading(false);
+      if (requestId === requestRef.current) {
+        setLoading(false);
+        inFlightRef.current = false;
+      }
     }
   }, [apiUrl, token, onRefreshCharacters]);
 
@@ -131,11 +144,14 @@ export function EconomySection({ apiUrl, token, selectedCharacter, onRefreshChar
     setExchangeError(null);
     setPendingGoldSend(null);
     setGoldSendError(null);
+    setStale(false);
+    requestRef.current += 1;
+    inFlightRef.current = false;
   }, [selectedCharacter?.guid]);
 
   async function handleExchange(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selectedCharacter || !overview || busy) return;
+    if (!selectedCharacter || !overview || busy || stale) return;
     const focCenti = focInputToCenti(amount);
     if (focCenti === null || focCenti <= 0) {
       setActionError("Escribe una cantidad válida de FOC con hasta dos decimales (por ejemplo 1.25).");
@@ -165,19 +181,22 @@ export function EconomySection({ apiUrl, token, selectedCharacter, onRefreshChar
   }
 
   async function confirmExchange() {
-    if (!pendingExchange || busy) return;
+    if (!pendingExchange || busy || stale) return;
     setBusy(true); setExchangeError(null); setActionError(null); setNotice(null);
     try {
-      const operation = await exchangeFoc(apiUrl, token, pendingExchange.characterGuid, pendingExchange.direction, pendingExchange.focCenti / 100);
+      const operation = await exchangeFoc(apiUrl, token, pendingExchange.characterGuid, pendingExchange.direction, pendingExchange.focCenti / 100, pendingExchange.copper);
       setNotice(`Operación #${operation.id} enviada. El servidor la procesará en unos segundos.`);
       setAmount("");
       setPendingExchange(null);
-      await load();
+      await load(true);
       window.dispatchEvent(new Event("forja:foc-updated"));
     } catch (exchangeError) {
       const message = errorMessage(exchangeError);
-      setExchangeError(message);
+      setPendingExchange(null);
+      setExchangeError(null);
       setActionError(message);
+      window.dispatchEvent(new Event("forja:foc-updated"));
+      await load(true);
     } finally {
       setBusy(false);
     }
@@ -185,14 +204,14 @@ export function EconomySection({ apiUrl, token, selectedCharacter, onRefreshChar
 
   function handleSendGold(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selectedCharacter || !overview || sendingGold) return;
+    if (!selectedCharacter || !overview || sendingGold || stale) return;
     if (!goldTarget.trim()) {
       setActionError("Escribe el personaje destinatario.");
       return;
     }
     const copper = Math.round(Number(goldAmount) * 10000);
-    if (!goldAmount.trim() || !Number.isFinite(copper) || copper <= 0) {
-      setActionError("Escribe una cantidad de oro válida.");
+    if (!goldAmount.trim() || !Number.isFinite(copper) || !Number.isSafeInteger(copper) || copper <= 0 || copper > 2_000_000_000) {
+      setActionError("Escribe una cantidad de oro válida (máximo 200.000 de oro).");
       return;
     }
     setActionError(null); setNotice(null); setGoldSendError(null);
@@ -206,18 +225,20 @@ export function EconomySection({ apiUrl, token, selectedCharacter, onRefreshChar
   }
 
   async function confirmSendGold() {
-    if (!pendingGoldSend || sendingGold) return;
+    if (!pendingGoldSend || sendingGold || stale) return;
     setSendingGold(true); setGoldSendError(null); setActionError(null); setNotice(null);
     try {
-      const result = await sendGold(apiUrl, token, pendingGoldSend.characterGuid, pendingGoldSend.targetName, pendingGoldSend.amountCopper);
+      const result = await sendGold(apiUrl, token, pendingGoldSend.characterGuid, pendingGoldSend.targetName, pendingGoldSend.amountCopper, pendingGoldSend.feeCopper);
       setNotice(`Envío #${result.id} a ${result.targetName} preparado. Comisión: ${formatMoney(result.feeCopper)}. Llegará por correo del juego.`);
       setGoldTarget(""); setGoldAmount("");
       setPendingGoldSend(null);
-      await load();
+      await load(true);
     } catch (sendError) {
       const message = errorMessage(sendError);
-      setGoldSendError(message);
+      setPendingGoldSend(null);
+      setGoldSendError(null);
       setActionError(message);
+      await load(true);
     } finally { setSendingGold(false); }
   }
 
@@ -233,7 +254,8 @@ export function EconomySection({ apiUrl, token, selectedCharacter, onRefreshChar
   const sellYield = validQuantity && settings ? copperForFocCenti(amountCenti, settings.sellRateCopper, false) : 0;
   const iconUrl = economyIconUrl(apiUrl, overview?.iconUrl ?? null);
   const goldCopper = Math.round(Number(goldAmount) * 10000);
-  const validGoldSend = Boolean(goldTarget.trim()) && Boolean(goldAmount.trim()) && Number.isFinite(goldCopper) && goldCopper > 0;
+  const validGoldSend = Boolean(goldTarget.trim()) && Boolean(goldAmount.trim()) && Number.isFinite(goldCopper) && Number.isSafeInteger(goldCopper) && goldCopper > 0 && goldCopper <= 2_000_000_000;
+  const unavailable = busy || sendingGold || stale;
 
   return (
     <div className="section-stack economy-stack">
@@ -241,6 +263,7 @@ export function EconomySection({ apiUrl, token, selectedCharacter, onRefreshChar
 
       {loading && !overview && <div className="inline-state"><LoaderCircle size={18} className="spin" aria-hidden="true" /> Cargando cartera FOC…</div>}
       {loadError && <div className="form-error" role="alert"><AlertTriangle size={17} aria-hidden="true" /><span>{loadError}</span></div>}
+      {stale && overview && <p className="form-hint form-hint-warn">Los datos mostrados pueden estar desactualizados. Los cambios quedan deshabilitados hasta recuperar la conexión con la API.</p>}
       {actionError && <div className="form-error" role="alert"><AlertTriangle size={17} aria-hidden="true" /><span>{actionError}</span></div>}
       {notice && <div className="form-notice" role="status"><Check size={17} aria-hidden="true" /><span>{notice}</span></div>}
 
@@ -290,7 +313,7 @@ export function EconomySection({ apiUrl, token, selectedCharacter, onRefreshChar
                   <label className="field-label" htmlFor="economy-amount">Cantidad de FOC</label>
                   <div className="economy-amount-row">
                     <FocCoin iconUrl={iconUrl} size={26} />
-                    <input id="economy-amount" type="number" inputMode="decimal" min={settings.minFoc} max={settings.maxFocPerOp} step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="0.00" disabled={busy} />
+                    <input id="economy-amount" type="number" inputMode="decimal" min={settings.minFoc} max={settings.maxFocPerOp} step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="0.00" disabled={unavailable} />
                     <span>{settings.name}</span>
                   </div>
                   {validQuantity && (
@@ -300,7 +323,7 @@ export function EconomySection({ apiUrl, token, selectedCharacter, onRefreshChar
                         : <>Recibirás <strong>{formatMoney(sellYield)}</strong> en {selectedCharacter.name}.</>}
                     </p>
                   )}
-                  <Button type="submit" variant="primary" loading={busy} icon={<ArrowDownUp size={16} aria-hidden="true" />} disabled={!withinLimits || busy || (direction === "gold_to_foc" ? buyCost <= 0 : sellYield <= 0)}>Cambiar</Button>
+                  <Button type="submit" variant="primary" loading={busy} icon={<ArrowDownUp size={16} aria-hidden="true" />} disabled={!withinLimits || unavailable || (direction === "gold_to_foc" ? buyCost <= 0 : sellYield <= 0)}>Cambiar</Button>
                   <p className="form-hint">El {settings.name} admite hasta dos decimales. El servidor procesa la operación en el juego y comprueba el oro real del personaje antes de completarla.</p>
                 </form>
               )}
@@ -319,7 +342,7 @@ export function EconomySection({ apiUrl, token, selectedCharacter, onRefreshChar
                     <label className="admin-field"><span>Personaje destinatario</span><input value={goldTarget} onChange={(event) => setGoldTarget(event.target.value)} placeholder="Nombre exacto" maxLength={64} /></label>
                     <label className="admin-field"><span>Oro a enviar</span><input type="number" min="0.0001" step="0.0001" value={goldAmount} onChange={(event) => setGoldAmount(event.target.value)} placeholder="0" /></label>
                   </div>
-                  <div className="panel-actions"><Button type="submit" variant="primary" loading={sendingGold} disabled={!validGoldSend}>Enviar oro por correo</Button></div>
+                  <div className="panel-actions"><Button type="submit" variant="primary" loading={sendingGold} disabled={!validGoldSend || unavailable}>Enviar oro por correo</Button></div>
                 </form>
               )}
             </div>
@@ -366,6 +389,7 @@ export function EconomySection({ apiUrl, token, selectedCharacter, onRefreshChar
         cancelLabel="Volver"
         busy={busy}
         error={exchangeError}
+        confirmDisabled={stale}
         onCancel={() => {
           if (busy) return;
           setPendingExchange(null);
@@ -409,6 +433,7 @@ export function EconomySection({ apiUrl, token, selectedCharacter, onRefreshChar
         cancelLabel="Volver"
         busy={sendingGold}
         error={goldSendError}
+        confirmDisabled={stale}
         onCancel={() => {
           if (sendingGold) return;
           setPendingGoldSend(null);

@@ -74,6 +74,11 @@ export function ConfirmDialog({
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
       const active = document.activeElement;
+      if (focusable.length === 0) {
+        event.preventDefault();
+        dialogRef.current?.focus();
+        return;
+      }
       if (event.shiftKey && (active === first || !root.contains(active))) {
         event.preventDefault();
         last.focus();
@@ -94,6 +99,10 @@ export function ConfirmDialog({
     };
   }, [open]);
 
+  useEffect(() => {
+    if (open && busy) dialogRef.current?.focus();
+  }, [open, busy]);
+
   if (!open) return null;
 
   return createPortal(
@@ -107,6 +116,7 @@ export function ConfirmDialog({
       <div
         ref={dialogRef}
         className={`confirm-dialog confirm-tone-${tone}`}
+        tabIndex={-1}
         role="alertdialog"
         aria-modal="true"
         aria-labelledby={titleId}

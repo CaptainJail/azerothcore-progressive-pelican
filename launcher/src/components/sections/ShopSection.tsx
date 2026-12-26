@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, History, LoaderCircle, RefreshCw, Search, ShoppingBag, UserRound } from "lucide-react";
 import type { CharacterSummary, FocWallet, ShopCatalogResponse, ShopItem, ShopOrder } from "../../types";
 import { createShopOrder, getShopCatalog, getShopOrder, listShopOrders } from "../../api";
@@ -46,8 +46,11 @@ export function ShopSection({ apiUrl, token, gamePath, selectedCharacter, focWal
   const [purchaseItem, setPurchaseItem] = useState<ShopItem | null>(null);
   const [purchaseBusy, setPurchaseBusy] = useState(false);
   const [purchaseError, setPurchaseError] = useState<string | null>(null);
+  const loadRequestRef = useRef(0);
+  const purchaseInFlightRef = useRef(false);
 
   const load = useCallback(async () => {
+    const requestId = ++loadRequestRef.current;
     setLoading(true);
     setError(null);
     try {
@@ -56,16 +59,22 @@ export function ShopSection({ apiUrl, token, gamePath, selectedCharacter, focWal
         getShopCatalog(apiUrl, token, guid),
         listShopOrders(apiUrl, token, guid),
       ]);
+      if (requestId !== loadRequestRef.current) return;
       setCatalog(nextCatalog);
       setHistory(nextHistory);
     } catch (loadError) {
+      if (requestId !== loadRequestRef.current) return;
       setError(errorMessage(loadError));
     } finally {
-      setLoading(false);
+      if (requestId === loadRequestRef.current) setLoading(false);
     }
   }, [apiUrl, token, selectedCharacter?.guid]);
 
   useEffect(() => {
+    loadRequestRef.current += 1;
+    setCatalog(null);
+    setHistory([]);
+    setError(null);
     setCategory("Todas");
     setOrderMessage(null);
     setSelectedSku(null);
@@ -73,6 +82,7 @@ export function ShopSection({ apiUrl, token, gamePath, selectedCharacter, focWal
     setPurchaseItem(null);
     setPurchaseError(null);
     void load();
+    return () => { loadRequestRef.current += 1; };
   }, [load]);
 
   const items = catalog?.items ?? [];
@@ -89,11 +99,11 @@ export function ShopSection({ apiUrl, token, gamePath, selectedCharacter, focWal
   const currentPage = Math.min(page, totalPages);
   const pagedItems = visibleItems.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const selectedItem: ShopItem | null = pagedItems.find((item) => item.sku === selectedSku) ?? pagedItems[0] ?? null;
-  const storeReady = catalog?.shopEnabled !== false && catalog?.bridgeOnline !== false;
+  const storeReady = !error && catalog?.shopEnabled !== false && catalog?.bridgeOnline !== false;
   const focName = catalog?.focName || focWallet?.name || "FOC";
 
   function openPurchaseDialog() {
-    if (!selectedCharacter || !selectedItem || selectedItem.owned || purchaseBusy || !selectedItem.available || !storeReady) return;
+    if (!selectedCharacter || !selectedItem || selectedItem.owned || purchaseBusy || purchaseInFlightRef.current || !selectedItem.available || !storeReady) return;
     setOrderMessage(null);
     setPurchaseError(null);
     setPurchaseItem(selectedItem);
@@ -108,17 +118,24 @@ export function ShopSection({ apiUrl, token, gamePath, selectedCharacter, focWal
 
   async function handleBuy(currency: "gold" | "foc") {
     const target = purchaseItem;
-    if (!selectedCharacter || !target || target.owned || purchaseBusy || !target.available || !storeReady) return;
+    const character = selectedCharacter;
+    if (!character || !target || target.owned || purchaseBusy || purchaseInFlightRef.current || !target.available || !storeReady) return;
+    purchaseInFlightRef.current = true;
     setPurchaseBusy(true);
     setPurchaseError(null);
     setOrderMessage({ kind: "pending", text: "El servidor está procesando tu compra…" });
     try {
-      const created = await createShopOrder(apiUrl, token, selectedCharacter.guid, target.sku, currency);
+      const created = await createShopOrder(apiUrl, token, character.guid, target.sku, currency, target.priceCopper, Math.round(target.priceFoc * 100));
       setLastOrderId(created.id);
       window.dispatchEvent(new Event("forja:foc-updated"));
-      for (let attempt = 0; attempt < 22; attempt += 1) {
-        await sleep(650);
-        const current = await getShopOrder(apiUrl, token, created.id);
+      let current: ShopOrder | null = null;
+      for (let attempt = 0; attempt < 40; attempt += 1) {
+        await sleep(750);
+        try {
+          current = await getShopOrder(apiUrl, token, created.id);
+        } catch {
+          continue;
+        }
         if (current.status === "completed") {
           setOrderMessage({
             kind: "success",
@@ -128,8 +145,7 @@ export function ShopSection({ apiUrl, token, gamePath, selectedCharacter, focWal
           setPurchaseError(null);
           window.dispatchEvent(new Event("forja:foc-updated"));
           await Promise.all([load(), Promise.resolve(onRefreshCharacters())]);
-          setPurchaseBusy(false);
-          return;
+          break;
         }
         if (current.status === "failed") {
           const failure = current.error || "El servidor rechazó la compra.";
@@ -137,19 +153,29 @@ export function ShopSection({ apiUrl, token, gamePath, selectedCharacter, focWal
           setPurchaseError(failure);
           window.dispatchEvent(new Event("forja:foc-updated"));
           await Promise.all([load(), Promise.resolve(onRefreshCharacters())]);
-          setPurchaseBusy(false);
-          return;
+          await Promise.all([load(), Promise.resolve(onRefreshCharacters())]);
+          break;
         }
+        current = null;
       }
-      setOrderMessage({ kind: "error", text: `La compra sigue pendiente (pedido #${created.id}). Actualiza en unos segundos.` });
-      setPurchaseItem(null);
-      window.dispatchEvent(new Event("forja:foc-updated"));
-      await load();
+      if (current === null) {
+        setOrderMessage({ kind: "pending", text: `El pedido #${created.id} sigue en proceso o no se pudo consultar su estado. Revisa el historial antes de volver a comprar.` });
+        setPurchaseItem(null);
+        setPurchaseError(null);
+        window.dispatchEvent(new Event("forja:foc-updated"));
+        await Promise.all([load(), Promise.resolve(onRefreshCharacters())]);
+      }
     } catch (buyError) {
       const failure = errorMessage(buyError);
       setOrderMessage({ kind: "error", text: failure });
-      setPurchaseError(failure);
+      // El POST pudo commitear aunque la respuesta se perdiera: cerramos el intento
+      // y reconciliamos con el servidor; nunca dejamos el mismo botón listo para duplicar.
+      setPurchaseItem(null);
+      setPurchaseError(null);
+      window.dispatchEvent(new Event("forja:foc-updated"));
+      await Promise.all([load(), Promise.resolve(onRefreshCharacters())]);
     } finally {
+      purchaseInFlightRef.current = false;
       setPurchaseBusy(false);
     }
   }
