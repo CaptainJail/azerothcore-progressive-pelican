@@ -170,7 +170,8 @@ async fn enqueue_at(
     }
     let auction = sqlx::query(
         "SELECT CAST(houseid AS UNSIGNED) AS house_id, CAST(itemowner AS UNSIGNED) AS owner_guid, \
-         CAST(lastbid AS UNSIGNED) AS last_bid, CAST(buyoutprice AS UNSIGNED) AS buyout \
+         CAST(lastbid AS UNSIGNED) AS last_bid, CAST(startbid AS UNSIGNED) AS start_bid, \
+         CAST(buyoutprice AS UNSIGNED) AS buyout \
          FROM auctionhouse WHERE id = ? LIMIT 1",
     )
     .bind(auction_id)
@@ -184,10 +185,13 @@ async fn enqueue_at(
     let owner_guid: u32 = auction.get("owner_guid");
     let house_id: u64 = auction.get("house_id");
     let last_bid: u64 = auction.get("last_bid");
+    let start_bid: u64 = auction.get("start_bid");
     let buyout: u64 = auction.get("buyout");
     // Comprobación temprana solo para UX. El módulo vuelve a validar contra el
     // estado en memoria, que es la autoridad y puede ir por delante de MySQL.
-    if body.expected_current_bid != last_bid || body.expected_buyout != buyout {
+    // En una subasta sin pujas el catálogo muestra startbid como puja actual.
+    let displayed_current_bid = last_bid.max(start_bid);
+    if body.expected_current_bid != displayed_current_bid || body.expected_buyout != buyout {
         return Err(ApiError::conflict(
             "El precio de la subasta cambió. Actualiza el catálogo antes de continuar.",
         ));

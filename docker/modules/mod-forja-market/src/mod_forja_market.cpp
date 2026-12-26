@@ -280,7 +280,9 @@ void ProcessCommand(MarketCommand const& cmd)
         FailCommand(cmd.id, "CANNOT_BID_OWN_AUCTION", "No puedes pujar por subastas de otro personaje de tu cuenta.");
         return;
     }
-    if (cmd.expectedBid != auction->bid || cmd.expectedBuyout != auction->buyout)
+    // The read model shows startbid while there are no bids; native bid is 0.
+    uint64 const displayedBid = auction->bid ? auction->bid : auction->startbid;
+    if (cmd.expectedBid != displayedBid || cmd.expectedBuyout != auction->buyout)
     {
         FailCommand(cmd.id, "STALE_AUCTION", "La subasta cambio; actualiza el catalogo antes de volver a intentarlo.");
         return;
