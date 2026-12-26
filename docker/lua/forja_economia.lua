@@ -6,6 +6,8 @@
 local PREFIX = "[ForjaEconomia]"
 local POLL_MS = 1000
 local BATCH = 8
+local MAX_CHARACTER_MONEY = 2147483646
+local MAX_WALLET_CENTI = 9000000000000000
 
 local function log(message)
     print(PREFIX .. " " .. tostring(message))
@@ -40,9 +42,9 @@ local function getText(row, index)
 end
 
 local function sqlText(value)
-    local text = tostring(value or ""):gsub("[\r\n]+", " ")
+    local text = tostring(value or ""):gsub("[\r\n]+", " "):gsub("\\", "\\\\"):gsub("'", "''")
     if #text > 220 then text = text:sub(1, 220) end
-    return text:gsub("'", "''")
+    return text
 end
 
 local function findOnlinePlayer(guid)
@@ -54,28 +56,48 @@ local function findOnlinePlayer(guid)
     return nil
 end
 
+local function claimOperation(id)
+    CharDBQuery(string.format(
+        "UPDATE economy_operations SET status='processing' WHERE id=%d AND status='pending'", id))
+    local row = CharDBQuery(string.format("SELECT status FROM economy_operations WHERE id=%d LIMIT 1", id))
+    return row ~= nil and getText(row, 0) == "processing"
+end
+
 local function completeOperation(id)
-    return CharDBQuery(string.format(
-        "UPDATE economy_operations SET status='completed', error=NULL, processed_at=NOW() WHERE id=%d AND status='pending'", id))
+    CharDBQuery(string.format(
+        "UPDATE economy_operations SET status='completed', error=NULL, processed_at=NOW() WHERE id=%d AND status='processing'", id))
 end
 
 local function failOperation(id, message)
     CharDBQuery(string.format(
-        "UPDATE economy_operations SET status='failed', error='%s', processed_at=NOW() WHERE id=%d AND status='pending'",
+        "UPDATE economy_operations SET status='failed', error='%s', processed_at=NOW() WHERE id=%d AND status='processing'",
         sqlText(message), id))
     log("Operación #" .. id .. " falló: " .. tostring(message))
 end
 
-local function refundReserved(accountId, amount)
-    CharDBQuery(string.format(
-        "UPDATE economy_wallets SET foc_reserved_centi = foc_reserved_centi - %d, foc_balance_centi = foc_balance_centi + %d WHERE account_id = %d AND foc_reserved_centi >= %d",
-        amount, amount, accountId, amount))
+local function characterMoneyRow(guid)
+    local row = CharDBQuery(string.format("SELECT CAST(money AS CHAR) AS coins FROM characters WHERE guid=%d LIMIT 1", guid))
+    if not row then return nil end
+    local money = tonumber(getText(row, 0))
+    if money == nil then return nil end
+    return math.floor(money)
 end
 
 local function characterMoney(guid)
-    local row = CharDBQuery(string.format("SELECT CAST(money AS CHAR) AS coins FROM characters WHERE guid=%d LIMIT 1", guid))
+    local value = characterMoneyRow(guid)
+    return value == nil and -1 or value
+end
+
+-- Total de cartera = disponible + reservado. Las reservas/liberaciones de la API
+-- conservan el total, así que sirve para verificar capturas concurrentes.
+local function walletTotals(accountId)
+    local row = CharDBQuery(string.format(
+        "SELECT CAST(foc_balance_centi AS CHAR) AS balance, CAST(foc_reserved_centi AS CHAR) AS reserved FROM economy_wallets WHERE account_id=%d LIMIT 1", accountId))
     if not row then return nil end
-    return math.floor(tonumber(getText(row, 0)) or -1)
+    local balance, reserved = tonumber(getText(row, 0)), tonumber(getText(row, 1))
+    if balance == nil or reserved == nil then return nil end
+    balance, reserved = math.floor(balance), math.floor(reserved)
+    return { balance = balance, reserved = reserved, total = balance + reserved }
 end
 
 local function characterInfo(guid)
@@ -89,13 +111,37 @@ local function characterInfo(guid)
 end
 
 local function addGold(guid, player, copper)
+    if copper < 0 then return false end
+    if copper == 0 then return true end
     if player then
+        local before = asInt(player:GetCoinage())
+        if before > MAX_CHARACTER_MONEY - copper then return false end
         player:ModifyMoney(copper)
-        return true
+        return asInt(player:GetCoinage()) == before + copper
     end
-    CharDBQuery(string.format("UPDATE characters SET money = money + %d WHERE guid=%d", copper, guid))
-    local after = characterMoney(guid)
-    return after ~= nil and after >= copper
+    local before = characterMoneyRow(guid)
+    if not before or before > MAX_CHARACTER_MONEY - copper then return false end
+    CharDBQuery(string.format(
+        "UPDATE characters SET money = money + %d WHERE guid=%d AND money = %d", copper, guid, before))
+    local after = characterMoneyRow(guid)
+    return after ~= nil and after == before + copper
+end
+
+local function deductGold(guid, player, copper)
+    if copper < 0 then return false end
+    if copper == 0 then return true end
+    if player then
+        local before = asInt(player:GetCoinage())
+        if before < copper then return false end
+        player:ModifyMoney(-copper)
+        return asInt(player:GetCoinage()) == before - copper
+    end
+    local before = characterMoneyRow(guid)
+    if not before or before < copper then return false end
+    CharDBQuery(string.format(
+        "UPDATE characters SET money = money - %d WHERE guid=%d AND money = %d", copper, guid, before))
+    local after = characterMoneyRow(guid)
+    return after ~= nil and after == before - copper
 end
 
 local function processGoldToFoc(id, accountId, guid, copper, foc)
@@ -104,40 +150,39 @@ local function processGoldToFoc(id, accountId, guid, copper, foc)
     local character = characterInfo(guid)
     if not character then return failOperation(id, "El personaje ya no existe.") end
     if character.accountId ~= accountId then return failOperation(id, "El personaje no pertenece a la cuenta.") end
-    if character.money < copper then return failOperation(id, "No tienes oro suficiente.") end
-    local deducted, credited = false, false
-    local success, err = pcall(function()
-        if character.player then
-            character.player:ModifyMoney(-copper)
-            if asInt(character.player:GetCoinage()) > character.money - copper then
-                error("No se pudo descontar el oro del personaje.")
-            end
-        else
-            CharDBQuery(string.format("UPDATE characters SET money = money - %d WHERE guid=%d AND money >= %d", copper, guid, copper))
-            local after = characterMoney(guid)
-            if after == nil or after > character.money - copper then
-                error("No se pudo descontar el oro del personaje.")
-            end
+    if copper > MAX_CHARACTER_MONEY then return failOperation(id, "El importe de oro supera el máximo del juego.") end
+    if not deductGold(guid, character.player, copper) then
+        return failOperation(id, "No tienes oro suficiente o no se pudo descontar el oro.")
+    end
+    local function refundGold(reason)
+        if not addGold(guid, character.player, copper) then
+            log("CRÍTICO: operación #" .. id .. " descontó oro y no pudo devolverlo: " .. tostring(reason))
         end
-        deducted = true
+    end
+    local before = walletTotals(accountId) or { balance = 0, reserved = 0, total = 0 }
+    if before.total > MAX_WALLET_CENTI - foc then
+        refundGold("cartera llena")
+        return failOperation(id, "La cartera FOC alcanzó el máximo permitido.")
+    end
+    -- Asiento primero (clave única por tipo+operación), luego crédito verificado.
+    CharDBQuery(string.format(
+        "INSERT INTO economy_ledger (account_id, character_guid, kind, foc_delta_centi, gold_delta, ref_id) VALUES (%d, %d, 'exchange_gold_to_foc', %d, -%d, %d)",
+        accountId, guid, foc, copper, id))
+    local ledger = CharDBQuery(string.format(
+        "SELECT id FROM economy_ledger WHERE kind='exchange_gold_to_foc' AND ref_id=%d LIMIT 1", id))
+    if not ledger then
+        refundGold("no se pudo registrar el libro")
+        return failOperation(id, "No se pudo registrar el intercambio en el libro mayor; se devolvió el oro.")
+    end
+    CharDBQuery(string.format(
+        "INSERT INTO economy_wallets (account_id, foc_balance_centi, foc_reserved_centi) VALUES (%d, %d, 0) " ..
+        "ON DUPLICATE KEY UPDATE foc_balance_centi = foc_balance_centi + %d", accountId, foc, foc))
+    local after = walletTotals(accountId)
+    if after == nil or after.total ~= before.total + foc then
         CharDBQuery(string.format(
-            "INSERT INTO economy_wallets (account_id, foc_balance_centi, foc_reserved_centi) VALUES (%d, %d, 0) " ..
-            "ON DUPLICATE KEY UPDATE foc_balance_centi = foc_balance_centi + %d", accountId, foc, foc))
-        local wallet = CharDBQuery(string.format("SELECT CAST(foc_balance_centi AS CHAR) AS balance FROM economy_wallets WHERE account_id=%d LIMIT 1", accountId))
-        if not wallet or math.floor(tonumber(getText(wallet, 0)) or 0) < foc then
-            error("No se pudo acreditar la cartera FOC.")
-        end
-        credited = true
-        CharDBQuery(string.format(
-            "INSERT INTO economy_ledger (account_id, character_guid, kind, foc_delta_centi, gold_delta, ref_id) VALUES (%d, %d, 'exchange_gold_to_foc', %d, -%d, %d)",
-            accountId, guid, foc, copper, id))
-    end)
-    if not success then
-        if credited then
-            CharDBQuery(string.format("UPDATE economy_wallets SET foc_balance_centi = foc_balance_centi - %d WHERE account_id=%d AND foc_balance_centi >= %d", foc, accountId, foc))
-        end
-        if deducted then addGold(guid, character.player, copper) end
-        return failOperation(id, "Error interno al comprar FOC: " .. tostring(err))
+            "DELETE FROM economy_ledger WHERE kind='exchange_gold_to_foc' AND ref_id=%d", id))
+        refundGold("no se pudo acreditar la cartera")
+        return failOperation(id, "No se pudo acreditar la cartera FOC; se devolvió el oro.")
     end
     completeOperation(id)
     log(string.format("Oro→FOC op #%d: -%d cobre, +%s FOC (cuenta %d)", id, copper, formatFoc(foc), accountId))
@@ -146,38 +191,55 @@ end
 local function processFocToGold(id, accountId, guid, copper, foc)
     accountId = asInt(accountId); guid = asInt(guid); copper = asInt(copper); foc = asInt(foc)
     if foc <= 0 or copper <= 0 then return failOperation(id, "Importe de operación inválido.") end
-    local wallet = CharDBQuery(string.format("SELECT CAST(foc_reserved_centi AS CHAR) AS reserved FROM economy_wallets WHERE account_id=%d LIMIT 1", accountId))
-    if not wallet then return failOperation(id, "No se pudo leer la cartera FOC.") end
-    local reservedBefore = math.floor(tonumber(getText(wallet, 0)) or 0)
-    if reservedBefore < foc then
+    if copper > MAX_CHARACTER_MONEY then return failOperation(id, "El importe de oro supera el máximo del juego.") end
+    local character = characterInfo(guid)
+    if not character or character.accountId ~= accountId then
+        return failOperation(id, "El personaje ya no está disponible o no pertenece a la cuenta.")
+    end
+    local before = walletTotals(accountId)
+    if before == nil or before.reserved < foc then
         return failOperation(id, "La reserva de FOC no es suficiente; contacta con administración.")
     end
     CharDBQuery(string.format(
         "UPDATE economy_wallets SET foc_reserved_centi = foc_reserved_centi - %d WHERE account_id = %d AND foc_reserved_centi >= %d",
         foc, accountId, foc))
-    local afterWallet = CharDBQuery(string.format("SELECT CAST(foc_reserved_centi AS CHAR) AS reserved FROM economy_wallets WHERE account_id=%d LIMIT 1", accountId))
-    if not afterWallet or math.floor(tonumber(getText(afterWallet, 0)) or 0) > reservedBefore - foc then
+    local afterConsume = walletTotals(accountId)
+    if afterConsume == nil or afterConsume.total ~= before.total - foc then
         return failOperation(id, "No se pudo consumir la reserva FOC; inténtalo de nuevo.")
     end
-    local character = characterInfo(guid)
-    if not character or character.accountId ~= accountId then
-        refundReserved(accountId, foc)
-        return failOperation(id, "El personaje ya no está disponible; se devolvieron los FOC.")
-    end
-    local success, err = pcall(function()
-        if not addGold(guid, character.player, copper) then
-            error("No se pudo entregar el oro al personaje.")
+    local function refundConsumed(reason)
+        local current = walletTotals(accountId)
+        if current == nil then
+            log("CRÍTICO: operación #" .. id .. " no pudo leer cartera para devolver FOC: " .. tostring(reason))
+            return false
         end
         CharDBQuery(string.format(
-            "INSERT INTO economy_ledger (account_id, character_guid, kind, foc_delta_centi, gold_delta, ref_id) VALUES (%d, %d, 'exchange_foc_to_gold', -%d, %d, %d)",
-            accountId, guid, foc, copper, id))
-    end)
-    if not success then
-        -- Si el oro llegó a entregarse y falló el libro, el personaje conserva el oro; la reserva ya se consumió.
-        if character.player and asInt(character.player:GetCoinage()) >= character.money + copper then
-            refundReserved(accountId, foc)
+            "UPDATE economy_wallets SET foc_balance_centi = foc_balance_centi + %d WHERE account_id = %d",
+            foc, accountId))
+        local restored = walletTotals(accountId)
+        local ok = restored ~= nil and restored.total == current.total + foc
+        if not ok then
+            log("CRÍTICO: operación #" .. id .. " consumió FOC y no pudo devolverlo: " .. tostring(reason))
         end
-        return failOperation(id, "Error interno al vender FOC: " .. tostring(err))
+        return ok
+    end
+    if not addGold(guid, character.player, copper) then
+        local refunded = refundConsumed("no se pudo entregar oro")
+        return failOperation(id, refunded
+            and "No se pudo entregar el oro al personaje. Se devolvieron los FOC."
+            or "No se pudo entregar el oro ni devolver los FOC; contacta con administración.")
+    end
+    CharDBQuery(string.format(
+        "INSERT INTO economy_ledger (account_id, character_guid, kind, foc_delta_centi, gold_delta, ref_id) VALUES (%d, %d, 'exchange_foc_to_gold', -%d, %d, %d)",
+        accountId, guid, foc, copper, id))
+    local ledger = CharDBQuery(string.format(
+        "SELECT id FROM economy_ledger WHERE kind='exchange_foc_to_gold' AND ref_id=%d LIMIT 1", id))
+    if not ledger then
+        -- El oro ya fue entregado; se reintenta el asiento y se cierra la operación para no duplicar el pago.
+        CharDBQuery(string.format(
+            "INSERT IGNORE INTO economy_ledger (account_id, character_guid, kind, foc_delta_centi, gold_delta, ref_id) VALUES (%d, %d, 'exchange_foc_to_gold', -%d, %d, %d)",
+            accountId, guid, foc, copper, id))
+        log("CRÍTICO: venta FOC op #" .. id .. " entregó oro pero el libro mayor no pudo registrarse.")
     end
     completeOperation(id)
     log(string.format("FOC→Oro op #%d: -%s FOC, +%d cobre (cuenta %d)", id, formatFoc(foc), copper, accountId))
@@ -307,27 +369,23 @@ local function processGoldSend(id, accountId, sourceGuid, targetGuid, amount, fe
     local total = amount + fee
     if source.money < total then return failOperation(id, "No tienes oro suficiente para enviar " .. amount .. " más " .. fee .. " de comisión.") end
     local player = source.player
-    if player then
-        player:ModifyMoney(-total)
-        if asInt(player:GetCoinage()) > source.money - total then
-            return failOperation(id, "No se pudo descontar el oro del personaje.")
-        end
-    else
-        CharDBQuery(string.format("UPDATE characters SET money = money - %d WHERE guid=%d AND money >= %d", total, sourceGuid, total))
-        local after = characterMoney(sourceGuid)
-        if after == nil or after > source.money - total then
-            return failOperation(id, "No se pudo descontar el oro del personaje.")
-        end
+    if not deductGold(sourceGuid, player, total) then
+        return failOperation(id, "No tienes oro suficiente o no se pudo descontar el oro del personaje.")
     end
     local okMail, mailErr = pcall(SendMail, "Oro enviado desde Forge of Azeroth", "Un jugador te ha enviado oro desde el launcher del reino.", targetGuid, sourceGuid, 41, 0, amount, 0)
     if not okMail then
-        addGold(sourceGuid, player, total)
-        return failOperation(id, "No se pudo crear el correo del juego; se devolvió el oro. " .. tostring(mailErr))
+        local refunded = addGold(sourceGuid, player, total)
+        return failOperation(id, refunded
+            and ("No se pudo crear el correo del juego; se devolvió el oro. " .. tostring(mailErr))
+            or ("No se pudo crear el correo ni devolver el oro; contacta con administración. " .. tostring(mailErr)))
     end
     if fee > 0 then
         CharDBQuery(string.format(
-            "INSERT INTO economy_ledger (account_id, character_guid, kind, foc_delta_centi, gold_delta, ref_id) VALUES (%d, %d, 'gold_send_fee', 0, -%d, %d)",
+            "INSERT IGNORE INTO economy_ledger (account_id, character_guid, kind, foc_delta_centi, gold_delta, ref_id) VALUES (%d, %d, 'gold_send_fee', 0, -%d, %d)",
             accountId, sourceGuid, fee, id))
+        if not CharDBQuery(string.format("SELECT id FROM economy_ledger WHERE kind='gold_send_fee' AND ref_id=%d LIMIT 1", id)) then
+            log("CRÍTICO: envío de oro #" .. id .. " entregado sin asiento de comisión.")
+        end
     end
     completeOperation(id)
     log(string.format("Envío de oro: %d cobre de %d a %d (comisión %d)", amount, sourceGuid, targetGuid, fee))
@@ -353,26 +411,28 @@ local function ProcessEconomyOperations()
         }
     until not result:NextRow()
     for _, op in ipairs(operations) do
-        local success, err = pcall(function()
-            if op.kind == "exchange_gold_to_foc" then
-                processGoldToFoc(op.id, op.accountId, op.guid, op.copper, op.foc)
-            elseif op.kind == "exchange_foc_to_gold" then
-                processFocToGold(op.id, op.accountId, op.guid, op.copper, op.foc)
-            elseif op.kind == "vault_deposit" then
-                processVaultDeposit(op.id, op.accountId, op.guid, op.itemGuid)
-            elseif op.kind == "vault_withdraw" then
-                processVaultWithdraw(op.id, op.accountId, op.targetGuid, op.itemGuid)
-            elseif op.kind == "item_transfer" then
-                processItemTransfer(op.id, op.accountId, op.guid, op.targetGuid, op.itemGuid, op.fee)
-            elseif op.kind == "gold_send" then
-                processGoldSend(op.id, op.accountId, op.guid, op.targetGuid, op.copper, op.fee)
-            else
-                failOperation(op.id, "Tipo de operación económica no soportado.")
+        if claimOperation(op.id) then
+            local success, err = pcall(function()
+                if op.kind == "exchange_gold_to_foc" then
+                    processGoldToFoc(op.id, op.accountId, op.guid, op.copper, op.foc)
+                elseif op.kind == "exchange_foc_to_gold" then
+                    processFocToGold(op.id, op.accountId, op.guid, op.copper, op.foc)
+                elseif op.kind == "vault_deposit" then
+                    processVaultDeposit(op.id, op.accountId, op.guid, op.itemGuid)
+                elseif op.kind == "vault_withdraw" then
+                    processVaultWithdraw(op.id, op.accountId, op.targetGuid, op.itemGuid)
+                elseif op.kind == "item_transfer" then
+                    processItemTransfer(op.id, op.accountId, op.guid, op.targetGuid, op.itemGuid, op.fee)
+                elseif op.kind == "gold_send" then
+                    processGoldSend(op.id, op.accountId, op.guid, op.targetGuid, op.copper, op.fee)
+                else
+                    failOperation(op.id, "Tipo de operación económica no soportado.")
+                end
+            end)
+            if not success then
+                log("Error procesando operación #" .. op.id .. ": " .. tostring(err))
+                failOperation(op.id, "Error interno: " .. tostring(err))
             end
-        end)
-        if not success then
-            log("Error procesando operación #" .. op.id .. ": " .. tostring(err))
-            failOperation(op.id, "Error interno: " .. tostring(err))
         end
     end
 end

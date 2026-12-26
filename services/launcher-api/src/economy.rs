@@ -20,9 +20,15 @@ pub(crate) struct EconomySettings {
     pub(crate) name: String,
     pub(crate) buy_rate_copper: u64,
     pub(crate) sell_rate_copper: u64,
-    #[serde(rename = "minFoc", serialize_with = "crate::foc::serialize_centi_as_foc")]
+    #[serde(
+        rename = "minFoc",
+        serialize_with = "crate::foc::serialize_centi_as_foc"
+    )]
     min_foc_centi: i64,
-    #[serde(rename = "maxFocPerOp", serialize_with = "crate::foc::serialize_centi_as_foc")]
+    #[serde(
+        rename = "maxFocPerOp",
+        serialize_with = "crate::foc::serialize_centi_as_foc"
+    )]
     max_foc_per_op_centi: i64,
     icon_version: u32,
     vault_capacity: u32,
@@ -60,7 +66,10 @@ pub(crate) struct EconomyOperation {
     #[serde(rename = "itemGuid")]
     item_guid: Option<u64>,
     kind: String,
-    #[serde(rename = "amountFoc", serialize_with = "crate::foc::serialize_centi_as_foc")]
+    #[serde(
+        rename = "amountFoc",
+        serialize_with = "crate::foc::serialize_centi_as_foc"
+    )]
     amount_foc_centi: i64,
     amount_copper: u64,
     fee_copper: u64,
@@ -87,7 +96,10 @@ pub(crate) struct LedgerEntry {
     id: u64,
     character_guid: u32,
     kind: String,
-    #[serde(rename = "focDelta", serialize_with = "crate::foc::serialize_centi_as_foc")]
+    #[serde(
+        rename = "focDelta",
+        serialize_with = "crate::foc::serialize_centi_as_foc"
+    )]
     foc_delta_centi: i64,
     gold_delta: i64,
     created_at: u64,
@@ -268,6 +280,8 @@ pub(crate) struct ExchangeRequest {
     character_guid: u32,
     direction: String,
     foc_amount: serde_json::Value,
+    #[serde(default)]
+    expected_copper: Option<u64>,
 }
 
 pub(crate) async fn exchange(
@@ -321,9 +335,21 @@ pub(crate) async fn exchange(
         },
         is_buy,
     )
-        .ok_or_else(|| {
-            ApiError::bad_request("La cantidad produce un importe de oro fuera de rango.")
-        })?;
+    .ok_or_else(|| {
+        ApiError::bad_request("La cantidad produce un importe de oro fuera de rango.")
+    })?;
+    if copper <= 0 || copper as u64 > crate::foc::MAX_CHARACTER_MONEY {
+        return Err(ApiError::bad_request(
+            "La cantidad produce un importe de oro superior al máximo que puede manejar un personaje.",
+        ));
+    }
+    if let Some(expected) = payload.expected_copper {
+        if expected != copper as u64 {
+            return Err(ApiError::conflict(
+                "La tasa de cambio varió. Actualiza la cartera y vuelve a confirmar.",
+            ));
+        }
+    }
     let kind = if is_buy {
         "exchange_gold_to_foc"
     } else {
@@ -447,6 +473,14 @@ pub(crate) async fn get_icon(State(state): State<AppState>) -> Response {
 /* --------------------------- Fase 3: baúl y traspasos --------------------------- */
 
 const MAX_GOLD_SEND_COPPER: u64 = 2_000_000_000;
+
+fn operation_insert_error(error: sqlx::Error) -> ApiError {
+    if super::shop::is_unique_violation(&error) {
+        ApiError::conflict("Ese objeto ya tiene una operación en curso.")
+    } else {
+        ApiError::internal(format!("No se pudo crear la operación: {error}"))
+    }
+}
 
 #[derive(FromRow)]
 struct VaultRow {
@@ -600,7 +634,7 @@ pub(crate) async fn vault_deposit(
     .bind(payload.item_guid)
     .execute(pool)
     .await
-    .map_err(|err| ApiError::internal(format!("No se pudo crear la operación de baúl: {err}")))?;
+    .map_err(operation_insert_error)?;
     Ok(Json(
         serde_json::json!({ "id": result.last_insert_id(), "status": "pending" }),
     ))
@@ -653,7 +687,7 @@ pub(crate) async fn vault_withdraw(
     .bind(payload.item_guid)
     .execute(pool)
     .await
-    .map_err(|err| ApiError::internal(format!("No se pudo crear la operación de baúl: {err}")))?;
+    .map_err(operation_insert_error)?;
     Ok(Json(
         serde_json::json!({ "id": result.last_insert_id(), "status": "pending" }),
     ))
@@ -693,7 +727,7 @@ pub(crate) async fn item_transfer(
     .bind(settings.item_transfer_fee_copper)
     .execute(pool)
     .await
-    .map_err(|err| ApiError::internal(format!("No se pudo crear el traspaso: {err}")))?;
+    .map_err(operation_insert_error)?;
     Ok(Json(
         serde_json::json!({ "id": result.last_insert_id(), "status": "pending", "targetName": target_name, "feeCopper": settings.item_transfer_fee_copper }),
     ))
@@ -705,6 +739,8 @@ pub(crate) struct GoldSendRequest {
     character_guid: u32,
     target_name: String,
     amount_copper: u64,
+    #[serde(default)]
+    expected_fee_copper: Option<u64>,
 }
 
 pub(crate) async fn gold_send(
@@ -719,6 +755,13 @@ pub(crate) async fn gold_send(
         return Err(ApiError::bad_request(
             "La cantidad de oro a enviar no es válida.",
         ));
+    }
+    if let Some(expected) = payload.expected_fee_copper {
+        if expected != settings.gold_send_fee_copper {
+            return Err(ApiError::conflict(
+                "La comisión de envío cambió. Actualiza la cartera y vuelve a confirmar.",
+            ));
+        }
     }
     owned_character_id(pool, account.id, payload.character_guid).await?;
     let (target_guid, target_name) = target_character(pool, &payload.target_name).await?;
@@ -798,12 +841,22 @@ pub(crate) async fn admin_save_settings(
         .map_err(|message| ApiError::bad_request(format!("Mínimo FOC: {message}")))?;
     let max_foc_centi = crate::foc::parse_foc_centi(&payload.max_foc_per_op)
         .map_err(|message| ApiError::bad_request(format!("Máximo FOC: {message}")))?;
-    if min_foc_centi <= 0
-        || max_foc_centi < min_foc_centi
-        || max_foc_centi > 100_000_000_000
-    {
+    if min_foc_centi <= 0 || max_foc_centi < min_foc_centi || max_foc_centi > 100_000_000_000 {
         return Err(ApiError::bad_request(
             "Los límites por operación no son válidos: mínimo mayor que cero, máximo no inferior al mínimo y ambos con un máximo de dos decimales.",
+        ));
+    }
+    let max_buy_copper =
+        crate::foc::copper_from_foc_centi(max_foc_centi, payload.buy_rate_copper, true);
+    let max_sell_copper =
+        crate::foc::copper_from_foc_centi(max_foc_centi, payload.sell_rate_copper, false);
+    if max_buy_copper.is_none()
+        || max_sell_copper.is_none()
+        || max_buy_copper.unwrap_or(i64::MAX) as u64 > crate::foc::MAX_CHARACTER_MONEY
+        || max_sell_copper.unwrap_or(i64::MAX) as u64 > crate::foc::MAX_CHARACTER_MONEY
+    {
+        return Err(ApiError::bad_request(
+            "La combinación de tasa y máximo FOC supera el oro máximo que puede manejar un personaje.",
         ));
     }
     if payload.vault_capacity < 1 || payload.vault_capacity > 500 {

@@ -9,6 +9,14 @@ use tracing::info;
 
 use super::{ApiError, AppState};
 
+/// MySQL devuelve 1062 cuando colisiona el índice único de pedidos activos.
+pub(crate) fn is_unique_violation(error: &sqlx::Error) -> bool {
+    error
+        .as_database_error()
+        .map(|database| database.is_unique_violation())
+        .unwrap_or(false)
+}
+
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct CharacterSummary {
@@ -135,7 +143,10 @@ pub struct ShopItemView {
     pub price_copper: u64,
     pub allow_gold: bool,
     pub allow_foc: bool,
-    #[serde(rename = "priceFoc", serialize_with = "crate::foc::serialize_centi_as_foc")]
+    #[serde(
+        rename = "priceFoc",
+        serialize_with = "crate::foc::serialize_centi_as_foc"
+    )]
     pub price_foc_centi: i64,
     pub ref_id: u32,
     pub quantity: u32,
@@ -173,7 +184,10 @@ pub struct OrderView {
     pub quantity: u32,
     pub price_copper: u64,
     pub currency: String,
-    #[serde(rename = "priceFoc", serialize_with = "crate::foc::serialize_centi_as_foc")]
+    #[serde(
+        rename = "priceFoc",
+        serialize_with = "crate::foc::serialize_centi_as_foc"
+    )]
     pub price_foc_centi: i64,
     pub status: String,
     pub error: Option<String>,
@@ -452,13 +466,13 @@ pub(crate) async fn evaluate_item(
         ));
     }
     let can_pay_gold = allow_gold && info.money >= row.price_copper;
-    let foc_price = crate::foc::foc_price_centi_from_copper(
-        row.price_copper,
-        economy.buy_rate_copper,
-    );
+    let foc_price =
+        crate::foc::foc_price_centi_from_copper(row.price_copper, economy.buy_rate_copper);
     let can_pay_foc = allow_foc
         && economy.enabled
-        && foc_price.map(|price| foc_balance_centi >= price).unwrap_or(false);
+        && foc_price
+            .map(|price| foc_balance_centi >= price)
+            .unwrap_or(false);
     if can_pay_gold || can_pay_foc {
         return Ok((true, None));
     }
@@ -624,11 +638,8 @@ pub(crate) fn view_for(
         price_copper: row.price_copper,
         allow_gold: row.allow_gold != 0,
         allow_foc: row.allow_foc != 0,
-        price_foc_centi: crate::foc::foc_price_centi_from_copper(
-            row.price_copper,
-            buy_rate_copper,
-        )
-        .unwrap_or(0),
+        price_foc_centi: crate::foc::foc_price_centi_from_copper(row.price_copper, buy_rate_copper)
+            .unwrap_or(0),
         ref_id: row.ref_id,
         quantity: row.quantity,
         requirements: parse_requirements(row.requirements.as_deref()),
@@ -712,6 +723,10 @@ pub struct CreateOrderRequest {
     pub sku: String,
     #[serde(default)]
     pub currency: Option<String>,
+    #[serde(default, rename = "expectedPriceCopper")]
+    pub expected_price_copper: Option<u64>,
+    #[serde(default, rename = "expectedPriceFocCenti")]
+    pub expected_price_foc_centi: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -760,15 +775,8 @@ pub(crate) async fn create_order(
     .fetch_one(pool)
     .await
     .map_err(|error| ApiError::internal(format!("No se pudo consultar la cartera FOC: {error}")))?;
-    let (available, reason) = evaluate_item(
-        &state,
-        &info,
-        &row,
-        owned,
-        wallet_balance,
-        &economy,
-    )
-    .await?;
+    let (available, reason) =
+        evaluate_item(&state, &info, &row, owned, wallet_balance, &economy).await?;
     if !available {
         return Err(ApiError::bad_request(reason.unwrap_or_else(|| {
             "El personaje no puede comprar este producto.".to_string()
@@ -819,13 +827,16 @@ pub(crate) async fn create_order(
                 "El pago con FOC está desactivado temporalmente.",
             ));
         }
-        let price = crate::foc::foc_price_centi_from_copper(
-            row.price_copper,
-            economy.buy_rate_copper,
-        )
-        .ok_or_else(|| {
-            ApiError::bad_request("No se pudo calcular el precio del artículo en FOC.")
-        })?;
+        let price =
+            crate::foc::foc_price_centi_from_copper(row.price_copper, economy.buy_rate_copper)
+                .ok_or_else(|| {
+                    ApiError::bad_request("No se pudo calcular el precio del artículo en FOC.")
+                })?;
+        if price > crate::foc::MAX_WALLET_CENTI {
+            return Err(ApiError::bad_request(
+                "El precio en FOC del artículo supera el máximo seguro de la cartera.",
+            ));
+        }
         if wallet_balance < price {
             return Err(ApiError::bad_request(format!(
                 "Saldo FOC insuficiente: necesitas {} FOC y tienes {} FOC disponibles.",
@@ -843,6 +854,22 @@ pub(crate) async fn create_order(
         }
         0
     };
+    if let Some(expected) = payload.expected_price_copper {
+        if expected != row.price_copper {
+            return Err(ApiError::conflict(
+                "El precio del producto cambió. Actualiza el catálogo y vuelve a confirmar.",
+            ));
+        }
+    }
+    if currency == "foc" {
+        if let Some(expected) = payload.expected_price_foc_centi {
+            if expected != price_foc_centi {
+                return Err(ApiError::conflict(
+                    "El precio en FOC cambió por la tasa de cambio vigente. Actualiza el catálogo y vuelve a confirmar.",
+                ));
+            }
+        }
+    }
     let pending: Option<(u64,)> = sqlx::query_as("SELECT id FROM shop_orders WHERE guid = ? AND sku = ? AND status IN ('pending','processing') LIMIT 1")
         .bind(info.guid)
         .bind(&row.sku)
@@ -875,7 +902,7 @@ pub(crate) async fn create_order(
             ));
         }
     }
-    let result = sqlx::query(
+    let inserted = sqlx::query(
         "INSERT INTO shop_orders (account_id, guid, character_name, sku, item_name, kind, ref_id, quantity, price_copper, currency, price_foc_centi, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')",
     )
     .bind(account.id)
@@ -890,8 +917,21 @@ pub(crate) async fn create_order(
     .bind(currency)
     .bind(price_foc_centi)
     .execute(&mut *transaction)
-    .await
-    .map_err(|error| ApiError::internal(format!("No se pudo crear el pedido: {error}")))?;
+    .await;
+    let result = match inserted {
+        Ok(result) => result,
+        Err(error) if is_unique_violation(&error) => {
+            // La transacción se descarta y, con ella, cualquier reserva FOC recién hecha.
+            return Err(ApiError::conflict(
+                "Ya hay una compra en proceso para este artículo.",
+            ));
+        }
+        Err(error) => {
+            return Err(ApiError::internal(format!(
+                "No se pudo crear el pedido: {error}"
+            )));
+        }
+    };
     let id = result.last_insert_id();
     transaction
         .commit()

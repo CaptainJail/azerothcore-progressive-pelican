@@ -7,6 +7,10 @@ use serde::ser::Serializer;
 use serde_json::Value;
 
 pub(crate) const FOC_SCALE: i64 = 100;
+/// Tope de oro manejable por el cliente/servidor de WoW 3.3.5a.
+pub(crate) const MAX_CHARACTER_MONEY: u64 = 2_147_483_646;
+/// Tope conservador para que los importes sigan siendo exactos en `f64`/Lua 5.2.
+pub(crate) const MAX_WALLET_CENTI: i64 = 9_000_000_000_000_000;
 
 pub(crate) fn centi_to_foc(centi: i64) -> f64 {
     centi as f64 / FOC_SCALE as f64

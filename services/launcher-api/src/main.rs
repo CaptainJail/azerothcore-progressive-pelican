@@ -603,6 +603,11 @@ async fn session_account(
         ApiError::internal("No se pudo consultar la cuenta.")
     })?
     .ok_or_else(|| ApiError::unauthorized("La cuenta ya no existe."))?;
+    if row.locked != 0 {
+        return Err(ApiError::unauthorized(
+            "La cuenta está bloqueada. Contacta con la administración del reino.",
+        ));
+    }
     Ok((token, row))
 }
 

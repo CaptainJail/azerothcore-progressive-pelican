@@ -13,18 +13,19 @@ local PREFIX = "[ForjaTienda]"
 local POLL_MS = 1000
 local STATE_MS = 2000
 local BATCH = 8
+local MAX_CHARACTER_MONEY = 2147483646
 
 local function log(message)
     print(PREFIX .. " " .. tostring(message))
 end
 
 local function esc(value)
-    return tostring(value or ""):gsub("'", "''")
+    return tostring(value or ""):gsub("\\", "\\\\"):gsub("'", "''")
 end
 
 local function trimError(value)
     local text = tostring(value or ""):gsub("[\r\n]+", " ")
-    if #text > 240 then text = text:sub(1, 240) end
+    if #text > 100 then text = text:sub(1, 100) end
     return esc(text)
 end
 
@@ -64,17 +65,32 @@ local function findOnlinePlayer(guid)
     return nil
 end
 
+-- Reclama el pedido con un UPDATE condicional. La API bloquea la misma fila
+-- con FOR UPDATE al cancelar/reintentar, así que solo uno de los dos gana.
+local function claimOrder(id)
+    CharDBQuery(string.format(
+        "UPDATE shop_orders SET status='processing', processed_at=NOW() WHERE id=%d AND status='pending'", id))
+    local row = CharDBQuery(string.format("SELECT status FROM shop_orders WHERE id=%d LIMIT 1", id))
+    return row ~= nil and getText(row, 0) == "processing"
+end
+
 local function failOrder(id, message)
     CharDBQuery(string.format(
-        "UPDATE shop_orders SET status='failed', error='%s', processed_at=NOW() WHERE id=%d AND status='pending'",
+        "UPDATE shop_orders SET status='failed', error='%s', processed_at=NOW() WHERE id=%d AND status='processing'",
         trimError(message), id))
     log("Pedido #" .. id .. " rechazado: " .. tostring(message))
 end
 
 local function completeOrder(id)
-    CharDBQuery(string.format(
-        "UPDATE shop_orders SET status='completed', error=NULL, processed_at=NOW() WHERE id=%d AND status='pending'", id))
-    log("Pedido #" .. id .. " completado")
+    local result = CharDBQuery(string.format(
+        "UPDATE shop_orders SET status='completed', error=NULL, processed_at=NOW() WHERE id=%d AND status='processing'", id))
+    local row = CharDBQuery(string.format("SELECT status FROM shop_orders WHERE id=%d LIMIT 1", id))
+    if row == nil or getText(row, 0) ~= "completed" then
+        log("No se pudo marcar como completado el pedido #" .. id)
+        return false
+    end
+    log("Pedido #" .. id .. " completado (" .. (result and "ok" or "verificado") .. ")")
+    return true
 end
 
 local function updateOnlineState(guid, money, player)
@@ -89,48 +105,66 @@ local function updateOnlineState(guid, money, player)
         guid, math.max(0, money), level, race, classId, riding, os.time()))
 end
 
-local function walletReserved(accountId)
+-- balance + reservado es el total de la cartera. Las reservas y liberaciones de
+-- la API mueven saldo entre ambos campos sin cambiar el total, por lo que es
+-- seguro comprobar el efecto de una captura aunque la API opere en paralelo.
+local function walletTotals(accountId)
     local row = CharDBQuery(string.format(
-        "SELECT CAST(foc_reserved_centi AS CHAR) AS reserved FROM economy_wallets WHERE account_id=%d LIMIT 1", accountId))
+        "SELECT CAST(foc_balance_centi AS CHAR) AS balance, CAST(foc_reserved_centi AS CHAR) AS reserved FROM economy_wallets WHERE account_id=%d LIMIT 1", accountId))
     if not row then return nil end
-    local value = tonumber(getText(row, 0))
-    if value == nil then return nil end
-    return math.floor(value)
+    local balance, reserved = tonumber(getText(row, 0)), tonumber(getText(row, 1))
+    if balance == nil or reserved == nil then return nil end
+    balance, reserved = math.floor(balance), math.floor(reserved)
+    return { balance = balance, reserved = reserved, total = balance + reserved }
 end
 
 -- La API ya descontó el saldo y lo reflejó en foc_reserved_centi. Consumimos esa reserva.
 local function captureFocReservation(accountId, amount)
     if amount <= 0 then return true end
-    local before = walletReserved(accountId)
-    if before == nil or before < amount then return false end
+    local before = walletTotals(accountId)
+    if before == nil or before.reserved < amount then return false end
     CharDBQuery(string.format(
         "UPDATE economy_wallets SET foc_reserved_centi = foc_reserved_centi - %d WHERE account_id = %d AND foc_reserved_centi >= %d",
         amount, accountId, amount))
-    local after = walletReserved(accountId)
-    return after ~= nil and after <= before - amount
+    local after = walletTotals(accountId)
+    if after == nil then return nil end
+    return after.total == before.total - amount
 end
 
 -- Si la reserva ya se consumió y la entrega falla, devolvemos el saldo al disponible.
 local function refundCapturedFoc(accountId, amount)
-    if amount <= 0 then return end
+    if amount <= 0 then return true end
+    local before = walletTotals(accountId)
+    if before == nil then return false end
     CharDBQuery(string.format(
         "UPDATE economy_wallets SET foc_balance_centi = foc_balance_centi + %d WHERE account_id = %d",
         amount, accountId))
+    local after = walletTotals(accountId)
+    return after ~= nil and after.total == before.total + amount
 end
 
--- Si el pedido falla antes de consumir la reserva, devolvemos esta al saldo disponible.
+-- Si la captura no llegó a aplicarse, liberamos la reserva sin consumirla.
 local function releaseFocReservation(accountId, amount)
-    if amount <= 0 then return end
+    if amount <= 0 then return true end
+    local before = walletTotals(accountId)
+    if before == nil or before.reserved < amount then return false end
     CharDBQuery(string.format(
         "UPDATE economy_wallets SET foc_reserved_centi = foc_reserved_centi - %d, foc_balance_centi = foc_balance_centi + %d WHERE account_id = %d AND foc_reserved_centi >= %d",
         amount, amount, accountId, amount))
+    local after = walletTotals(accountId)
+    return after ~= nil and after.total == before.total
+        and after.reserved == before.reserved - amount
 end
 
 local function recordFocPurchase(order)
-    if order.priceFoc <= 0 then return end
+    if order.priceFoc <= 0 then return true end
     CharDBQuery(string.format(
         "INSERT INTO economy_ledger (account_id, character_guid, kind, foc_delta_centi, gold_delta, ref_id) VALUES (%d, %d, 'shop_purchase', -%d, 0, %d)",
         order.accountId, order.guid, order.priceFoc, order.id))
+    local row = CharDBQuery(string.format(
+        "SELECT id FROM economy_ledger WHERE account_id=%d AND kind='shop_purchase' AND ref_id=%d LIMIT 1",
+        order.accountId, order.id))
+    return row ~= nil
 end
 
 local function characterMoneyRow(guid)
@@ -140,6 +174,50 @@ local function characterMoneyRow(guid)
     local money = tonumber(getText(row, 1))
     if money == nil then return nil end
     return { account = getUInt(row, 0), money = math.floor(money) }
+end
+
+local function addGoldOffline(guid, copper)
+    if copper < 0 then return false end
+    if copper == 0 then return true end
+    local before = characterMoneyRow(guid)
+    if not before or before.money > MAX_CHARACTER_MONEY - copper then return false end
+    CharDBQuery(string.format(
+        "UPDATE characters SET money = money + %d WHERE guid = %d AND money = %d",
+        copper, guid, before.money))
+    local after = characterMoneyRow(guid)
+    return after ~= nil and after.money == before.money + copper
+end
+
+-- Suma oro comprobando el saldo exacto; nunca da por buena una escritura truncada.
+local function addGold(guid, player, copper)
+    if copper < 0 then return false end
+    if copper == 0 then return true end
+    if player then
+        local before = asInt(player:GetCoinage())
+        if before > MAX_CHARACTER_MONEY - copper then return false end
+        player:ModifyMoney(copper)
+        return asInt(player:GetCoinage()) == before + copper
+    end
+    return addGoldOffline(guid, copper)
+end
+
+-- Descuenta oro solo si el saldo cambia exactamente lo pedido.
+local function deductGold(guid, player, copper)
+    if copper < 0 then return false end
+    if copper == 0 then return true end
+    if player then
+        local before = asInt(player:GetCoinage())
+        if before < copper then return false end
+        player:ModifyMoney(-copper)
+        return asInt(player:GetCoinage()) == before - copper
+    end
+    local before = characterMoneyRow(guid)
+    if not before or before.money < copper then return false end
+    CharDBQuery(string.format(
+        "UPDATE characters SET money = money - %d WHERE guid = %d AND money = %d",
+        copper, guid, before.money))
+    local after = characterMoneyRow(guid)
+    return after ~= nil and after.money == before.money - copper
 end
 
 -- Devuelve true si entrega la montura, o nil y el motivo si no puede.
@@ -152,16 +230,21 @@ local function deliverMount(order)
 
     if player then
         if player:HasSpell(spell) then return nil, "Ya conoces esta montura." end
+        local charged = false
         if order.currency == "gold" then
-            if player:GetCoinage() < order.priceCopper then return nil, "No tienes oro suficiente." end
-            player:LearnSpell(spell)
-            if not player:HasSpell(spell) then return nil, "El servidor no pudo enseñarte la montura. No se ha cobrado oro." end
-            player:ModifyMoney(-order.priceCopper)
-            updateOnlineState(order.guid, player:GetCoinage(), player)
-        else
-            player:LearnSpell(spell)
-            if not player:HasSpell(spell) then return nil, "El servidor no pudo enseñarte la montura. No se ha cobrado FOC." end
+            if not deductGold(order.guid, player, order.priceCopper) then
+                return nil, "No tienes oro suficiente o no se pudo descontar el oro."
+            end
+            charged = true
         end
+        local ok, learnError = pcall(function() player:LearnSpell(spell) end)
+        if not ok or not player:HasSpell(spell) then
+            if charged then addGold(order.guid, player, order.priceCopper) end
+            return nil, order.currency == "gold"
+                and "El servidor no pudo enseñarte la montura. Se devolvió el oro."
+                or ("El servidor no pudo enseñarte la montura: " .. tostring(learnError))
+        end
+        if charged then updateOnlineState(order.guid, player:GetCoinage(), player) end
         return true
     end
 
@@ -169,14 +252,12 @@ local function deliverMount(order)
         "SELECT 1 FROM character_spell WHERE guid=%d AND spell=%d LIMIT 1", order.guid, spell))
     if known then return nil, "Ya conoces esta montura." end
 
+    local charged = false
     if order.currency == "gold" then
-        if character.money < order.priceCopper then return nil, "No tienes oro suficiente." end
-        CharDBQuery(string.format(
-            "UPDATE characters SET money=money-%d WHERE guid=%d AND money>=%d", order.priceCopper, order.guid, order.priceCopper))
-        local after = characterMoneyRow(order.guid)
-        if not after or after.money > character.money - order.priceCopper then
-            return nil, "No se pudo descontar el oro del personaje."
+        if not deductGold(order.guid, nil, order.priceCopper) then
+            return nil, "No tienes oro suficiente o no se pudo descontar el oro."
         end
+        charged = true
     end
 
     CharDBQuery(string.format(
@@ -184,9 +265,7 @@ local function deliverMount(order)
     local learned = CharDBQuery(string.format(
         "SELECT 1 FROM character_spell WHERE guid=%d AND spell=%d LIMIT 1", order.guid, spell))
     if not learned then
-        if order.currency == "gold" then
-            CharDBQuery(string.format("UPDATE characters SET money=money+%d WHERE guid=%d", order.priceCopper, order.guid))
-        end
+        if charged then addGold(order.guid, nil, order.priceCopper) end
         return nil, "No se pudo guardar la montura en el personaje."
     end
     return true
@@ -206,19 +285,12 @@ local function deliverItemByMail(order)
     end
 
     local player = findOnlinePlayer(order.guid)
+    local charged = false
     if order.currency == "gold" then
-        if player then
-            if player:GetCoinage() < order.priceCopper then return nil, "No tienes oro suficiente." end
-            player:ModifyMoney(-order.priceCopper)
-        else
-            if character.money < order.priceCopper then return nil, "No tienes oro suficiente." end
-            CharDBQuery(string.format(
-                "UPDATE characters SET money=money-%d WHERE guid=%d AND money>=%d", order.priceCopper, order.guid, order.priceCopper))
-            local after = characterMoneyRow(order.guid)
-            if not after or after.money > character.money - order.priceCopper then
-                return nil, "No se pudo descontar el oro del personaje."
-            end
+        if not deductGold(order.guid, player, order.priceCopper) then
+            return nil, "No tienes oro suficiente o no se pudo descontar el oro."
         end
+        charged = true
     end
 
     local subject = "Compra en Forja del Reino"
@@ -233,15 +305,18 @@ local function deliverItemByMail(order)
     local body = (bodyTemplate:gsub("{item}", tostring(order.itemName)):gsub("{quantity}", tostring(order.quantity)))
     local ok, itemGuid = pcall(SendMail, subject, body, order.guid, 0, 61, 0, 0, 0, order.refId, order.quantity)
     if not ok or not itemGuid then
-        if order.currency == "gold" then
-            if player then player:ModifyMoney(order.priceCopper)
-            else CharDBQuery(string.format("UPDATE characters SET money=money+%d WHERE guid=%d", order.priceCopper, order.guid)) end
+        if charged then
+            local refunded = addGold(order.guid, player, order.priceCopper)
+            if not refunded then
+                log("CRÍTICO: no se pudo devolver " .. tostring(order.priceCopper) .. " de cobre del pedido #" .. order.id)
+                return nil, "No se pudo enviar el correo ni devolver el oro. Contacta con administración."
+            end
         end
-        return nil, order.currency == "gold"
+        return nil, charged
             and "No se pudo enviar el correo del juego. Se ha devuelto el oro."
             or "No se pudo enviar el correo del juego. Se ha devuelto el saldo FOC."
     end
-    if player and order.currency == "gold" then updateOnlineState(order.guid, player:GetCoinage(), player) end
+    if player and charged then updateOnlineState(order.guid, player:GetCoinage(), player) end
     return true
 end
 
@@ -252,23 +327,17 @@ local function deliver(order)
 end
 
 local function processGoldOrder(order)
-    local delivered = false
-    local ok, err = pcall(function()
-        local success, message = deliver(order)
-        if not success then
-            failOrder(order.id, message or "No se pudo entregar el producto.")
-            return
-        end
-        delivered = true
-        completeOrder(order.id)
-    end)
+    local ok, success, message = pcall(deliver, order)
     if not ok then
-        if delivered then
-            log("Error completando el pedido de oro #" .. order.id .. ": " .. tostring(err))
-            pcall(completeOrder, order.id)
-        else
-            failOrder(order.id, "Error interno del servidor: " .. tostring(err))
-        end
+        failOrder(order.id, "Error interno del servidor: " .. tostring(success))
+        return
+    end
+    if not success then
+        failOrder(order.id, message or "No se pudo entregar el producto.")
+        return
+    end
+    if not completeOrder(order.id) then
+        log("CRÍTICO: pedido de oro #" .. order.id .. " entregado pero no se pudo cerrar.")
     end
 end
 
@@ -277,33 +346,40 @@ local function processFocOrder(order)
         failOrder(order.id, "Precio FOC inválido.")
         return
     end
-    if not captureFocReservation(order.accountId, order.priceFoc) then
+    local captured = captureFocReservation(order.accountId, order.priceFoc)
+    if captured ~= true then
+        if captured == false then
+            releaseFocReservation(order.accountId, order.priceFoc)
+        end
         failOrder(order.id, "No se pudo consumir la reserva de FOC. Contacta con administración.")
         return
     end
 
-    local delivered = false
-    local ok, err = pcall(function()
-        local success, message = deliver(order)
-        if not success then
-            refundCapturedFoc(order.accountId, order.priceFoc)
-            failOrder(order.id, message or "No se pudo entregar el producto.")
-            return
-        end
-        delivered = true
-        recordFocPurchase(order)
-        completeOrder(order.id)
-    end)
-    if not ok then
-        if delivered then
-            -- El artículo ya está entregado: no se convierte en fallo ni se devuelve el saldo.
-            log("Error registrando el pedido FOC #" .. order.id .. ": " .. tostring(err))
-            pcall(recordFocPurchase, order)
-            pcall(completeOrder, order.id)
+    local ok, success, message = pcall(deliver, order)
+    if not ok or not success then
+        local reason
+        if ok then
+            reason = message or "No se pudo entregar el producto."
         else
-            refundCapturedFoc(order.accountId, order.priceFoc)
-            failOrder(order.id, "Error interno del servidor: " .. tostring(err))
+            reason = "Error interno del servidor: " .. tostring(success)
         end
+        local refunded = refundCapturedFoc(order.accountId, order.priceFoc)
+        if not refunded then
+            log("CRÍTICO: pedido FOC #" .. order.id .. " falló y no se pudo devolver " .. tostring(order.priceFoc) .. " centiFOC.")
+            reason = tostring(reason) .. " No se pudo confirmar la devolución FOC; contacta con administración."
+        end
+        failOrder(order.id, reason or "No se pudo entregar el producto.")
+        return
+    end
+
+    -- El artículo ya está entregado: nunca se devuelve el saldo por un fallo de libro/cierre.
+    local recorded, saved = pcall(recordFocPurchase, order)
+    if not recorded or saved == false then
+        log("ERROR: pedido FOC #" .. order.id .. " entregado sin asiento de libro; se reintenta.")
+        pcall(recordFocPurchase, order)
+    end
+    if not completeOrder(order.id) then
+        log("CRÍTICO: pedido FOC #" .. order.id .. " entregado pero no se pudo cerrar.")
     end
 end
 
@@ -342,10 +418,12 @@ local function ProcessOrders()
         }
     until not result:NextRow()
     for _, order in ipairs(orders) do
-        local success, err = pcall(processOrder, order)
-        if not success then
-            log("Error procesando pedido #" .. order.id .. ": " .. tostring(err))
-            failOrder(order.id, "Error interno del servidor: " .. tostring(err))
+        if claimOrder(order.id) then
+            local success, err = pcall(processOrder, order)
+            if not success then
+                log("Error procesando pedido #" .. order.id .. ": " .. tostring(err))
+                failOrder(order.id, "Error interno del servidor: " .. tostring(err))
+            end
         end
     end
 end

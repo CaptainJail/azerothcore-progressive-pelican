@@ -399,14 +399,24 @@ pub(crate) async fn require_admin_http(
     let mut sessions = state.admin_sessions.lock().await;
     let now = now_seconds();
     sessions.retain(|_, session| session.expires_at > now);
-    let session = sessions.get(token).ok_or_else(|| {
-        ApiError::unauthorized(
-            "La sesión de administrador ha caducado. Desbloquea el panel de nuevo.",
-        )
-    })?;
-    if session.account_id != account.id {
+    let session_account_id = sessions
+        .get(token)
+        .map(|session| session.account_id)
+        .ok_or_else(|| {
+            ApiError::unauthorized(
+                "La sesión de administrador ha caducado. Desbloquea el panel de nuevo.",
+            )
+        })?;
+    drop(sessions);
+    if session_account_id != account.id {
         return Err(ApiError::forbidden(
             "La sesión de administrador no pertenece a esta cuenta.",
+        ));
+    }
+    // Revoca de inmediato el panel si el nivel GM fue retirado tras el desbloqueo.
+    if !is_admin(state, account.id).await? {
+        return Err(ApiError::forbidden(
+            "Los permisos de administración de esta cuenta ya no son válidos.",
         ));
     }
     Ok(account.id)
@@ -523,8 +533,22 @@ pub(crate) async fn save_catalog_item(
     if payload.price_copper > 4_000_000_000 {
         return Err(ApiError::bad_request("El precio es demasiado alto."));
     }
-    let allow_gold = payload.allow_gold.unwrap_or(true);
-    let allow_foc = payload.allow_foc.unwrap_or(false);
+    let pool = shop::characters_pool(&state)?;
+    // Compatibilidad con clientes anteriores: si omiten las banderas al editar,
+    // se conservan las monedas ya configuradas en vez de sobrescribirlas.
+    let existing_flags: Option<(i64, i64)> = sqlx::query_as(
+        "SELECT CAST(allow_gold AS SIGNED), CAST(allow_foc AS SIGNED) FROM shop_items WHERE sku = ? LIMIT 1",
+    )
+    .bind(&sku)
+    .fetch_optional(pool)
+    .await
+    .map_err(|error| ApiError::internal(format!("No se pudo consultar el producto: {error}")))?;
+    let allow_gold = payload
+        .allow_gold
+        .unwrap_or_else(|| existing_flags.map(|flags| flags.0 != 0).unwrap_or(true));
+    let allow_foc = payload
+        .allow_foc
+        .unwrap_or_else(|| existing_flags.map(|flags| flags.1 != 0).unwrap_or(false));
     if !allow_gold && !allow_foc {
         return Err(ApiError::bad_request(
             "El producto debe aceptar oro, FOC o ambas monedas.",
@@ -589,7 +613,6 @@ pub(crate) async fn save_catalog_item(
     let requirements = serde_json::to_string(&payload.requirements).map_err(|error| {
         ApiError::internal(format!("No se pudieron serializar los requisitos: {error}"))
     })?;
-    let pool = shop::characters_pool(&state)?;
     sqlx::query(
         "INSERT INTO shop_items (sku, kind, name, description, category, icon, price_copper, allow_gold, allow_foc, ref_id, quantity, requirements, enabled, sort_order) \
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
@@ -718,7 +741,7 @@ pub(crate) async fn dashboard(
     .await?;
     let orders_pending = scalar_u64(
         &state,
-        "SELECT CAST(COUNT(*) AS SIGNED) FROM shop_orders WHERE status = 'pending'",
+        "SELECT CAST(COUNT(*) AS SIGNED) FROM shop_orders WHERE status IN ('pending','processing')",
     )
     .await?;
     let orders_failed = scalar_u64(
@@ -872,20 +895,6 @@ struct AdminOrderRow {
     price_foc_centi: i64,
 }
 
-async fn admin_order_row(
-    pool: &sqlx::MySqlPool,
-    id: u64,
-) -> Result<AdminOrderRow, ApiError> {
-    sqlx::query_as::<_, AdminOrderRow>(
-        "SELECT status, account_id, currency, CAST(price_foc_centi AS SIGNED) AS price_foc_centi FROM shop_orders WHERE id = ? LIMIT 1",
-    )
-    .bind(id)
-    .fetch_optional(pool)
-    .await
-    .map_err(|error| ApiError::internal(format!("No se pudo consultar el pedido: {error}")))?
-    .ok_or_else(|| ApiError::not_found("Pedido no encontrado."))
-}
-
 pub(crate) async fn retry_order(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -897,7 +906,15 @@ pub(crate) async fn retry_order(
         .begin()
         .await
         .map_err(|error| ApiError::internal(format!("No se pudo iniciar el reintento: {error}")))?;
-    let order = admin_order_row(pool, id).await?;
+    // Bloquea la fila hasta el COMMIT: el puente Lua tampoco puede reclamarla mientras tanto.
+    let order = sqlx::query_as::<_, AdminOrderRow>(
+        "SELECT status, account_id, currency, CAST(price_foc_centi AS SIGNED) AS price_foc_centi FROM shop_orders WHERE id = ? LIMIT 1 FOR UPDATE",
+    )
+    .bind(id)
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(|error| ApiError::internal(format!("No se pudo consultar el pedido: {error}")))?
+    .ok_or_else(|| ApiError::not_found("Pedido no encontrado."))?;
     if order.status != "failed" {
         return Err(ApiError::bad_request(
             "Solo se pueden reintentar pedidos fallidos.",
@@ -924,17 +941,28 @@ pub(crate) async fn retry_order(
     let updated = sqlx::query("UPDATE shop_orders SET status = 'pending', error = NULL, processed_at = NULL, attempts = attempts + 1 WHERE id = ? AND status = 'failed'")
         .bind(id)
         .execute(&mut *transaction)
-        .await
-        .map_err(|error| ApiError::internal(format!("No se pudo reintentar el pedido: {error}")))?;
+        .await;
+    let updated = match updated {
+        Ok(result) => result,
+        Err(error) if shop::is_unique_violation(&error) => {
+            return Err(ApiError::conflict(
+                "Ya hay otro pedido activo para ese personaje y artículo.",
+            ));
+        }
+        Err(error) => {
+            return Err(ApiError::internal(format!(
+                "No se pudo reintentar el pedido: {error}"
+            )));
+        }
+    };
     if updated.rows_affected() == 0 {
         return Err(ApiError::conflict(
             "El pedido cambió de estado mientras se reintentaba.",
         ));
     }
-    transaction
-        .commit()
-        .await
-        .map_err(|error| ApiError::internal(format!("No se pudo confirmar el reintento: {error}")))?;
+    transaction.commit().await.map_err(|error| {
+        ApiError::internal(format!("No se pudo confirmar el reintento: {error}"))
+    })?;
     write_audit(&state, actor, "order.retry", Some(&format!("#{id}")), None).await?;
     Ok(Json(OrderActionResponse {
         ok: true,
@@ -949,11 +977,24 @@ pub(crate) async fn cancel_order(
 ) -> Result<Json<OrderActionResponse>, ApiError> {
     let actor = require_admin_http(&state, &headers).await?;
     let pool = shop::characters_pool(&state)?;
-    let mut transaction = pool
-        .begin()
-        .await
-        .map_err(|error| ApiError::internal(format!("No se pudo iniciar la cancelación: {error}")))?;
-    let order = admin_order_row(pool, id).await?;
+    let mut transaction = pool.begin().await.map_err(|error| {
+        ApiError::internal(format!("No se pudo iniciar la cancelación: {error}"))
+    })?;
+    // El puente reclama el pedido con UPDATE condicional; el bloqueo FOR UPDATE
+    // decide de forma atómica entre cancelar aquí o dejar que lo procese el juego.
+    let order = sqlx::query_as::<_, AdminOrderRow>(
+        "SELECT status, account_id, currency, CAST(price_foc_centi AS SIGNED) AS price_foc_centi FROM shop_orders WHERE id = ? LIMIT 1 FOR UPDATE",
+    )
+    .bind(id)
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(|error| ApiError::internal(format!("No se pudo consultar el pedido: {error}")))?
+    .ok_or_else(|| ApiError::not_found("Pedido no encontrado."))?;
+    if order.status == "processing" {
+        return Err(ApiError::conflict(
+            "El puente de la tienda ya está procesando este pedido; espera a que termine.",
+        ));
+    }
     if order.status != "pending" {
         return Err(ApiError::bad_request(
             "Solo se pueden cancelar pedidos pendientes.",
@@ -986,10 +1027,9 @@ pub(crate) async fn cancel_order(
             ));
         }
     }
-    transaction
-        .commit()
-        .await
-        .map_err(|error| ApiError::internal(format!("No se pudo confirmar la cancelación: {error}")))?;
+    transaction.commit().await.map_err(|error| {
+        ApiError::internal(format!("No se pudo confirmar la cancelación: {error}"))
+    })?;
     write_audit(&state, actor, "order.cancel", Some(&format!("#{id}")), None).await?;
     Ok(Json(OrderActionResponse {
         ok: true,
