@@ -385,6 +385,11 @@ public:
 
     void OnUpdate(uint32 diff) override
     {
+        if (!_sawUpdate)
+        {
+            _sawUpdate = true;
+            LOG_INFO("module.forja.market", "OnUpdate activo: el hilo del mundo alcanzo el trabajador.");
+        }
         if (_timer > FORJA_MARKET_POLL_MS)
             _timer = 0;
         _timer += diff;
@@ -393,8 +398,19 @@ public:
         _timer = 0;
 
         QueryResult enabled = CharacterDatabase.Query("SELECT write_enabled FROM market_runtime_settings WHERE id=1 LIMIT 1");
-        if (!enabled || enabled->GetRowCount() == 0 || enabled->Fetch()[0].Get<uint8>() != 1)
+        uint32 writeEnabled = 0;
+        if (enabled && enabled->GetRowCount() > 0)
+            writeEnabled = enabled->Fetch()[0].Get<uint32>();
+        if (writeEnabled != 1)
+        {
+            if (!_reportedDisabled)
+            {
+                _reportedDisabled = true;
+                LOG_INFO("module.forja.market", "Cola observada deshabilitada (write_enabled={}); el trabajador no reclama ordenes.", writeEnabled);
+            }
             return;
+        }
+        _reportedDisabled = false;
 
         _busy = true;
         RecoverAbandonedCommands();
@@ -420,6 +436,8 @@ public:
 private:
     uint32 _timer = 0;
     bool _busy = false;
+    bool _sawUpdate = false;
+    bool _reportedDisabled = false;
 };
 
 void Addmod_forja_marketScripts()
