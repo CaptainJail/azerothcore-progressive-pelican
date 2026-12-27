@@ -14,6 +14,8 @@
 #include "ScriptMgr.h"
 #include "World.h"
 
+#include <functional>
+#include <memory>
 #include <string>
 
 namespace
@@ -46,6 +48,23 @@ struct Actor
     uint32 race = 0;
     uint32 money = 0;
 };
+
+// La conexión síncrona de DirectCommitTransaction aborta con los prepared
+// statements que usan MailDraft/las funciones nativas. La transacción se
+// confirma en el pool asíncrono y su callback se atiende en el hilo del mundo.
+std::unique_ptr<TransactionCallback> g_pendingTransaction;
+std::function<void(bool)> g_pendingDone;
+bool g_pendingBusy = false;
+
+void PollPendingTransaction()
+{
+    if (!g_pendingTransaction)
+        return;
+    if (g_pendingTransaction->InvokeIfReady())
+    {
+        g_pendingTransaction.reset();
+    }
+}
 
 std::string Quote(const std::string& value)
 {
@@ -154,22 +173,31 @@ bool ProcessBid(MarketCommand const& cmd, Actor const& actor, AuctionEntry* auct
         cmd.guid, price, cmd.auctionId);
     AuditAppend(trans, cmd, "bid", auction, oldBid);
     CompleteAppend(trans, cmd);
-    LOG_INFO("module.forja.market", "Bid command {}: committing debit={} copper, audit and auction update.", cmd.id, cost);
-    CharacterDatabase.DirectCommitTransaction(trans);
-    LOG_INFO("module.forja.market", "Bid command {}: DirectCommitTransaction returned; verifying completed state.", cmd.id);
-
-    if (!ConfirmedCompleted(cmd.id))
-    {
-        LOG_ERROR("module.forja.market", "Bid command {} was not confirmed by database; memory left untouched.", cmd.id);
-        return false;
-    }
-
+    // Igual que el handler nativo: actualizar la entrada viva y dejar que la
+    // conexión asíncrona confirme la transacción. Si falla, se restaura.
     auction->bidder = ObjectGuid::Create<HighGuid::Player>(cmd.guid);
     auction->bid = price;
-    LOG_INFO("module.forja.market", "Bid command {}: database confirmed; updating in-memory auction.", cmd.id);
     sAuctionMgr->GetAuctionHouseSearcher()->UpdateBid(auction);
-    LOG_INFO("module.forja.market", "Command {}: auction {} bid {} copper by character {} (cost {}, old bidder {})",
-        cmd.id, cmd.auctionId, price, cmd.guid, cost, oldBidder.GetCounter());
+    g_pendingBusy = true;
+    g_pendingDone = [cmd, auction, oldBidder, oldBid, price, cost](bool ok)
+    {
+        if (ok)
+        {
+            LOG_INFO("module.forja.market", "Command {}: auction {} bid {} copper by character {} confirmed (cost {}, old bidder {}).",
+                cmd.id, cmd.auctionId, price, cmd.guid, cost, oldBidder.GetCounter());
+        }
+        else
+        {
+            auction->bidder = oldBidder;
+            auction->bid = oldBid;
+            sAuctionMgr->GetAuctionHouseSearcher()->UpdateBid(auction);
+            LOG_ERROR("module.forja.market", "Bid command {} rolled back by async database; in-memory auction restored.", cmd.id);
+        }
+        g_pendingBusy = false;
+    };
+    g_pendingTransaction = std::make_unique<TransactionCallback>(CharacterDatabase.AsyncCommitTransaction(trans));
+    g_pendingTransaction->AfterComplete(g_pendingDone);
+    LOG_INFO("module.forja.market", "Bid command {}: async transaction scheduled (debit {} copper).", cmd.id, cost);
     return true;
 }
 
@@ -208,21 +236,28 @@ bool ProcessBuyout(MarketCommand const& cmd, Actor const& actor, AuctionEntry* a
     trans->Append("CALL forja_market_debit({}, {}, {})", cmd.guid, actor.accountId, cost);
     AuditAppend(trans, cmd, "buyout", auction, oldBid);
     CompleteAppend(trans, cmd);
-    CharacterDatabase.DirectCommitTransaction(trans);
-
-    if (!ConfirmedCompleted(cmd.id))
-    {
-        auction->bidder = oldBidder;
-        auction->bid = oldBid;
-        LOG_ERROR("module.forja.market", "Buyout command {} was not confirmed by database; memory restored.", cmd.id);
-        return false;
-    }
-
     ObjectGuid const itemGuid = auction->item_guid;
-    LOG_INFO("module.forja.market", "Command {}: auction {} bought out for {} copper by character {} (cost {})",
-        cmd.id, cmd.auctionId, buyout, cmd.guid, cost);
-    sAuctionMgr->RemoveAItem(itemGuid, false);
-    house->RemoveAuction(auction);
+    g_pendingBusy = true;
+    g_pendingDone = [cmd, auction, house, oldBidder, oldBid, buyout, cost, itemGuid](bool ok)
+    {
+        if (ok)
+        {
+            LOG_INFO("module.forja.market", "Command {}: auction {} bought out for {} copper by character {} confirmed (cost {}).",
+                cmd.id, cmd.auctionId, buyout, cmd.guid, cost);
+            sAuctionMgr->RemoveAItem(itemGuid, false);
+            house->RemoveAuction(auction);
+        }
+        else
+        {
+            auction->bidder = oldBidder;
+            auction->bid = oldBid;
+            LOG_ERROR("module.forja.market", "Buyout command {} rolled back by async database; in-memory auction restored.", cmd.id);
+        }
+        g_pendingBusy = false;
+    };
+    g_pendingTransaction = std::make_unique<TransactionCallback>(CharacterDatabase.AsyncCommitTransaction(trans));
+    g_pendingTransaction->AfterComplete(g_pendingDone);
+    LOG_INFO("module.forja.market", "Buyout command {}: async transaction scheduled.", cmd.id);
     return true;
 }
 
@@ -385,18 +420,19 @@ public:
 
     void OnUpdate(uint32 diff) override
     {
+        PollPendingTransaction();
         try
         {
             Tick(diff);
         }
         catch (std::exception const& ex)
         {
-            _busy = false;
+            g_pendingBusy = false;
             LOG_ERROR("module.forja.market", "Unhandled worker cycle exception: {}", ex.what());
         }
         catch (...)
         {
-            _busy = false;
+            g_pendingBusy = false;
             LOG_ERROR("module.forja.market", "Unhandled non-standard worker cycle exception.");
         }
     }
@@ -412,12 +448,12 @@ public:
         if (_ticks == 1 || _ticks % 20 == 0)
         {
             LOG_INFO("module.forja.market", "Latido worker ticks={} timer={} busy={} enabled={}",
-                _ticks, _timer, _busy ? 1 : 0, _lastEnabled);
+                _ticks, _timer, g_pendingBusy ? 1 : 0, _lastEnabled);
         }
         if (_timer > FORJA_MARKET_POLL_MS)
             _timer = 0;
         _timer += diff;
-        if (_timer < FORJA_MARKET_POLL_MS || _busy)
+        if (_timer < FORJA_MARKET_POLL_MS || g_pendingBusy)
             return;
         _timer = 0;
 
@@ -459,12 +495,10 @@ public:
         {
             LOG_ERROR("module.forja.market", "Unexpected non-standard worker exception.");
         }
-        _busy = false;
     }
 
 private:
     uint32 _timer = 0;
-    bool _busy = false;
     bool _sawUpdate = false;
     bool _reportedDisabled = false;
     uint32 _ticks = 0;
