@@ -385,10 +385,16 @@ public:
 
     void OnUpdate(uint32 diff) override
     {
+        ++_ticks;
         if (!_sawUpdate)
         {
             _sawUpdate = true;
             LOG_INFO("module.forja.market", "OnUpdate activo: el hilo del mundo alcanzo el trabajador.");
+        }
+        if (_ticks == 1 || _ticks % 20 == 0)
+        {
+            LOG_INFO("module.forja.market", "Latido worker ticks={} timer={} busy={} enabled={}",
+                _ticks, _timer, _busy ? 1 : 0, _lastEnabled);
         }
         if (_timer > FORJA_MARKET_POLL_MS)
             _timer = 0;
@@ -401,6 +407,7 @@ public:
         uint32 writeEnabled = 0;
         if (enabled && enabled->GetRowCount() > 0)
             writeEnabled = static_cast<uint32>(enabled->Fetch()[0].Get<uint64>());
+        _lastEnabled = writeEnabled;
         if (writeEnabled != 1)
         {
             if (!_reportedDisabled)
@@ -411,13 +418,20 @@ public:
             return;
         }
         _reportedDisabled = false;
+        LOG_INFO("module.forja.market", "Escrituras observadas habilitadas; iniciando recuperacion y lectura.");
 
         try
         {
             RecoverAbandonedCommands();
+            LOG_INFO("module.forja.market", "Recuperacion completada; leyendo siguiente orden.");
             MarketCommand cmd;
             if (ReadNextCommand(cmd))
+            {
+                LOG_INFO("module.forja.market", "Orden {} reclamada; procesando accion {} sobre subasta {}.", cmd.id, cmd.action, cmd.auctionId);
                 ProcessCommand(cmd);
+            }
+            else
+                LOG_INFO("module.forja.market", "No habia orden pendiente o no se pudo reclamar.");
         }
         catch (std::exception const& ex)
         {
@@ -435,6 +449,8 @@ private:
     bool _busy = false;
     bool _sawUpdate = false;
     bool _reportedDisabled = false;
+    uint32 _ticks = 0;
+    uint32 _lastEnabled = 0;
 };
 
 void Addmod_forja_marketScripts()
