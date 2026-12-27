@@ -70,9 +70,9 @@ bool ReadActor(uint32 guid, Actor& actor)
     if (!result || result->GetRowCount() == 0)
         return false;
     Field* fields = result->Fetch();
-    actor.accountId = fields[0].Get<uint32>();
-    actor.race = fields[1].Get<uint32>();
-    actor.money = fields[2].Get<uint32>();
+    actor.accountId = static_cast<uint32>(fields[0].Get<uint64>());
+    actor.race = static_cast<uint32>(fields[1].Get<uint64>());
+    actor.money = static_cast<uint32>(fields[2].Get<uint64>());
     return true;
 }
 
@@ -329,15 +329,15 @@ bool ReadNextCommand(MarketCommand& cmd)
         return false;
     Field* f = result->Fetch();
     cmd.id = f[0].Get<uint64>();
-    cmd.accountId = f[1].Get<uint32>();
-    cmd.guid = f[2].Get<uint32>();
+    cmd.accountId = static_cast<uint32>(f[1].Get<uint64>());
+    cmd.guid = static_cast<uint32>(f[2].Get<uint64>());
     cmd.action = f[3].Get<std::string>();
-    cmd.auctionId = f[4].Get<uint32>();
-    cmd.houseId = f[5].Get<uint8>();
+    cmd.auctionId = static_cast<uint32>(f[4].Get<uint64>());
+    cmd.houseId = static_cast<uint8>(f[5].Get<uint64>());
     cmd.amount = f[6].Get<uint64>();
     cmd.expectedBid = f[7].Get<uint64>();
     cmd.expectedBuyout = f[8].Get<uint64>();
-    cmd.attempts = f[9].Get<uint8>();
+    cmd.attempts = static_cast<uint8>(f[9].Get<uint64>());
 
     CharacterDatabase.DirectExecute(
         "UPDATE market_auction_commands SET status='processing', claimed_at=NOW(3), attempts=attempts+1 "
@@ -349,7 +349,7 @@ bool ReadNextCommand(MarketCommand& cmd)
     Field* c = claimed->Fetch();
     if (c[0].Get<std::string>() != "processing")
         return false;
-    cmd.attempts = c[1].Get<uint8>();
+    cmd.attempts = static_cast<uint8>(c[1].Get<uint64>());
     return true;
 }
 
@@ -400,7 +400,7 @@ public:
         QueryResult enabled = CharacterDatabase.Query("SELECT write_enabled FROM market_runtime_settings WHERE id=1 LIMIT 1");
         uint32 writeEnabled = 0;
         if (enabled && enabled->GetRowCount() > 0)
-            writeEnabled = enabled->Fetch()[0].Get<uint32>();
+            writeEnabled = static_cast<uint32>(enabled->Fetch()[0].Get<uint64>());
         if (writeEnabled != 1)
         {
             if (!_reportedDisabled)
@@ -412,23 +412,20 @@ public:
         }
         _reportedDisabled = false;
 
-        _busy = true;
-        RecoverAbandonedCommands();
-        MarketCommand cmd;
-        if (ReadNextCommand(cmd))
+        try
         {
-            try
-            {
+            RecoverAbandonedCommands();
+            MarketCommand cmd;
+            if (ReadNextCommand(cmd))
                 ProcessCommand(cmd);
-            }
-            catch (std::exception const& ex)
-            {
-                LOG_ERROR("module.forja.market", "Unexpected exception processing command {}: {}", cmd.id, ex.what());
-            }
-            catch (...)
-            {
-                LOG_ERROR("module.forja.market", "Unexpected exception processing command {}.", cmd.id);
-            }
+        }
+        catch (std::exception const& ex)
+        {
+            LOG_ERROR("module.forja.market", "Unexpected worker exception: {}", ex.what());
+        }
+        catch (...)
+        {
+            LOG_ERROR("module.forja.market", "Unexpected non-standard worker exception.");
         }
         _busy = false;
     }
