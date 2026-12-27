@@ -17,7 +17,8 @@ for g,acct,nm,money in [(90001,1001,'StageSeller',5000000),(90002,1002,'StageBid
  sql(f"INSERT INTO {C}.characters ({','.join(cols)}) VALUES ({','.join(vals)});")
 sql(f"INSERT INTO acore_phase0_world.item_instance (itemEntry,owner_guid,count,enchantments) VALUES (19019,90001,1,'')" if False else f"INSERT INTO {C}.item_instance (itemEntry,owner_guid,count,enchantments) VALUES (19019,90001,1,'')") if False else None
 # item_instance vive en characters; guid manual para no depender de AUTO_INCREMENT.
-sql(f"INSERT INTO {C}.item_instance (guid,itemEntry,owner_guid,count,enchantments) VALUES (910001,19019,90001,1,''); INSERT INTO {C}.character_inventory (guid,bag,slot,item) VALUES (90001,0,23,910001); INSERT INTO {C}.auctionhouse (id,houseid,itemguid,itemowner,buyguid,lastbid,startbid,buyoutprice,time) VALUES (990001,7,910001,90001,0,0,100000,200000,UNIX_TIMESTAMP()+3600);")
+expiry=int(os.environ.get('FORJA_TEST_EXPIRY_SECONDS','3600'))
+sql(f"INSERT INTO {C}.item_instance (guid,itemEntry,owner_guid,count,enchantments) VALUES (910001,19019,90001,1,''); INSERT INTO {C}.character_inventory (guid,bag,slot,item) VALUES (90001,0,23,910001); INSERT INTO {C}.auctionhouse (id,houseid,itemguid,itemowner,buyguid,lastbid,startbid,buyoutprice,time) VALUES (990001,7,910001,90001,0,0,100000,200000,UNIX_TIMESTAMP()+{expiry});")
 # Referencia de realm estática para authserver/worldserver.
 sql(f"INSERT IGNORE INTO {A}.realmlist SELECT * FROM acore_auth.realmlist LIMIT 1;")
 print('FIXTURES_OK',flush=True)
@@ -27,6 +28,8 @@ name='forja-stage-market-world'; subprocess.run(['docker','rm','-f',name],stdout
 img='ghcr.io/captainjail/azerothcore-progressive-pelican:latest'; c=old['Config']; h=old['HostConfig']
 env=dict(x.split('=',1) for x in c['Env'] if '=' in x)
 env.update({'DB_AUTH_NAME':'acore_phase0_auth','DB_WORLD_NAME':'acore_phase0_world','DB_CHARACTERS_NAME':'acore_phase0_characters','SERVER_UUID':'forja-stage-phase0','SERVER_ADDRESS':'127.0.0.1'})
+if os.environ.get('FORJA_TEST_PAUSE_MS'):
+ env['FORJA_MARKET_TEST_PAUSE_AFTER_COMMIT_MS']=os.environ['FORJA_TEST_PAUSE_MS']
 fd=os.open('/tmp/forja-stage.env',os.O_WRONLY|os.O_CREAT|os.O_TRUNC,0o600)
 with os.fdopen(fd,'w') as f: f.write('\n'.join(k+'='+v for k,v in env.items() if '\n' not in v)+'\n')
 open('/tmp/forja-stage-machine-id','w').write('11111111-2222-4333-8444-555555555555\n')
