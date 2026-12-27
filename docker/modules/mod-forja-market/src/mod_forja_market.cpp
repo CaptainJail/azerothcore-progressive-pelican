@@ -150,14 +150,13 @@ bool ProcessBid(MarketCommand const& cmd, Actor const& actor, AuctionEntry* auct
         sAuctionMgr->SendAuctionOutbiddedMail(auction, price, nullptr, trans);
 
     trans->Append("CALL forja_market_debit({}, {}, {})", cmd.guid, actor.accountId, cost);
-    CharacterDatabasePreparedStatement* stmt = CharacterDatabase.GetPreparedStatement(CHAR_UPD_AUCTION_BID);
-    stmt->SetData(0, cmd.guid);
-    stmt->SetData(1, price);
-    stmt->SetData(2, auction->Id);
-    trans->Append(stmt);
+    trans->Append("UPDATE auctionhouse SET buyguid={}, lastbid={} WHERE id={}",
+        cmd.guid, price, cmd.auctionId);
     AuditAppend(trans, cmd, "bid", auction, oldBid);
     CompleteAppend(trans, cmd);
+    LOG_INFO("module.forja.market", "Bid command {}: committing debit={} copper, audit and auction update.", cmd.id, cost);
     CharacterDatabase.DirectCommitTransaction(trans);
+    LOG_INFO("module.forja.market", "Bid command {}: DirectCommitTransaction returned; verifying completed state.", cmd.id);
 
     if (!ConfirmedCompleted(cmd.id))
     {
@@ -167,6 +166,7 @@ bool ProcessBid(MarketCommand const& cmd, Actor const& actor, AuctionEntry* auct
 
     auction->bidder = ObjectGuid::Create<HighGuid::Player>(cmd.guid);
     auction->bid = price;
+    LOG_INFO("module.forja.market", "Bid command {}: database confirmed; updating in-memory auction.", cmd.id);
     sAuctionMgr->GetAuctionHouseSearcher()->UpdateBid(auction);
     LOG_INFO("module.forja.market", "Command {}: auction {} bid {} copper by character {} (cost {}, old bidder {})",
         cmd.id, cmd.auctionId, price, cmd.guid, cost, oldBidder.GetCounter());
