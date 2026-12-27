@@ -1,6 +1,6 @@
 # Módulo de pujas desde el launcher — primera implementación
 
-Estado: **migración y API desplegadas en producción con escrituras deshabilitadas; worldserver nuevo pendiente de compilación**. La cola nace deshabilitada (`market_runtime_settings.write_enabled=0`) y todavía no existe interfaz de usuario para enviar órdenes.
+Estado: **módulo, migración y API desplegados en producción con escrituras deshabilitadas; PoC de staging pendiente**. La cola nace deshabilitada (`market_runtime_settings.write_enabled=0`) y todavía no existe interfaz de usuario para enviar órdenes.
 
 ## Componentes
 
@@ -39,7 +39,8 @@ Estado: **migración y API desplegadas en producción con escrituras deshabilita
 - `cargo test` del API: **11 superadas, 0 fallidas**, incluidas las dos nuevas pruebas de claves y hashes de idempotencia.
 - Migración 011 aplicada con éxito en una base MySQL temporal vacía `acore_phase0_market`: se comprobaron las tres tablas nuevas y `forja_market_debit`. La base temporal y los archivos de prueba se eliminaron.
 - **Producción:** migración 011 aplicada con éxito; se verificaron tres tablas, procedimiento y `write_enabled=0`, cola y eventos con cero filas. `EXECUTE` concedido a `acore` y `forja_api`. La API con rutas de mercado fue desplegada; health público 0.8.1 y ruta sin autenticar responde 401. Contenedor API anterior conservado como `forja-launcher-api-before-market`. No se modificó ninguna tabla nativa de subastas/oro/correo.
-- **El módulo C++:** la imagen `8cbb836` compiló con éxito en GitHub Actions run `52016451066`; después se corrigió la primera puja y su reconstrucción es el run `52026576620`. Aún debe desplegarse esa imagen corregida y ejecutarse el PoC.
+- **El módulo C++:** la imagen `8cbb836` compiló con éxito en GitHub Actions run `52016451066`; después se corrigió la primera puja y `cc2b4b6` volvió a compilar en el run `52026576620`. Se verificó que el binario corregido contiene el trabajador y sus códigos de rechazo.
+- **Worldserver:** nueva imagen `sha256:2756debb7c8f…`, contenedor recreado conservando red, puertos, entorno, etiquetas y los cuatro montajes originales. Arrancó, cargó los puentes económicos y registró «Forja Market worker cargado»; `write_enabled` sigue en cero. Contenedor anterior detenido y conservado como `forja-world-before-market` para rollback. Rollback: detener el nuevo, renombrarlo, restaurar el antiguo contenedor y arrancarlo.
 
 ## Próximos pasos obligatorios antes de habilitar
 
