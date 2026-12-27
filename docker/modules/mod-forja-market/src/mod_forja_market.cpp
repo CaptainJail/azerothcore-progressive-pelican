@@ -15,9 +15,11 @@
 #include "World.h"
 
 #include <chrono>
+#include <cstdlib>
 #include <functional>
 #include <memory>
 #include <string>
+#include <thread>
 
 namespace
 {
@@ -212,6 +214,18 @@ bool ProcessBid(MarketCommand const& cmd, Actor const& actor, AuctionEntry* auct
     {
         if (ok)
         {
+            // Inyección de fallo exclusiva de pruebas de staging. En producción
+            // la variable no existe y el valor es cero.
+            if (char const* pause = std::getenv("FORJA_MARKET_TEST_PAUSE_AFTER_COMMIT_MS"))
+            {
+                long const milliseconds = std::strtol(pause, nullptr, 10);
+                if (milliseconds > 0 && milliseconds <= 60000)
+                {
+                    LOG_WARN("module.forja.market", "TEST_PAUSE_AFTER_COMMIT command {} ms {}: transaccion confirmada; retrasando callback.", cmd.id, milliseconds);
+                    std::this_thread::sleep_for(std::chrono::milliseconds(milliseconds));
+                    LOG_WARN("module.forja.market", "TEST_PAUSE_AFTER_COMMIT command {} finalizado.", cmd.id);
+                }
+            }
             // La entrada viva solo cambia después de confirmar la transacción.
             auction->bidder = ObjectGuid::Create<HighGuid::Player>(cmd.guid);
             auction->bid = price;
