@@ -385,6 +385,24 @@ public:
 
     void OnUpdate(uint32 diff) override
     {
+        try
+        {
+            Tick(diff);
+        }
+        catch (std::exception const& ex)
+        {
+            _busy = false;
+            LOG_ERROR("module.forja.market", "Unhandled worker cycle exception: {}", ex.what());
+        }
+        catch (...)
+        {
+            _busy = false;
+            LOG_ERROR("module.forja.market", "Unhandled non-standard worker cycle exception.");
+        }
+    }
+
+    void Tick(uint32 diff)
+    {
         ++_ticks;
         if (!_sawUpdate)
         {
