@@ -28,8 +28,9 @@ try:
  cden=command('bid',90004,1004,105000,100000,200000,'poc-denied')
  r=wait(cden); check('cuenta fuera de lista blanca rechazada por el mundo',r[0]=='failed' and r[1]=='ACCOUNT_NOT_ALLOWED',r)
  check('cuenta no autorizada no mueve oro',money(90004)==5000000,money(90004))
- # Bloqueo externo de la fila del comprador: la transacción asíncrona queda pendiente.
- lock=subprocess.Popen(['docker','exec',MC,'sh','-c','mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -N -B -e "USE acore_phase0_characters; START TRANSACTION; UPDATE characters SET money=money WHERE guid=90002; DO SLEEP(9); COMMIT;"'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+ # Carrera de saldo: el mundo lee 5.000.000 antes de que otra sesión confirme
+ # un saldo de 100 cobre. El débito condicional debe emitir SIGNAL y revertir.
+ lock=subprocess.Popen(['docker','exec',MC,'sh','-c','mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -N -B -e "USE acore_phase0_characters; START TRANSACTION; UPDATE characters SET money=100 WHERE guid=90002; DO SLEEP(9); COMMIT;"'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
  time.sleep(1.2)
  c1=command('bid',90002,1002,100000,100000,200000,'poc-bid-one')
  in_flight=None
@@ -43,7 +44,12 @@ try:
  a=sql("SELECT lastbid,buyguid FROM auctionhouse WHERE id=990001;")[0]
  check('mientras la transaccion esta pendiente la subasta viva no se modifica',money(90002)==5000000 and a==['0','0'],(money(90002),a))
  lock.wait(timeout=20)
- r=wait(c1); check('primera puja completada',r[0]=='completed' and r[3]=='90002' and r[4]=='100000',r)
+ time.sleep(1.2)
+ r=sql(f"SELECT status,attempts FROM market_auction_commands WHERE id={c1};")[0]
+ check('SIGNAL de saldo deja la orden processing sin completar',r==['processing','1'] and money(90002)==100 and sql("SELECT lastbid,buyguid FROM auctionhouse WHERE id=990001;")[0]==['0','0'] and sql("SELECT COUNT(*) FROM market_auction_events;")[0][0]=='0',(r,money(90002)))
+ sql("UPDATE characters SET money=5000000 WHERE guid=90002;")
+ sql(f"UPDATE market_auction_commands SET claimed_at=DATE_SUB(NOW(3),INTERVAL 61 SECOND) WHERE id={c1};")
+ r=wait(c1); check('primera puja completada tras recuperar saldo y reintentar',r[0]=='completed' and r[3]=='90002' and r[4]=='100000' and r[5]=='2',r)
  check('primer postor paga 100000',money(90002)==4900000,money(90002))
  a=sql("SELECT lastbid,buyguid FROM auctionhouse WHERE id=990001;")[0]; check('subasta actualizada en memoria y DB',a==['100000','90002'],a)
  c2=command('bid',90003,1003,100000,100000,200000,'poc-bid-low')

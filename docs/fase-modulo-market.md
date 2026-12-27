@@ -61,3 +61,35 @@ Estado: **módulo, migración y API desplegados en producción con escrituras de
 - El estado en memoria se modifica de forma optimista antes de que confirme la transacción asíncrona, siguiendo el patrón nativo. Si la confirmación falla se restaura, pero entre ambos momentos el hilo del mundo podría atender operaciones nativas sobre esa subasta. No habilitar producción hasta probar concurrencia y decidir si hace falta un bloqueo por subasta.
 - La recuperación de una orden `processing` tras caída del mundo no se ha probado con una transacción asíncrona ya enviada. La idempotencia de API sí tiene pruebas unitarias.
 - El despliegue cambió la ruta del volumen de producción a una copia estable; las herramientas de Pelican deben revisarse para que no apunten de nuevo a la ruta antigua.
+
+## Endurecimiento previo a habilitación (2026-12-27)
+
+El commit `71801b7` y su build mundial `52135473309` (imagen `sha256:8a00ad8595d1c41694356260df3dca033d4930a98b0c139e5efaedff1c18765e`) eliminan la ventana optimista y añaden activación gradual:
+
+- El parche [forja-auction-reservations.patch](../docker/patches/forja-auction-reservations.patch) añade reservas al `AuctionHouseObject` fijado. Las pujas/compra nativas y la cancelación del vendedor se rechazan mientras la subasta esté reservada; la expiración nativa la omite. Se validó que el parche aplica sobre las fuentes del lock y que el núcleo compila con él.
+- El módulo trabaja con una copia sombra en compra inmediata y no actualiza la entrada viva hasta el callback exitoso. Una reversión deja la subasta viva sin cambios. Un watchdog registra Error si la transacción pendiente supera 5 segundos sin liberar la reserva.
+- La migración [012_market_write_allowlist.sql](../services/launcher-api/migrations/012_market_write_allowlist.sql) crea la lista blanca por cuenta. Tanto API como mundo la exigen además de `write_enabled`. Producción tiene la lista vacía.
+- API 0.8.2 añade `GET /api/v1/market/status`; health público confirmado. Se conservan las claves idempotentes y recibos.
+- El launcher incorpora [MarketTradePanel.tsx](../launcher/src/components/market/MarketTradePanel.tsx): puja/compra, oferta mínima nativa del 5 %, importe en oro, confirmación, bloqueo por cuenta/personaje conectado, recibo persistido, consulta recuperable, mensajes de rechazo y refresco. `npm run build` (TypeScript + Vite) terminó correctamente. No se publicó un instalador nuevo.
+- Latido reducido a cada 30 segundos.
+
+### Evidencia de staging endurecido
+
+Staging aislado se recreó desde cero con la imagen nueva, lista blanca solo para cuentas sintéticas `1002/1003` y `write_enabled=0` hasta iniciar el PoC. El suite [run_staging_poc.py](../tools/market/run_staging_poc.py) terminó con `POC_EXIT=0`, **26 PASS** y `RESULT_STAGE_POC_OK`:
+
+- Con interruptor global apagado una orden quedó `pending`, `attempts=0`, sin movimientos.
+- La cuenta sintética `1004`, fuera de lista blanca, recibió `ACCOUNT_NOT_ALLOWED`; no se movió su oro.
+- Carrera real de saldo: una sesión externa mantuvo bloqueada la fila del comprador y confirmó saldo de 100 cobre mientras el mundo había leído 5.000.000. La orden quedó `processing attempts=1`; el procedimiento emitió `FORJA_MARKET_DEBIT_FAILED` (MySQL 1644), revirtió débito y subasta y no se creó auditoría. Restaurado el saldo y vencido el lease, la misma orden se reintentó y completó en `attempts=2` cobrando 100.000.
+- Durante la transacción pendiente el latido mostró `busy=1` y el log registró «La transaccion de la reserva 990001 sigue pendiente tras 5 segundos; no se libera la subasta».
+- Segunda puja: un trigger temporal de staging forzó un fallo de auditoría después de validar el saldo. El callback reportó rollback, la subasta viva nunca se modificó, el oro de ambos postores y la subasta confirmada quedaron intactos; no persistieron correos ni evento. Retirado el trigger y forzado el lease, la misma orden completó en `attempts=2`.
+- Flujo económico final: primera puja 100.000; segunda puja 105.000 con reembolso 100.000; compra inmediata 200.000; vendedor con correo neto 170.000 (comisión nativa 15 %); segundo postor con reembolso 105.000; objeto en correo del comprador y propiedad transferida; subasta eliminada; tres eventos de auditoría; orden posterior rechazada con `AUCTION_NOT_FOUND` sin mover oro.
+- Contabilidad final: IDs 12 y 14 (`bid`) completados en 2 intentos; 15 (`buyout`) completado en 1; 11, 13 y 16 fallidos en 1. Saldos finales: comprador 90002 `4.700.000`, segundo postor 90003 `4.895.000`, cuenta no autorizada 90004 `5.000.000`. Staging terminó con `write_enabled=0`.
+- Límite de la prueba: no hubo un cliente WoW real conectado. La exclusión mutua con el tráfico nativo está implementada en el núcleo y compilada, pero la prueba de lock ejercita la transacción asíncrona del módulo, no una puja nativa simultánea del cliente.
+
+### Producción endurecida
+
+- Worldserver `178be747-d58c-4e2e-bcb8-a3e88ae4e629`, imagen nueva `sha256:8a00ad8595d1c41694356260df3dca033d4930a98b0c139e5efaedff1c18765e`. Arrancó con la sobrecarga habitual de playerbots: «WORLD: World Initialized In 10 Minutes 32 Seconds». Después cargó `Forja Market worker`, alcanzó `OnUpdate` y mostró latidos `busy=0 enabled=0` y la cola deshabilitada.
+- El arranque de producción con playerbots tardó más de lo esperado (unos 10 minutos) por la carga de 5850 personajes; se comprobó que el proceso consumía CPU y no se intervino. El puerto 3724 quedó accesible y la API respondió health 0.8.2.
+- Base de producción: `write_enabled=0`, lista blanca 0 filas, 0 órdenes, 0 eventos.
+- Respaldo anterior detenido: `forja-world-before-reservations` (mundo con `ece2425`). Respaldo API: `forja-launcher-api-before-allowlist`. El respaldo de mundo apunta al montaje antiguo; para rollback debe montarse explícitamente la copia estable `/var/lib/forja-market-prod-ece2425` con la imagen anterior, no asumir que la ruta antigua de Pelican conserva datos.
+- Tras conservar la evidencia se eliminaron el contenedor `forja-stage-market-world`, `/var/lib/forja-stage-market`, los tres esquemas `acore_phase0_*` y los scripts temporales. No se abrieron escrituras generales ni se publicó interfaz a usuarios.
