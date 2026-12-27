@@ -1,0 +1,80 @@
+diff --git a/src/server/game/AuctionHouse/AuctionHouseMgr.cpp b/src/server/game/AuctionHouse/AuctionHouseMgr.cpp
+index 541b1fe..d61ea22 100644
+--- a/src/server/game/AuctionHouse/AuctionHouseMgr.cpp
++++ b/src/server/game/AuctionHouse/AuctionHouseMgr.cpp
+@@ -531,6 +531,9 @@ void AuctionHouseObject::Update()
+         itr = iter++;
+         AuctionEntry* auction = (*itr).second;
+ 
++        if (IsAuctionReserved(auction->Id))
++            continue;
++
+         if (auction->expire_time > checkTime)
+             continue;
+ 
+diff --git a/src/server/game/AuctionHouse/AuctionHouseMgr.h b/src/server/game/AuctionHouse/AuctionHouseMgr.h
+index 60ead26..7655b4d 100644
+--- a/src/server/game/AuctionHouse/AuctionHouseMgr.h
++++ b/src/server/game/AuctionHouse/AuctionHouseMgr.h
+@@ -26,6 +26,7 @@
+ #include "Timer.h"
+ #include "WorldPacket.h"
+ #include <unordered_map>
++#include <unordered_set>
+ 
+ class Item;
+ class Player;
+@@ -154,9 +155,24 @@ public:
+ 
+     void Update();
+ 
++    // Forja Market: una subasta reservada esta siendo confirmada por una
++    // transaccion asincrona. Las rutas nativas deben aplazar la operacion.
++    [[nodiscard]] bool IsAuctionReserved(uint32 id) const
++    {
++        return _reservedAuctions.find(id) != _reservedAuctions.end();
++    }
++    bool TryReserveAuction(uint32 id)
++    {
++        return id && _reservedAuctions.insert(id).second;
++    }
++    void ReleaseAuctionReservation(uint32 id)
++    {
++        _reservedAuctions.erase(id);
++    }
++
+ private:
+     AuctionEntryMap _auctionsMap;
+-
++    std::unordered_set<uint32> _reservedAuctions;
+     // storage for "next" auction item for next Update()
+     AuctionEntryMap::const_iterator _next;
+ };
+diff --git a/src/server/game/Handlers/AuctionHouseHandler.cpp b/src/server/game/Handlers/AuctionHouseHandler.cpp
+index 8092007..e27cfbd 100644
+--- a/src/server/game/Handlers/AuctionHouseHandler.cpp
++++ b/src/server/game/Handlers/AuctionHouseHandler.cpp
+@@ -484,6 +484,11 @@ void WorldSession::HandleAuctionPlaceBid(WorldPacket& recvData)
+     AuctionHouseObject* auctionHouse = sAuctionMgr->GetAuctionsMap(creature->GetFaction());
+ 
+     AuctionEntry* auction = auctionHouse->GetAuction(auctionId);
++    if (auctionHouse->IsAuctionReserved(auctionId))
++    {
++        SendAuctionCommandResult(auction, AUCTION_PLACE_BID, ERR_AUCTION_HIGHER_BID);
++        return;
++    }
+     Player* player = GetPlayer();
+ 
+     if (!sScriptMgr->OnPlayerCanPlaceAuctionBid(player, auction))
+@@ -660,6 +665,11 @@ void WorldSession::HandleAuctionRemoveItem(WorldPacket& recvData)
+ 
+     AuctionEntry* auction = auctionHouse->GetAuction(auctionId);
+     Player* player = GetPlayer();
++    if (auction && auctionHouse->IsAuctionReserved(auctionId))
++    {
++        SendAuctionCommandResult(auction, AUCTION_CANCEL, ERR_AUCTION_DATABASE_ERROR);
++        return;
++    }
+ 
+     CharacterDatabaseTransaction trans = CharacterDatabase.BeginTransaction();
+     if (auction && auction->owner == player->GetGUID())

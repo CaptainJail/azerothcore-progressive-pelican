@@ -25,6 +25,8 @@ import type {
   Health,
   LaunchResult,
   LocalState,
+  MarketOperation,
+  MarketStatus,
   RealmStatus,
   ReleaseManifest,
   OrderActionResponse,
@@ -495,6 +497,36 @@ export async function getCharacterInventory(baseUrl: string, token: string, char
 export async function getAuctionHouse(baseUrl: string, token: string, query = ""): Promise<AuctionHouseResponse> {
   const search = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : "";
   return browserRequest<AuctionHouseResponse>(baseUrl, `/api/v1/auction-house${search}`, { headers: authHeaders(token) });
+}
+
+export async function getMarketStatus(baseUrl: string, token: string): Promise<MarketStatus> {
+  return browserRequest<MarketStatus>(baseUrl, "/api/v1/market/status", { headers: authHeaders(token) });
+}
+
+export interface MarketOrderInput {
+  characterGuid: number;
+  amountCopper: number;
+  expectedCurrentBid: number;
+  expectedBuyout: number;
+  idempotencyKey: string;
+}
+
+export async function submitMarketOrder(baseUrl: string, token: string, auctionId: number, action: "bid" | "buyout", input: MarketOrderInput): Promise<MarketOperation> {
+  return browserRequest<MarketOperation>(baseUrl, `/api/v1/market/auctions/${auctionId}/${action === "bid" ? "bids" : "buyout"}`, {
+    method: "POST",
+    headers: { ...authHeaders(token), "Content-Type": "application/json" },
+    body: JSON.stringify({
+      characterGuid: input.characterGuid,
+      amountCopper: input.amountCopper,
+      expectedCurrentBid: input.expectedCurrentBid,
+      expectedBuyout: input.expectedBuyout,
+      idempotencyKey: input.idempotencyKey,
+    }),
+  });
+}
+
+export async function getMarketOperation(baseUrl: string, token: string, operationId: number): Promise<MarketOperation> {
+  return browserRequest<MarketOperation>(baseUrl, `/api/v1/market/operations/${operationId}`, { headers: authHeaders(token) });
 }
 
 export async function getVault(baseUrl: string, token: string): Promise<VaultResponse> {

@@ -937,6 +937,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/api/v1/market/auctions/{id}/bids", post(market::bid))
         .route("/api/v1/market/auctions/{id}/buyout", post(market::buyout))
         .route("/api/v1/market/operations/{id}", get(market::operation))
+        .route("/api/v1/market/status", get(market::status))
         .route("/api/v1/economy/overview", get(economy::overview))
         .route("/api/v1/economy/wallet", get(economy::wallet))
         .route("/api/v1/economy/exchange", post(economy::exchange))

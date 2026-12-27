@@ -14,6 +14,7 @@
 #include "ScriptMgr.h"
 #include "World.h"
 
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <string>
@@ -55,15 +56,41 @@ struct Actor
 std::unique_ptr<TransactionCallback> g_pendingTransaction;
 std::function<void(bool)> g_pendingDone;
 bool g_pendingBusy = false;
+bool g_pendingSlowLogged = false;
+std::chrono::steady_clock::time_point g_pendingSince;
+AuctionHouseObject* g_reservedHouse = nullptr;
+uint32 g_reservedAuctionId = 0;
+
+void ReleaseReservation()
+{
+    if (g_reservedHouse && g_reservedAuctionId)
+        g_reservedHouse->ReleaseAuctionReservation(g_reservedAuctionId);
+    g_reservedHouse = nullptr;
+    g_reservedAuctionId = 0;
+    g_pendingSlowLogged = false;
+}
 
 void PollPendingTransaction()
 {
     if (!g_pendingTransaction)
         return;
+    if (!g_pendingSlowLogged &&
+        std::chrono::steady_clock::now() - g_pendingSince > std::chrono::seconds(5))
+    {
+        g_pendingSlowLogged = true;
+        LOG_ERROR("module.forja.market", "La transaccion de la reserva {} sigue pendiente tras 5 segundos; no se libera la subasta.", g_reservedAuctionId);
+    }
     if (g_pendingTransaction->InvokeIfReady())
     {
         g_pendingTransaction.reset();
     }
+}
+
+bool AccountAllowed(uint32 accountId)
+{
+    QueryResult result = CharacterDatabase.Query(
+        "SELECT 1 FROM market_write_allowlist WHERE account_id={} AND enabled=1 LIMIT 1", accountId);
+    return result && result->GetRowCount() > 0;
 }
 
 std::string Quote(const std::string& value)
@@ -163,6 +190,13 @@ bool ProcessBid(MarketCommand const& cmd, Actor const& actor, AuctionEntry* auct
         FailCommand(cmd.id, "INSUFFICIENT_FUNDS", "No hay oro suficiente en el personaje.");
         return false;
     }
+    if (!house->TryReserveAuction(cmd.auctionId))
+    {
+        FailCommand(cmd.id, "AUCTION_BUSY", "La subasta ya tiene una operacion en curso.");
+        return false;
+    }
+    g_reservedHouse = house;
+    g_reservedAuctionId = cmd.auctionId;
 
     CharacterDatabaseTransaction trans = CharacterDatabase.BeginTransaction();
     if (!oldBidder.IsEmpty() && !sameBidder)
@@ -173,16 +207,15 @@ bool ProcessBid(MarketCommand const& cmd, Actor const& actor, AuctionEntry* auct
         cmd.guid, price, cmd.auctionId);
     AuditAppend(trans, cmd, "bid", auction, oldBid);
     CompleteAppend(trans, cmd);
-    // Igual que el handler nativo: actualizar la entrada viva y dejar que la
-    // conexión asíncrona confirme la transacción. Si falla, se restaura.
-    auction->bidder = ObjectGuid::Create<HighGuid::Player>(cmd.guid);
-    auction->bid = price;
-    sAuctionMgr->GetAuctionHouseSearcher()->UpdateBid(auction);
     g_pendingBusy = true;
     g_pendingDone = [cmd, auction, oldBidder, oldBid, price, cost](bool ok)
     {
         if (ok)
         {
+            // La entrada viva solo cambia después de confirmar la transacción.
+            auction->bidder = ObjectGuid::Create<HighGuid::Player>(cmd.guid);
+            auction->bid = price;
+            sAuctionMgr->GetAuctionHouseSearcher()->UpdateBid(auction);
             LOG_INFO("module.forja.market", "Command {}: auction {} bid {} copper by character {} confirmed (cost {}, old bidder {}).",
                 cmd.id, cmd.auctionId, price, cmd.guid, cost, oldBidder.GetCounter());
         }
@@ -190,13 +223,14 @@ bool ProcessBid(MarketCommand const& cmd, Actor const& actor, AuctionEntry* auct
         {
             auction->bidder = oldBidder;
             auction->bid = oldBid;
-            sAuctionMgr->GetAuctionHouseSearcher()->UpdateBid(auction);
-            LOG_ERROR("module.forja.market", "Bid command {} rolled back by async database; in-memory auction restored.", cmd.id);
+            LOG_ERROR("module.forja.market", "Bid command {} rolled back by async database; live auction was never changed.", cmd.id);
         }
+        ReleaseReservation();
         g_pendingBusy = false;
     };
     g_pendingTransaction = std::make_unique<TransactionCallback>(CharacterDatabase.AsyncCommitTransaction(trans));
     g_pendingTransaction->AfterComplete(g_pendingDone);
+    g_pendingSince = std::chrono::steady_clock::now();
     LOG_INFO("module.forja.market", "Bid command {}: async transaction scheduled (debit {} copper).", cmd.id, cost);
     return true;
 }
@@ -219,19 +253,28 @@ bool ProcessBuyout(MarketCommand const& cmd, Actor const& actor, AuctionEntry* a
         FailCommand(cmd.id, "INSUFFICIENT_FUNDS", "No hay oro suficiente en el personaje.");
         return false;
     }
+    if (!house->TryReserveAuction(cmd.auctionId))
+    {
+        FailCommand(cmd.id, "AUCTION_BUSY", "La subasta ya tiene una operacion en curso.");
+        return false;
+    }
+    g_reservedHouse = house;
+    g_reservedAuctionId = cmd.auctionId;
 
     CharacterDatabaseTransaction trans = CharacterDatabase.BeginTransaction();
     if (!oldBidder.IsEmpty() && !sameBidder)
         sAuctionMgr->SendAuctionOutbiddedMail(auction, buyout, nullptr, trans);
 
-    // Same state order as the native handler. The world thread is blocked in
-    // DirectCommit, so nobody observes these fields before commit/restore.
-    auction->bidder = ObjectGuid::Create<HighGuid::Player>(cmd.guid);
-    auction->bid = buyout;
-    sAuctionMgr->SendAuctionSalePendingMail(auction, trans);
-    sAuctionMgr->SendAuctionSuccessfulMail(auction, trans);
-    sAuctionMgr->SendAuctionWonMail(auction, trans);
-    auction->DeleteFromDB(trans);
+    // Los constructores de correo leen el estado posterior a la compra. Se
+    // usan sobre una copia sombra: la subasta viva permanece intacta y
+    // reservada hasta que MySQL confirme.
+    AuctionEntry shadow = *auction;
+    shadow.bidder = ObjectGuid::Create<HighGuid::Player>(cmd.guid);
+    shadow.bid = buyout;
+    sAuctionMgr->SendAuctionSalePendingMail(&shadow, trans);
+    sAuctionMgr->SendAuctionSuccessfulMail(&shadow, trans);
+    sAuctionMgr->SendAuctionWonMail(&shadow, trans);
+    shadow.DeleteFromDB(trans);
 
     trans->Append("CALL forja_market_debit({}, {}, {})", cmd.guid, actor.accountId, cost);
     AuditAppend(trans, cmd, "buyout", auction, oldBid);
@@ -249,14 +292,14 @@ bool ProcessBuyout(MarketCommand const& cmd, Actor const& actor, AuctionEntry* a
         }
         else
         {
-            auction->bidder = oldBidder;
-            auction->bid = oldBid;
-            LOG_ERROR("module.forja.market", "Buyout command {} rolled back by async database; in-memory auction restored.", cmd.id);
+            LOG_ERROR("module.forja.market", "Buyout command {} rolled back by async database; live auction was never changed.", cmd.id);
         }
+        ReleaseReservation();
         g_pendingBusy = false;
     };
     g_pendingTransaction = std::make_unique<TransactionCallback>(CharacterDatabase.AsyncCommitTransaction(trans));
     g_pendingTransaction->AfterComplete(g_pendingDone);
+    g_pendingSince = std::chrono::steady_clock::now();
     LOG_INFO("module.forja.market", "Buyout command {}: async transaction scheduled.", cmd.id);
     return true;
 }
@@ -276,6 +319,11 @@ void ProcessCommand(MarketCommand const& cmd)
     if (cmd.action != "bid" && cmd.action != "buyout")
     {
         FailCommand(cmd.id, "UNSUPPORTED_ACTION", "La primera version solo admite pujar y comprar inmediatamente.");
+        return;
+    }
+    if (!AccountAllowed(cmd.accountId))
+    {
+        FailCommand(cmd.id, "ACCOUNT_NOT_ALLOWED", "Las operaciones desde el launcher no estan habilitadas para esta cuenta.");
         return;
     }
 
@@ -415,23 +463,26 @@ public:
 
     void OnShutdown() override
     {
+        ReleaseReservation();
         _timer = 0;
     }
 
     void OnUpdate(uint32 diff) override
     {
-        PollPendingTransaction();
         try
         {
+            PollPendingTransaction();
             Tick(diff);
         }
         catch (std::exception const& ex)
         {
+            ReleaseReservation();
             g_pendingBusy = false;
             LOG_ERROR("module.forja.market", "Unhandled worker cycle exception: {}", ex.what());
         }
         catch (...)
         {
+            ReleaseReservation();
             g_pendingBusy = false;
             LOG_ERROR("module.forja.market", "Unhandled non-standard worker cycle exception.");
         }
@@ -445,8 +496,11 @@ public:
             _sawUpdate = true;
             LOG_INFO("module.forja.market", "OnUpdate activo: el hilo del mundo alcanzo el trabajador.");
         }
-        if (_ticks == 1 || _ticks % 20 == 0)
+        auto const now = std::chrono::steady_clock::now();
+        if (!_lastHeartbeat.time_since_epoch().count() ||
+            now - _lastHeartbeat > std::chrono::seconds(30))
         {
+            _lastHeartbeat = now;
             LOG_INFO("module.forja.market", "Latido worker ticks={} timer={} busy={} enabled={}",
                 _ticks, _timer, g_pendingBusy ? 1 : 0, _lastEnabled);
         }
@@ -503,6 +557,7 @@ private:
     bool _reportedDisabled = false;
     uint32 _ticks = 0;
     uint32 _lastEnabled = 0;
+    std::chrono::steady_clock::time_point _lastHeartbeat;
 };
 
 void Addmod_forja_marketScripts()

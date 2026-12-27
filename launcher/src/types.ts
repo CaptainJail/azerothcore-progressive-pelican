@@ -179,6 +179,27 @@ export interface AuctionHouseResponse {
   readOnly: boolean;
 }
 
+export interface MarketStatus {
+  writeEnabled: boolean;
+  accountAllowed: boolean;
+  canTrade: boolean;
+}
+
+export interface MarketOperation {
+  id: number;
+  action: "bid" | "buyout";
+  auctionId: number;
+  characterGuid: number;
+  amountCopper: number;
+  status: "pending" | "processing" | "completed" | "failed" | "cancelled";
+  errorCode: string | null;
+  errorMessage: string | null;
+  resultBidCopper: number | null;
+  attempts: number;
+  createdAt: string | null;
+  finishedAt: string | null;
+}
+
 export interface VaultItem {
   itemGuid: number;
   itemEntry: number;

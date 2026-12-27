@@ -71,6 +71,20 @@ const OPERATION_SELECT: &str =
     CAST(created_at AS CHAR) AS created_at_text, CAST(finished_at AS CHAR) AS finished_at_text \
     FROM market_auction_commands";
 
+async fn market_access(pool: &MySqlPool, account_id: u32) -> Result<(bool, bool), sqlx::Error> {
+    let row = sqlx::query(
+        "SELECT CAST(COALESCE((SELECT write_enabled FROM market_runtime_settings WHERE id=1), 0) AS UNSIGNED) AS write_enabled, \
+         CAST(EXISTS(SELECT 1 FROM market_write_allowlist WHERE account_id=? AND enabled=1) AS UNSIGNED) AS account_allowed",
+    )
+    .bind(account_id)
+    .fetch_one(pool)
+    .await?;
+    Ok((
+        row.get::<u64, _>("write_enabled") == 1,
+        row.get::<u64, _>("account_allowed") == 1,
+    ))
+}
+
 async fn existing(
     pool: &MySqlPool,
     account_id: u32,
@@ -137,20 +151,19 @@ async fn enqueue_at(
             return Err(ApiError::internal("No se pudo comprobar la operación."));
         }
     }
-    let enabled = sqlx::query("SELECT write_enabled FROM market_runtime_settings WHERE id = 1")
-        .fetch_optional(pool)
-        .await
-        .map_err(|err| {
-            error!("market settings lookup error: {err}");
+    let (write_enabled, account_allowed) =
+        market_access(pool, account.id).await.map_err(|err| {
+            error!("market access lookup error: {err}");
             ApiError::internal("No se pudo consultar la configuración del mercado.")
         })?;
-    if enabled
-        .as_ref()
-        .map(|row| row.get::<u8, _>("write_enabled") != 1)
-        .unwrap_or(true)
-    {
+    if !write_enabled {
         return Err(ApiError::conflict(
             "Las operaciones de la Casa de Subastas desde el launcher aún no están habilitadas.",
+        ));
+    }
+    if !account_allowed {
+        return Err(ApiError::forbidden(
+            "Tu cuenta todavía no está incluida en la prueba interna de la Casa de Subastas.",
         ));
     }
     let owned: Option<u32> =
@@ -297,6 +310,24 @@ pub(crate) async fn operation(
     })?
     .ok_or_else(|| ApiError::not_found("Operación no encontrada."))?;
     Ok(Json(operation_json(&row)))
+}
+
+pub(crate) async fn status(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, ApiError> {
+    let (_, account) = super::session_account(&state, &headers).await?;
+    let pool = super::shop::characters_pool(&state)?;
+    let (write_enabled, account_allowed) =
+        market_access(pool, account.id).await.map_err(|err| {
+            error!("market status lookup error: {err}");
+            ApiError::internal("No se pudo consultar el estado del mercado.")
+        })?;
+    Ok(Json(json!({
+        "writeEnabled": write_enabled,
+        "accountAllowed": account_allowed,
+        "canTrade": write_enabled && account_allowed,
+    })))
 }
 
 #[cfg(test)]

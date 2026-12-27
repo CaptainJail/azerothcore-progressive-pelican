@@ -8,6 +8,7 @@ import { Panel } from "../ui/Panel";
 import { Button } from "../ui/Button";
 import { SectionIntro } from "../ui/SectionIntro";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
+import { MarketTradePanel } from "../market/MarketTradePanel";
 
 interface InventorySectionProps {
   apiUrl: string;
@@ -131,6 +132,7 @@ export function InventorySection({ apiUrl, token, selectedCharacter, gamePath }:
   const [vaultSort, setVaultSort] = useState<SortKey>("quality");
   const [vaultPage, setVaultPage] = useState(1);
   const [auctionQuery, setAuctionQuery] = useState("");
+  const [marketAuctionId, setMarketAuctionId] = useState<number | null>(null);
   const [searchApplied, setSearchApplied] = useState("");
   const [nowTick, setNowTick] = useState(Math.floor(Date.now() / 1000));
   const [iconBase, setIconBase] = useState<string | null>(null);
@@ -284,6 +286,7 @@ export function InventorySection({ apiUrl, token, selectedCharacter, gamePath }:
     setActionError(null);
     setNotice(null);
     setStageFlash(null);
+    setMarketAuctionId(null);
     stopAllPending();
     if (characterGuid !== null) void loadInventory();
   }, [characterGuid, loadInventory]);
@@ -477,6 +480,7 @@ export function InventorySection({ apiUrl, token, selectedCharacter, gamePath }:
   const vaultStale = Boolean(vaultError && vault);
   const vaultUnavailable = Boolean(vaultError || vaultLoading && !vault);
   const now = auctions ? Math.max(auctions.now, nowTick) : Math.floor(Date.now() / 1000);
+  const marketAuction = auctions?.items.find((item) => item.id === marketAuctionId) ?? null;
 
   function pendingLabel(itemGuid: number): string | undefined {
     return pendingOps.find((op) => op.itemGuid === itemGuid)?.label;
@@ -798,7 +802,7 @@ export function InventorySection({ apiUrl, token, selectedCharacter, gamePath }:
 
       {tab === "auctions" && (
         <>
-          <div className="form-notice" role="status"><Coins size={17} aria-hidden="true" /><span>Vista de solo lectura: muestra las subastas activas de la Casa de Subastas en el juego. Comprar, pujar o publicar desde el launcher llegará en la siguiente fase.</span></div>
+          <div className="form-notice" role="status"><Coins size={17} aria-hidden="true" /><span>Catálogo de la Casa de Subastas. Pujar y comprar desde el launcher solo se habilita por cuenta en la prueba interna; publicar o cancelar subastas no está disponible.</span></div>
           <Panel className="auction-toolbar-panel">
             <form className="auction-search" onSubmit={handleAuctionSearch}>
               <Search size={17} aria-hidden="true" />
@@ -823,7 +827,7 @@ export function InventorySection({ apiUrl, token, selectedCharacter, gamePath }:
               <p className="small-muted auction-count">{auctions.items.length} subastas activas{searchApplied ? ` para «${searchApplied}»` : ""} · ordenadas por tiempo restante.</p>
               <div className="auction-table-wrap">
                 <table className="auction-table">
-                  <thead><tr><th>Objeto</th><th>Cant.</th><th>Casa</th><th>Puja actual</th><th>Compra directa</th><th><span className="auction-th"><Clock size={12} aria-hidden="true" /> Restante</span></th></tr></thead>
+                  <thead><tr><th>Objeto</th><th>Cant.</th><th>Casa</th><th>Puja actual</th><th>Compra directa</th><th><span className="auction-th"><Clock size={12} aria-hidden="true" /> Restante</span></th><th>Acciones</th></tr></thead>
                   <tbody>
                     {auctions.items.map((auction: AuctionHouseItem) => (
                       <tr key={auction.id} className={auction.mine ? "mine" : ""}>
@@ -833,12 +837,24 @@ export function InventorySection({ apiUrl, token, selectedCharacter, gamePath }:
                         <td>{formatMoney(auction.currentBid)}</td>
                         <td>{auction.buyoutPrice > 0 ? formatMoney(auction.buyoutPrice) : "—"}</td>
                         <td>{remaining(auction.endsAt - now)}</td>
+                        <td><Button variant="quiet" disabled={auction.mine || !selectedCharacter} onClick={() => setMarketAuctionId(auction.id)}>{auction.mine ? "Tu subasta" : "Pujar o comprar"}</Button></td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
             </Panel>
+          )}
+          {marketAuction && selectedCharacter && (
+            <MarketTradePanel
+              key={`${selectedCharacter.guid}-${marketAuction.id}`}
+              apiUrl={apiUrl}
+              token={token}
+              character={selectedCharacter}
+              auction={marketAuction}
+              onClose={() => setMarketAuctionId(null)}
+              onCompleted={() => { void loadAuctions(searchApplied); }}
+            />
           )}
         </>
       )}

@@ -40,12 +40,14 @@ COPY docker/patches/hardcore-remove-status-messages.patch /tmp/hardcore-remove-s
 COPY docker/patches/challenges-hardcore-permanent-ghost.patch /tmp/challenges-hardcore-permanent-ghost.patch
 COPY docker/patches/challenges-remove-exhaustion-hook.patch /tmp/challenges-remove-exhaustion-hook.patch
 COPY docker/patches/ale-spellhistory-key.patch /tmp/ale-spellhistory-key.patch
+COPY docker/patches/forja-auction-reservations.patch /tmp/forja-auction-reservations.patch
 RUN chmod +x /tmp/fetch-sources.sh \
     && INCLUDE_EXTRAS="${INCLUDE_EXTRAS}" /tmp/fetch-sources.sh \
     && git -C /azerothcore/modules/mod-playerbots apply /tmp/playerbots-remove-bot-count-message.patch \
     && git -C /azerothcore/modules/mod-individual-progression apply /tmp/individual-progression-remove-login-message.patch \
     && { [ "${INCLUDE_EXTRAS}" = "0" ] || git -C /azerothcore/modules/mod-individual-progression-announce apply /tmp/individual-progression-announce-remove-login-message.patch; }
 RUN git -C /azerothcore/modules/mod-ale apply /tmp/ale-spellhistory-key.patch
+RUN git -C /azerothcore apply /tmp/forja-auction-reservations.patch
 # Módulo propio: trabajador de la cola de pujas/compra desde el launcher.
 # Se compila estáticamente con el worldserver; no requiere descargar nada.
 COPY docker/modules/mod-forja-market /azerothcore/modules/mod-forja-market
