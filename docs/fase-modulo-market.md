@@ -93,3 +93,43 @@ Staging aislado se recreó desde cero con la imagen nueva, lista blanca solo par
 - Base de producción: `write_enabled=0`, lista blanca 0 filas, 0 órdenes, 0 eventos.
 - Respaldo anterior detenido: `forja-world-before-reservations` (mundo con `ece2425`). Respaldo API: `forja-launcher-api-before-allowlist`. El respaldo de mundo apunta al montaje antiguo; para rollback debe montarse explícitamente la copia estable `/var/lib/forja-market-prod-ece2425` con la imagen anterior, no asumir que la ruta antigua de Pelican conserva datos.
 - Tras conservar la evidencia se eliminaron el contenedor `forja-stage-market-world`, `/var/lib/forja-stage-market`, los tres esquemas `acore_phase0_*` y los scripts temporales. No se abrieron escrituras generales ni se publicó interfaz a usuarios.
+
+## Pruebas adicionales sin cliente WoW (2026-12-27, tarde)
+
+Se recreó staging aislado desde cero y se ejecutaron pruebas adicionales sobre el mundo `71801b7`/imagen `8a00ad…`. No se conectó ningún cliente WoW ni se tocó producción durante estas pruebas.
+
+### Aristas de negocio: 25 PASS
+
+- **Auto-puja** (`run_staging_edge_cases.py auto`, 15 PASS): el mismo postor `90002` ofertó 100.000 y luego 105.000. Solo pagó el diferencial de 5.000 (`5.000.000 → 4.895.000`), no se envió correo a sí mismo y la auditoría registró actor y postor anterior `90002` en la segunda oferta.
+- La oferta de 107.000 del segundo postor fue rechazada con `BID_INCREMENT`: el mínimo nativo era `105.000 + 5 % = 110.250`.
+- Un snapshot con puja esperada obsoleta recibió `STALE_AUCTION`; el vendedor `90001` recibió `CANNOT_BID_OWN_AUCTION`. Ninguno movió oro.
+- **Auto-compra** del postor actual por 200.000 cobró solo los 95.000 restantes (`4.895.000 → 4.800.000`), envió 170.000 netos al vendedor y el objeto al comprador, sin reembolso al mismo postor. Auditoría exacta: dos `bid` y un `buyout`; contabilidad 3 completadas y 3 rechazadas.
+- **Agotamiento** (`exhausted`, 8 PASS): un trigger temporal de auditoría hizo fallar tres intentos consecutivos. Cada uno quedó `processing` con `attempts` 1, 2 y 3 respectivamente, sin débito, correo, evento ni cambio de subasta. El siguiente vencimiento de lease marcó `failed`, `RETRY_EXHAUSTED`, `attempts=3`, mensaje «No se pudo confirmar la operacion tras varios intentos.». El trigger se retiró.
+- **Expiración nativa** (`expired`, 2 PASS): el mundo arrancó con la subasta vencida; el núcleo la eliminó y devolvió el objeto al vendedor. La orden encolada después recibió `AUCTION_NOT_FOUND` sin mover oro.
+
+No se pudo probar la rama `CHARACTER_MUST_BE_OFFLINE` con sesión real porque requiere el cliente; la condición de agente conectado no se simuló.
+
+### Caída real del proceso: 16 PASS
+
+Se construyó `66ece26` con una pausa opt-in exclusiva de staging: `FORJA_MARKET_TEST_PAUSE_AFTER_COMMIT_MS`, leída solo si está presente en el entorno. La imagen se usó únicamente en staging; producción sigue con `8a00ad…`, sin variables de prueba.
+
+- **SIGKILL antes del commit** (`run_staging_crash_tests.py before`, 6 PASS): un lock externo retuvo la fila del comprador, la orden quedó `processing attempts=1` y se mató el contenedor. Tras liberar el lock, la base de datos mostró saldo 5.000.000, subasta `lastbid=0`, cero correos y cero eventos. `docker start` recuperó el lease y la misma orden terminó `completed attempts=2`; saldo final 4.900.000, subasta actualizada y exactamente un evento y un débito, sin correos.
+- **SIGKILL después del commit antes del callback** (`after`, 10 PASS): el mundo entró en `TEST_PAUSE_AFTER_COMMIT` con la transacción ya `completed attempts=1`; el contenedor seguía vivo y dormido dentro del callback. Se mató con SIGKILL. Permanecieron durables el estado completado, saldo 4.900.000, subasta actualizada y un único evento. Al reiniciar, la orden no se repitió (`completed attempts=1`, saldo y evento sin cambios). El mundo alcanzó `OnUpdate` y una segunda puja de `90003` por 105.000 completó contra el estado reconstruido: `90003` pagó 105.000 y `90002` recibió un reembolso de 100.000.
+
+La primera ejecución de `before` falló porque el fixture conservaba correo de la prueba de expiración anterior; se limpiaron todos los fixtures y la ejecución limpia pasó. La primera de `after` se lanzó antes de que el mundo terminara de arrancar; se limpió la orden pendiente y, con el mundo ya listo, la ejecución limpia pasó. No fueron defectos del módulo.
+
+### E2E real del bundle del launcher: 7 PASS
+
+Se añadió `launcher/scripts/market-ui-e2e.mjs` y el comando `npm run test:market-ui`. Ejecuta el bundle Vite/TypeScript real en Brave/Chromium headless contra una API HTTP local con estado (sin credenciales reales):
+
+1. El bundle renderiza la sección Inventario/Casa de Subastas y muestra el panel de mercado para la cuenta habilitada.
+2. La puja mínima de 10 oro equivale a 100.000 cobre y envía el snapshot correcto con seguimiento pendiente→procesando→completada.
+3. Un HTTP 502 simulado después de encolar deja la orden creada, pero el launcher muestra error y conserva la clave.
+4. El reintento idéntico reutiliza la misma clave, recibe `200` con el mismo recibo y no duplica la orden (3 POST, solo 2 órdenes).
+5. La compra inmediata envía 200.000 cobre exactos y persiste el recibo.
+6. Tras recargar la página, recupera la operación desde `localStorage` y la ve completar sin reenviar la compra.
+7. Con el interruptor simulado apagado muestra modo consulta y no ofrece botón de envío. No hubo `pageerror`; `MARKET_UI_E2E_OK`.
+
+### Estado final tras las pruebas
+
+Los esquemas `acore_phase0_*`, el contenedor/volumen de staging y los scripts remotos se eliminaron de nuevo. Producción conserva `178be747…` arriba con `8a00ad…`, API 0.8.2 sana, heartbeat `busy=0 enabled=0`, `write_enabled=0`, lista blanca 0 filas, cola 0 y eventos 0. El script E2E y los arneses de aristas/caída quedaron versionados en `tools/market` y `launcher/scripts`.
