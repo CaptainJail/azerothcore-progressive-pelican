@@ -532,6 +532,7 @@ public:
         _lastEnabled = writeEnabled;
         if (writeEnabled != 1)
         {
+            _reportedEnabled = false;
             if (!_reportedDisabled)
             {
                 _reportedDisabled = true;
@@ -540,20 +541,21 @@ public:
             return;
         }
         _reportedDisabled = false;
-        LOG_INFO("module.forja.market", "Escrituras observadas habilitadas; iniciando recuperacion y lectura.");
+        if (!_reportedEnabled)
+        {
+            _reportedEnabled = true;
+            LOG_INFO("module.forja.market", "Escrituras observadas habilitadas; iniciando recuperacion y lectura.");
+        }
 
         try
         {
             RecoverAbandonedCommands();
-            LOG_INFO("module.forja.market", "Recuperacion completada; leyendo siguiente orden.");
             MarketCommand cmd;
             if (ReadNextCommand(cmd))
             {
                 LOG_INFO("module.forja.market", "Orden {} reclamada; procesando accion {} sobre subasta {}.", cmd.id, cmd.action, cmd.auctionId);
                 ProcessCommand(cmd);
             }
-            else
-                LOG_INFO("module.forja.market", "No habia orden pendiente o no se pudo reclamar.");
         }
         catch (std::exception const& ex)
         {
@@ -569,6 +571,7 @@ private:
     uint32 _timer = 0;
     bool _sawUpdate = false;
     bool _reportedDisabled = false;
+    bool _reportedEnabled = false;
     uint32 _ticks = 0;
     uint32 _lastEnabled = 0;
     std::chrono::steady_clock::time_point _lastHeartbeat;
