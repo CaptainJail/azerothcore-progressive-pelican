@@ -222,3 +222,10 @@ Verificado en producción con datos temporales y limpieza posterior: intercambio
 - El visor 3D ya no extrae el cliente completo: `mpqSource.mjs` lee archivos MPQ bajo demanda con caché LRU de 256 MB por defecto, límites de tamaño y validación de rutas. La caché antigua se limpia al migrar al marcador de versión 2; el sidecar se cierra al salir de la aplicación. Se verificó en ejecución local: marcador `cacheVersion=2`, locale `esMX`, 14 archivos perezosos y 6.202.686 bytes en caché, iconos y consultas de existencia correctos.
 - Validaciones previas a publicar: `npm run build` correcto, `cargo check --release` correcto, sintaxis Node del sidecar correcta y los 7 PASS de `npm run test:market-ui` contra el bundle final.
 - Artefactos locales de compilación `build-launcher.cmd` y `dist-local/` no se versionaron. La API de producción siguió saludable (`ok=true`, `0.8.2`) tras publicar.
+
+## Release final v0.8.21: textos orientados al jugador
+
+- Publicada la release firmada **v0.8.21** desde `3f5dc68` (workflow `52208942761`, éxito). El updater público anuncia `0.8.21`; instalador Windows de 67.194.952 bytes con SHA-256 `e3f2a4e96da99c811abedef117e6a669b773a4c2bb8a15dd8eea2f1544c4397d`, firma de 452 caracteres y `latest.json` actualizado.
+- Se eliminaron las etiquetas de prueba y fase: «Fase de solo lectura», «Solo lectura», «prueba interna», «cola desactivada / modo consulta», «clave idempotente», «release» y referencias visibles a VPS, Tauri/Rust/React, SHA-256 y API como término técnico. El aviso de subastas del launcher ya no es un banner permanente.
+- Los estados reales siguen protegidos: confirmación antes de gastar oro, personaje desconectado, saldo insuficiente, precio cambiado, mantenimiento efectivo y errores de red. Cuando el servicio está cerrado se muestra un aviso neutral y no se ofrece envío.
+- Verificación: `npm run build` correcto, `npm run test:market-ui` con 7 PASS y auditoría del bundle `index-zwstyohR.js` sin los textos retirados. API de producción `0.8.2` saludable y puerto de juego `3724` abierto tras publicar.
