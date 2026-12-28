@@ -516,7 +516,13 @@ pub(crate) async fn buy_listing(
     let guid: u32 = listing.get("character_guid");
     let seller: u32 = listing.get("seller_account_id");
     let price: u64 = listing.get("price_foc_centi");
-    let hash = request_hash("buy", guid, listing_id, price, &body.idempotency_key);
+    let hash = request_hash(
+        "buy",
+        guid,
+        listing_id,
+        body.expected_price_centi,
+        &body.idempotency_key,
+    );
     if let Some((old_hash, row)) = existing_command(pool, account.id, &body.idempotency_key)
         .await
         .map_err(|err| {
