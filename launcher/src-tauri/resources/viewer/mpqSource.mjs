@@ -99,6 +99,7 @@ export async function createMpqSource(cacheDir) {
     const file = cacheFilePath(clientPath);
     try {
       const data = await fsp.readFile(file);
+      if (data.length === 0 || data.length > MAX_FILE_BYTES) return null;
       const now = new Date();
       await fsp.utimes(file, now, now).catch(() => undefined);
       return data;
@@ -112,7 +113,15 @@ export async function createMpqSource(cacheDir) {
     if (data.length > MAX_CACHE_BYTES) return;
     const file = cacheFilePath(clientPath);
     try {
-      await fsp.writeFile(file, data);
+      // Escritura atómica: un corte a mitad no deja un .bin truncado que luego se serviría como válido.
+      const temporary = `${file}.${process.pid}.${Date.now()}.tmp`;
+      await fsp.writeFile(temporary, data);
+      try {
+        await fsp.rename(temporary, file);
+      } catch (renameError) {
+        await fsp.unlink(temporary).catch(() => undefined);
+        throw renameError;
+      }
       cacheBytes += data.length;
       writesSincePrune += 1;
       if (cacheBytes > MAX_CACHE_BYTES || writesSincePrune >= 64) {

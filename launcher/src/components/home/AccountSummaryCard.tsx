@@ -1,31 +1,52 @@
-import { UserPlus } from "lucide-react";
-import type { Account, Section } from "../../types";
+import type { Account, FocWallet, Section } from "../../types";
 import { EXPANSION_NAMES } from "../../constants";
+import { formatFoc } from "../../utils/format";
 import { Panel } from "../ui/Panel";
-import { Button } from "../ui/Button";
+import { MedievalIcon } from "../ui/MedievalIcon";
 
 interface AccountSummaryCardProps {
   account: Account;
+  focWallet: FocWallet | null;
+  isAdmin: boolean;
   onNavigate: (section: Section) => void;
 }
 
-/** Resumen compacto de la cuenta del reino. */
-export function AccountSummaryCard({ account, onNavigate }: AccountSummaryCardProps) {
+/** Resumen de la cuenta y accesos directos a las secciones relacionadas. */
+export function AccountSummaryCard({ account, focWallet, isAdmin, onNavigate }: AccountSummaryCardProps) {
+  const focLabel = focWallet
+    ? focWallet.enabled
+      ? `${formatFoc(Math.max(0, focWallet.balance - focWallet.reserved), 2)} ${focWallet.name}`
+      : "Desactivada"
+    : "Consultando…";
   return (
-    <Panel className="realm-card">
-      <div className="panel-heading">
-        <h3>Cuenta del reino</h3>
-        <span className="panel-icon"><UserPlus size={19} aria-hidden="true" /></span>
+    <Panel className="home-account" as="section" aria-label="Tu cuenta">
+      <div className="home-account-head">
+        <span className="home-account-crest" aria-hidden="true"><MedievalIcon name="knight-banner" size={26} /></span>
+        <div>
+          <h3>{account.username}</h3>
+          <p>Cuenta #{account.id} · {EXPANSION_NAMES[account.expansion] ?? "Wrath of the Lich King"}</p>
+        </div>
       </div>
-      <dl className="account-facts">
-        <div><dt>Usuario</dt><dd>{account.username}</dd></div>
-        <div><dt>ID de cuenta</dt><dd>{account.id}</dd></div>
-        <div><dt>Expansión</dt><dd>{EXPANSION_NAMES[account.expansion] ?? "Wrath of the Lich King"}</dd></div>
+      <dl className="home-account-facts">
         <div><dt>Correo</dt><dd>{account.email || "No indicado"}</dd></div>
+        <div><dt>Cartera FOC</dt><dd><MedievalIcon name="coins" size={15} /> {focLabel}</dd></div>
       </dl>
-      <Button variant="text" onClick={() => onNavigate("account")}>
-        Ver personajes y detalles
-      </Button>
+      <div className="home-account-links">
+        <button type="button" className="home-link-tile" onClick={() => onNavigate("account")}>
+          <MedievalIcon name="crested-helmet" size={22} />
+          <span><strong>Cuenta</strong><small>Perfil, héroes y contraseña</small></span>
+        </button>
+        <button type="button" className="home-link-tile" onClick={() => onNavigate("settings")}>
+          <MedievalIcon name="cog" size={22} />
+          <span><strong>Ajustes</strong><small>Servidor y carpeta del juego</small></span>
+        </button>
+        {isAdmin && (
+          <button type="button" className="home-link-tile" onClick={() => onNavigate("admin")}>
+            <MedievalIcon name="crown" size={22} />
+            <span><strong>Administración</strong><small>Usuarios, economía y ajustes</small></span>
+          </button>
+        )}
+      </div>
     </Panel>
   );
 }

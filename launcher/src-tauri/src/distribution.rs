@@ -1,7 +1,10 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashSet},
     path::{Path, PathBuf},
-    sync::OnceLock,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        OnceLock,
+    },
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
@@ -15,6 +18,51 @@ pub const PROGRESS_EVENT: &str = "distribution-progress";
 const STATE_FILE: &str = ".forja-state.json";
 
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(160);
+const IDLE_TIMEOUT: Duration = Duration::from_secs(60);
+const MAX_MANIFEST_BYTES: usize = 8 * 1024 * 1024;
+const MAX_MANIFEST_FILES: usize = 50_000;
+const MAX_TOTAL_BYTES: u64 = 200 * 1024 * 1024 * 1024;
+
+// Una sola instalación/actualización a la vez; la bandera permite cancelar la descarga en curso.
+static OPERATION_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+static CANCEL_REQUESTED: AtomicBool = AtomicBool::new(false);
+
+/// Solicita cancelar la operación de distribución en curso (se atiende en el siguiente paso).
+pub fn cancel_operation() {
+    CANCEL_REQUESTED.store(true, Ordering::SeqCst);
+}
+
+fn reset_cancel() {
+    CANCEL_REQUESTED.store(false, Ordering::SeqCst);
+}
+
+fn cancel_requested() -> bool {
+    CANCEL_REQUESTED.load(Ordering::SeqCst)
+}
+
+fn check_cancel() -> Result<(), String> {
+    if cancel_requested() {
+        Err("Operación cancelada.".to_string())
+    } else {
+        Ok(())
+    }
+}
+
+async fn read_limited(mut response: reqwest::Response, max: usize, context: &str) -> Result<Vec<u8>, String> {
+    if let Some(length) = response.content_length() {
+        if length > max as u64 {
+            return Err(format!("{context}: la respuesta supera el tamaño máximo permitido."));
+        }
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|error| format!("{context}: {error}"))? {
+        if body.len() + chunk.len() > max {
+            return Err(format!("{context}: la respuesta supera el tamaño máximo permitido."));
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
+}
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -123,9 +171,19 @@ fn validate_relative_path(value: &str) -> Result<(), String> {
     if value.starts_with('/') || value.contains('\\') || value.contains(':') || value.chars().any(char::is_control) {
         return Err(format!("El manifiesto contiene una ruta no permitida: {value}"));
     }
+    if value.chars().any(|ch| matches!(ch, '<' | '>' | '"' | '|' | '?' | '*')) {
+        return Err(format!("El manifiesto contiene una ruta no permitida: {value}"));
+    }
     for segment in value.split('/') {
-        if segment.is_empty() || segment == "." || segment == ".." || segment.len() > 255 {
+        if segment.is_empty() || segment == "." || segment == ".." || segment.len() > 255 || segment.ends_with('.') || segment.ends_with(' ') {
             return Err(format!("El manifiesto contiene una ruta no permitida: {value}"));
+        }
+        // Nombres de dispositivo reservados de Windows (CON, NUL, COM1, LPT1...).
+        let stem = segment.split('.').next().unwrap_or("").trim_end().to_ascii_uppercase();
+        let reserved = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+            || ((stem.starts_with("COM") || stem.starts_with("LPT")) && stem.len() == 4 && stem.as_bytes()[3].is_ascii_digit());
+        if reserved {
+            return Err(format!("El manifiesto contiene un nombre reservado de Windows: {value}"));
         }
     }
     Ok(())
@@ -155,12 +213,31 @@ fn validate_manifest(manifest: &ReleaseManifest, expected_kind: &str, profile: &
     if manifest.kind != expected_kind || manifest.profile != profile {
         return Err("El servidor devolvió un manifiesto para otro juego o tipo de release.".to_string());
     }
+    if manifest.files.len() > MAX_MANIFEST_FILES {
+        return Err("El manifiesto declara demasiados archivos.".to_string());
+    }
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut total: u64 = 0;
     for file in &manifest.files {
         validate_relative_path(&file.path)?;
         validate_sha(&file.sha256)?;
+        if !seen.insert(file.path.to_ascii_lowercase()) {
+            return Err(format!("El manifiesto repite la ruta: {}", file.path));
+        }
+        if file.size > MAX_TOTAL_BYTES {
+            return Err(format!("El manifiesto declara un tamaño no soportado para {}", file.path));
+        }
+        total = total.saturating_add(file.size);
+        if total > MAX_TOTAL_BYTES {
+            return Err("El manifiesto declara un tamaño total no soportado.".to_string());
+        }
     }
+    let mut deleted: HashSet<String> = HashSet::new();
     for path in &manifest.delete {
         validate_relative_path(path)?;
+        if !deleted.insert(path.to_ascii_lowercase()) {
+            return Err(format!("El manifiesto repite la ruta a eliminar: {path}"));
+        }
     }
     Ok(())
 }
@@ -178,9 +255,8 @@ async fn latest_game_manifest(base_url: &str, profile: &str) -> Result<Option<Re
     if !response.status().is_success() {
         return Err(api_error(response, "No se pudo consultar el juego publicado").await);
     }
-    let manifest: ReleaseManifest = response
-        .json()
-        .await
+    let body = read_limited(response, MAX_MANIFEST_BYTES, "El manifiesto del juego no es válido").await?;
+    let manifest: ReleaseManifest = serde_json::from_slice(&body)
         .map_err(|error| format!("El manifiesto del juego no es válido: {error}"))?;
     validate_manifest(&manifest, "game", profile)?;
     Ok(Some(manifest))
@@ -199,19 +275,29 @@ async fn patches_manifest(base_url: &str, profile: &str) -> Result<Vec<ReleaseMa
     if !response.status().is_success() {
         return Err(api_error(response, "No se pudo consultar los parches").await);
     }
-    let mut patches: Vec<ReleaseManifest> = response
-        .json()
-        .await
+    let body = read_limited(response, MAX_MANIFEST_BYTES, "El índice de parches no es válido").await?;
+    let mut patches: Vec<ReleaseManifest> = serde_json::from_slice(&body)
         .map_err(|error| format!("El índice de parches no es válido: {error}"))?;
     for patch in &patches {
         validate_manifest(patch, "patch", profile)?;
     }
     patches.sort_by(|left, right| {
-        let left_key = left.created_at.as_deref().and_then(|value| value.parse::<u64>().ok()).unwrap_or(0);
-        let right_key = right.created_at.as_deref().and_then(|value| value.parse::<u64>().ok()).unwrap_or(0);
-        left_key.cmp(&right_key).then_with(|| left.version.cmp(&right.version))
+        created_sort_key(left.created_at.as_deref())
+            .cmp(&created_sort_key(right.created_at.as_deref()))
+            .then_with(|| left.version.cmp(&right.version))
     });
     Ok(patches)
+}
+
+/// Clave de orden de parches: acepta segundos epoch o fecha ISO-8601 (comparada como texto).
+fn created_sort_key(value: Option<&str>) -> (u8, u64, String) {
+    match value.map(str::trim).filter(|text| !text.is_empty()) {
+        Some(text) => match text.parse::<u64>() {
+            Ok(number) => (0, number, String::new()),
+            Err(_) => (1, 0, text.to_string()),
+        },
+        None => (2, 0, String::new()),
+    }
 }
 
 pub async fn latest_manifest(base_url: &str, profile: &str) -> Result<Option<ReleaseManifest>, String> {
@@ -277,12 +363,12 @@ async fn write_local_state(root: &Path, state: &LocalState) -> Result<(), String
     tokio::fs::write(&temporary, bytes)
         .await
         .map_err(|error| format!("No se pudo escribir el estado local: {error}"))?;
-    if tokio::fs::metadata(state_path(root)).await.is_ok() {
-        let _ = tokio::fs::remove_file(state_path(root)).await;
+    // En Windows el rename reemplaza el destino de forma atómica; no se borra antes para no perder el estado.
+    if let Err(error) = tokio::fs::rename(&temporary, state_path(root)).await {
+        let _ = tokio::fs::remove_file(&temporary).await;
+        return Err(format!("No se pudo guardar el estado local: {error}"));
     }
-    tokio::fs::rename(&temporary, state_path(root))
-        .await
-        .map_err(|error| format!("No se pudo guardar el estado local: {error}"))
+    Ok(())
 }
 
 async fn hash_and_size(path: &Path) -> Result<(String, u64), String> {
@@ -291,6 +377,7 @@ async fn hash_and_size(path: &Path) -> Result<(String, u64), String> {
     let mut buffer = vec![0_u8; 256 * 1024];
     let mut size = 0_u64;
     loop {
+        check_cancel()?;
         let read = file.read(&mut buffer).await.map_err(|error| format!("No se pudo leer {}: {error}", path.display()))?;
         if read == 0 {
             break;
@@ -385,6 +472,7 @@ async fn download_verified(
     counters: &mut Counters,
 ) -> Result<(), String> {
     counters.file_index = file_index;
+    check_cancel()?;
 
     // Reparación: si el archivo instalado ya es idéntico, no se vuelve a descargar.
     if let Ok(metadata) = tokio::fs::metadata(destination).await {
@@ -410,14 +498,17 @@ async fn download_verified(
                 .await
                 .map_err(|error| format!("No se pudo crear la carpeta de {}: {error}", file.path))?;
         }
-        if tokio::fs::metadata(destination).await.is_ok() {
-            tokio::fs::remove_file(destination)
-                .await
-                .map_err(|error| format!("No se pudo reemplazar {}: {error}", file.path))?;
-        }
-        tokio::fs::write(destination, b"")
+        let staging = destination
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .join(format!(".forja-empty-{}-{}", file.sha256, std::process::id()));
+        tokio::fs::write(&staging, b"")
             .await
             .map_err(|error| format!("No se pudo crear el archivo vacío {}: {error}", file.path))?;
+        if let Err(error) = tokio::fs::rename(&staging, destination).await {
+            let _ = tokio::fs::remove_file(&staging).await;
+            return Err(format!("No se pudo reemplazar {}: {error}", file.path));
+        }
         counters.downloaded_files += 1;
         counters.bytes_done = (counters.bytes_done + file.size).min(counters.total_bytes);
         counters.emit(app, "verifying", &format!("Verificado {}", file.path), version, Some(&file.path), true);
@@ -495,11 +586,22 @@ async fn download_verified(
             .map_err(|error| format!("No se pudo crear el archivo temporal de {}: {error}", file.path))?
     };
     let mut response = response;
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|error| format!("Se interrumpió la descarga de {}: {error}. Se reanudará en la próxima descarga.", file.path))?
-    {
+    loop {
+        check_cancel()?;
+        let chunk = match tokio::time::timeout(IDLE_TIMEOUT, response.chunk()).await {
+            Err(_) => {
+                return Err(format!(
+                    "La descarga de {} se quedó sin datos durante {} s. Se reanudará en la próxima descarga.",
+                    file.path,
+                    IDLE_TIMEOUT.as_secs()
+                ));
+            }
+            Ok(Err(error)) => {
+                return Err(format!("Se interrumpió la descarga de {}: {error}. Se reanudará en la próxima descarga.", file.path));
+            }
+            Ok(Ok(None)) => break,
+            Ok(Ok(Some(chunk))) => chunk,
+        };
         received += chunk.len() as u64;
         if received > file.size {
             drop(output);
@@ -542,11 +644,7 @@ async fn place_verified_file(temporary_file: &Path, destination: &Path, file: &R
             .await
             .map_err(|error| format!("No se pudo crear la carpeta de {}: {error}", file.path))?;
     }
-    if tokio::fs::metadata(destination).await.is_ok() {
-        tokio::fs::remove_file(destination)
-            .await
-            .map_err(|error| format!("No se pudo reemplazar {}: {error}", file.path))?;
-    }
+    // Rename directo sobre el destino (atómico en Windows); el destino solo se toca al tener el archivo completo.
     match tokio::fs::rename(temporary_file, destination).await {
         Ok(()) => Ok(()),
         Err(rename_error) => {
@@ -554,12 +652,9 @@ async fn place_verified_file(temporary_file: &Path, destination: &Path, file: &R
             let staging = destination
                 .parent()
                 .unwrap_or_else(|| Path::new("."))
-                .join(format!(".forja-new-{}", file.sha256));
+                .join(format!(".forja-new-{}-{}", file.sha256, std::process::id()));
             if let Err(copy_error) = tokio::fs::copy(temporary_file, &staging).await {
                 return Err(format!("No se pudo colocar {} en el destino: {rename_error}; copia falló: {copy_error}", file.path));
-            }
-            if tokio::fs::metadata(destination).await.is_ok() {
-                let _ = tokio::fs::remove_file(destination).await;
             }
             if let Err(error) = tokio::fs::rename(&staging, destination).await {
                 let _ = tokio::fs::remove_file(&staging).await;
@@ -574,6 +669,10 @@ pub async fn install_game(app: &AppHandle, base_url: &str, profile: &str, target
     if target_dir.trim().is_empty() {
         return Err("Elige primero una carpeta para instalar el juego.".to_string());
     }
+    let _operation = OPERATION_LOCK
+        .try_lock()
+        .map_err(|_| "Ya hay una instalación o actualización en curso.".to_string())?;
+    reset_cancel();
     let manifest = latest_game_manifest(base_url, profile)
         .await?
         .ok_or_else(|| "Todavía no hay un release del juego publicado en el servidor.".to_string())?;
@@ -601,6 +700,10 @@ pub async fn install_game(app: &AppHandle, base_url: &str, profile: &str, target
             return Err(error);
         }
     }
+    check_cancel().map_err(|error| {
+        counters.emit(app, "error", &error, &manifest.version, None, true);
+        error
+    })?;
     let state = LocalState {
         profile: profile.to_string(),
         version: manifest.version.clone(),
@@ -725,10 +828,39 @@ async fn apply_patch(
     Ok(())
 }
 
+/// Revierte un parche ya aplicado usando su copia de seguridad (si falla el guardado del estado).
+fn restore_patch_backup(root: &Path, backup: &Path, patch: &ReleaseManifest) {
+    for file in &patch.files {
+        let Ok(destination) = safe_join(root, &file.path) else { continue; };
+        let Ok(backup_path) = safe_join(backup, &file.path) else { continue; };
+        let _ = std::fs::remove_file(&destination);
+        if backup_path.is_file() {
+            if let Some(parent) = destination.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let _ = std::fs::rename(&backup_path, &destination);
+        }
+    }
+    for path in &patch.delete {
+        let Ok(destination) = safe_join(root, path) else { continue; };
+        let Ok(backup_path) = safe_join(backup, path) else { continue; };
+        if backup_path.is_file() {
+            if let Some(parent) = destination.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let _ = std::fs::rename(&backup_path, &destination);
+        }
+    }
+}
+
 pub async fn update_game(app: &AppHandle, base_url: &str, profile: &str, target_dir: &str) -> Result<SyncReport, String> {
     if target_dir.trim().is_empty() {
         return Err("Elige primero la carpeta donde está instalado el juego.".to_string());
     }
+    let _operation = OPERATION_LOCK
+        .try_lock()
+        .map_err(|_| "Ya hay una instalación o actualización en curso.".to_string())?;
+    reset_cancel();
     let root = PathBuf::from(target_dir);
     ensure_writable_directory(&root).await?;
     let Some(mut state) = local_state(target_dir).await? else {
@@ -751,7 +883,7 @@ pub async fn update_game(app: &AppHandle, base_url: &str, profile: &str, target_
         else {
             break;
         };
-        let identifier = format!("{}-{}", now_seconds(), std::process::id());
+        let identifier = format!("{}-{}-{}", now_seconds(), std::process::id(), patches_applied.len());
         let temp = root.join(format!(".forja-patch-{identifier}"));
         let partial = temp.join("_partial");
         let backup = root.join(format!(".forja-backup-{identifier}"));
@@ -798,8 +930,13 @@ pub async fn update_game(app: &AppHandle, base_url: &str, profile: &str, target_
         state.version = patch.version.clone();
         state.installed_at = now_seconds();
         if let Err(error) = write_local_state(&root, &state).await {
+            // El parche ya estaba aplicado: se restaura la copia de seguridad para no dejar el cliente a medias.
+            restore_patch_backup(&root, &backup, &patch);
             let _ = tokio::fs::remove_dir_all(&temp).await;
-            return Err(error);
+            let _ = tokio::fs::remove_dir_all(&backup).await;
+            let message = format!("{error} Se restauraron los archivos anteriores del parche.");
+            counters.emit(app, "error", &message, &patch.version, None, true);
+            return Err(message);
         }
         let _ = tokio::fs::remove_dir_all(&temp).await;
         let _ = tokio::fs::remove_dir_all(&backup).await;
@@ -850,6 +987,51 @@ mod tests {
         assert!(safe_join(Path::new("C:/juego"), "Data\\evil").is_err());
         assert!(safe_join(Path::new("C:/juego"), "C:/Windows/win.ini").is_err());
         assert!(safe_join(Path::new("C:/juego"), "Data//x").is_err());
+    }
+
+    #[test]
+    fn rejects_reserved_and_illegal_windows_paths() {
+        assert!(safe_join(Path::new("C:/juego"), "Data/CON").is_err());
+        assert!(safe_join(Path::new("C:/juego"), "Data/nul.txt").is_err());
+        assert!(safe_join(Path::new("C:/juego"), "Data/COM1.mpq").is_err());
+        assert!(safe_join(Path::new("C:/juego"), "Data/aux").is_err());
+        assert!(safe_join(Path::new("C:/juego"), "Data/file?.txt").is_err());
+        assert!(safe_join(Path::new("C:/juego"), "Data/file.").is_err());
+        assert!(safe_join(Path::new("C:/juego"), "Data/archivo normal.mpq").is_ok());
+        assert!(safe_join(Path::new("C:/juego"), "Data/console.txt").is_ok());
+    }
+
+    #[test]
+    fn manifest_rejects_duplicates_and_limits() {
+        let sha = "a".repeat(64);
+        let make = |files: Vec<ReleaseFile>| ReleaseManifest {
+            schema_version: 1,
+            kind: "game".to_string(),
+            profile: "p".to_string(),
+            version: "1".to_string(),
+            base_version: None,
+            created_at: None,
+            notes: None,
+            files,
+            delete: Vec::new(),
+        };
+        let good = make(vec![ReleaseFile { path: "Data/A.mpq".to_string(), sha256: sha.clone(), size: 10 }]);
+        assert!(validate_manifest(&good, "game", "p").is_ok());
+        let duplicate = make(vec![
+            ReleaseFile { path: "Data/A.mpq".to_string(), sha256: sha.clone(), size: 10 },
+            ReleaseFile { path: "data/a.mpq".to_string(), sha256: sha.clone(), size: 10 },
+        ]);
+        assert!(validate_manifest(&duplicate, "game", "p").is_err());
+        let huge = make(vec![ReleaseFile { path: "Data/A.mpq".to_string(), sha256: sha.clone(), size: MAX_TOTAL_BYTES + 1 }]);
+        assert!(validate_manifest(&huge, "game", "p").is_err());
+    }
+
+    #[test]
+    fn created_sort_key_orders_numbers_and_iso_dates() {
+        assert!(created_sort_key(Some("100")) < created_sort_key(Some("200")));
+        assert!(created_sort_key(Some("2026-01-02T00:00:00Z")) < created_sort_key(Some("2026-01-10T00:00:00Z")));
+        assert!(created_sort_key(Some("999")) < created_sort_key(Some("2026-01-01T00:00:00Z")));
+        assert!(created_sort_key(Some("2026-01-01T00:00:00Z")) < created_sort_key(None));
     }
 
     #[test]

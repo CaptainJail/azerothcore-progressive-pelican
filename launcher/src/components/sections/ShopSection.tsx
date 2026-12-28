@@ -2,6 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Coins, History, LoaderCircle, RefreshCw, Search, ShoppingBag, UserRound } from "lucide-react";
 import type { CharacterSummary, FocWallet, ShopCatalogResponse, ShopItem, ShopOrder } from "../../types";
 import { createShopOrder, getShopCatalog, getShopOrder, listShopOrders } from "../../api";
+import { useViewerService } from "../../hooks/useViewerService";
+import { mountThumbKey } from "../../utils/mountThumbs";
+import { MedievalIcon } from "../ui/MedievalIcon";
+import { MountThumbStudio } from "../shop/MountThumbStudio";
 import { errorMessage, formatMoney } from "../../utils/format";
 import { SectionIntro } from "../ui/SectionIntro";
 import { Panel } from "../ui/Panel";
@@ -53,6 +57,21 @@ export function ShopSection({ apiUrl, token, accountId, gamePath, characterMarke
   const [activeTab, setActiveTab] = useState<"shop" | "auctions" | "characters">("shop");
   const loadRequestRef = useRef(0);
   const purchaseInFlightRef = useRef(false);
+  const aliveRef = useRef(true);
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const [visibleSkus, setVisibleSkus] = useState<Set<string>>(new Set());
+  const viewer = useViewerService(gamePath, true, { autoPrepare: true });
+  const iconBase = viewer.baseUrl;
+  const thumbAssets = viewer.assets;
+  // La clave incluye la huella del cliente y la versión del visor para invalidar la caché correctamente.
+  const thumbScope = viewer.state === "ready"
+    ? `${viewer.fingerprint || "nofp"}:${viewer.cacheVersion ?? 0}`
+    : null;
+
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => { aliveRef.current = false; };
+  }, []);
 
   const load = useCallback(async () => {
     const requestId = ++loadRequestRef.current;
@@ -106,8 +125,48 @@ export function ShopSection({ apiUrl, token, accountId, gamePath, characterMarke
 
   const totalPages = Math.max(1, Math.ceil(visibleItems.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
-  const pagedItems = visibleItems.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const pagedItems = useMemo(
+    () => visibleItems.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE),
+    [visibleItems, currentPage],
+  );
   const selectedItem: ShopItem | null = pagedItems.find((item) => item.sku === selectedSku) ?? pagedItems[0] ?? null;
+  const selectedItemSku = selectedItem?.sku ?? null;
+  // Solo se renderizan las monturas visibles (o cerca del viewport) y la tarjeta seleccionada primero.
+  useEffect(() => {
+    if (activeTab !== "shop") return;
+    const root = gridRef.current;
+    if (!root) return;
+    const cards = Array.from(root.querySelectorAll<HTMLElement>("[data-sku]"));
+    const skus = cards.map((card) => card.dataset.sku).filter((sku): sku is string => Boolean(sku));
+    if (typeof IntersectionObserver === "undefined") {
+      setVisibleSkus(new Set(skus));
+      return;
+    }
+    const observer = new IntersectionObserver((entries) => {
+      setVisibleSkus((previous) => {
+        const next = new Set(previous);
+        let changed = false;
+        for (const entry of entries) {
+          const sku = (entry.target as HTMLElement).dataset.sku;
+          if (!sku) continue;
+          if (entry.isIntersecting && !next.has(sku)) { next.add(sku); changed = true; }
+          else if (!entry.isIntersecting && next.has(sku)) { next.delete(sku); changed = true; }
+        }
+        return changed ? next : previous;
+      });
+    }, { rootMargin: "240px 0px" });
+    cards.forEach((card) => observer.observe(card));
+    return () => observer.disconnect();
+  }, [activeTab, pagedItems, loading, error]);
+
+  const mountJobs = useMemo(() => {
+    if (!thumbScope) return [];
+    return pagedItems
+      .filter((item) => item.kind === "mount" && item.previewDisplayId !== null && item.previewDisplayId > 0 && (visibleSkus.has(item.sku) || item.sku === selectedItemSku))
+      .map((item) => ({ item, displayId: item.previewDisplayId as number }))
+      .sort((left, right) => Number(right.item.sku === selectedItemSku) - Number(left.item.sku === selectedItemSku))
+      .map(({ displayId }) => ({ key: mountThumbKey(displayId, thumbScope), displayId }));
+  }, [pagedItems, selectedItemSku, thumbScope, visibleSkus]);
   const storeReady = !error && catalog?.shopEnabled !== false && catalog?.bridgeOnline !== false;
   const focName = catalog?.focName || focWallet?.name || "FOC";
 
@@ -132,23 +191,30 @@ export function ShopSection({ apiUrl, token, accountId, gamePath, characterMarke
     purchaseInFlightRef.current = true;
     setPurchaseBusy(true);
     setPurchaseError(null);
-    setOrderMessage({ kind: "pending", text: "El servidor está procesando tu compra…" });
+    setOrderMessage({ kind: "pending", text: "El servidor está procesando tu compra." });
+    const alive = () => aliveRef.current;
     try {
       const created = await createShopOrder(apiUrl, token, character.guid, target.sku, currency, target.priceCopper, Math.round(target.priceFoc * 100));
+      if (!alive()) return;
       setLastOrderId(created.id);
       window.dispatchEvent(new Event("forja:foc-updated"));
       let current: ShopOrder | null = null;
+      let settled = false;
       for (let attempt = 0; attempt < 40; attempt += 1) {
         await sleep(750);
+        if (!alive()) return;
         try {
           current = await getShopOrder(apiUrl, token, created.id);
         } catch {
+          current = null;
           continue;
         }
+        if (!alive()) return;
         if (current.status === "completed") {
+          settled = true;
           setOrderMessage({
             kind: "success",
-              text: current.kind === "mount" ? `${current.itemName} aprendida. Ya está en tu colección.` : `${current.itemName} enviado por correo del juego.`,
+            text: current.kind === "mount" ? `${current.itemName} aprendida. Ya está en tu colección.` : `${current.itemName} enviado por correo del juego.`,
           });
           setPurchaseItem(null);
           setPurchaseError(null);
@@ -157,17 +223,18 @@ export function ShopSection({ apiUrl, token, accountId, gamePath, characterMarke
           break;
         }
         if (current.status === "failed") {
+          settled = true;
           const failure = current.error || "El servidor rechazó la compra.";
           setOrderMessage({ kind: "error", text: failure });
           setPurchaseError(failure);
           window.dispatchEvent(new Event("forja:foc-updated"));
           await Promise.all([load(), Promise.resolve(onRefreshCharacters())]);
-          await Promise.all([load(), Promise.resolve(onRefreshCharacters())]);
           break;
         }
         current = null;
       }
-      if (current === null) {
+      if (!alive()) return;
+      if (!settled) {
         setOrderMessage({ kind: "pending", text: `El pedido #${created.id} sigue en proceso o no se pudo consultar su estado. Revisa el historial antes de volver a comprar.` });
         setPurchaseItem(null);
         setPurchaseError(null);
@@ -175,6 +242,7 @@ export function ShopSection({ apiUrl, token, accountId, gamePath, characterMarke
         await Promise.all([load(), Promise.resolve(onRefreshCharacters())]);
       }
     } catch (buyError) {
+      if (!alive()) return;
       const failure = errorMessage(buyError);
       setOrderMessage({ kind: "error", text: failure });
       // El POST pudo commitear aunque la respuesta se perdiera: cerramos el intento
@@ -185,7 +253,7 @@ export function ShopSection({ apiUrl, token, accountId, gamePath, characterMarke
       await Promise.all([load(), Promise.resolve(onRefreshCharacters())]);
     } finally {
       purchaseInFlightRef.current = false;
-      setPurchaseBusy(false);
+      if (alive()) setPurchaseBusy(false);
     }
   }
 
@@ -199,18 +267,19 @@ export function ShopSection({ apiUrl, token, accountId, gamePath, characterMarke
         description="Compra monturas, consumibles y objetos para tu personaje, participa en la Casa de Subastas o compra y vende personajes con FOC. Las operaciones se validan en el servidor."
       />
 
-      <div className="inventory-tabs shop-tabs" role="group" aria-label="Tienda del reino, Casa de Subastas o Personajes">
-        <button type="button" aria-pressed={activeTab === "shop"} className={activeTab === "shop" ? "active" : ""} onClick={() => setActiveTab("shop")}><ShoppingBag size={16} aria-hidden="true" /> Tienda del reino</button>
-        <button type="button" aria-pressed={activeTab === "auctions"} className={activeTab === "auctions" ? "active" : ""} onClick={() => setActiveTab("auctions")}><Coins size={16} aria-hidden="true" /> Casa de Subastas</button>
-        {characterMarketEnabled && <button type="button" aria-pressed={activeTab === "characters"} className={activeTab === "characters" ? "active" : ""} onClick={() => setActiveTab("characters")}><UserRound size={16} aria-hidden="true" /> Personajes</button>}
+      <div className="inventory-tabs shop-tabs market-tabs" role="group" aria-label="Tienda del reino, Casa de Subastas o Personajes">
+        <button type="button" aria-pressed={activeTab === "shop"} className={activeTab === "shop" ? "active" : ""} onClick={() => setActiveTab("shop")}><MedievalIcon name="coins" size={18} /> Bazar del reino</button>
+        <button type="button" aria-pressed={activeTab === "auctions"} className={activeTab === "auctions" ? "active" : ""} onClick={() => setActiveTab("auctions")}><MedievalIcon name="tied-scroll" size={18} /> Casa de Subastas</button>
+        {characterMarketEnabled && <button type="button" aria-pressed={activeTab === "characters"} className={activeTab === "characters" ? "active" : ""} onClick={() => setActiveTab("characters")}><MedievalIcon name="crested-helmet" size={18} /> Personajes</button>}
       </div>
 
       {activeTab === "auctions" ? (
-        <AuctionHousePanel apiUrl={apiUrl} token={token} selectedCharacter={selectedCharacter} />
+        <AuctionHousePanel apiUrl={apiUrl} token={token} iconBase={iconBase} selectedCharacter={selectedCharacter} />
       ) : activeTab === "characters" && characterMarketEnabled ? (
-        <CharacterMarketSection apiUrl={apiUrl} token={token} accountId={accountId} focWallet={focWallet} onRefreshCharacters={onRefreshCharacters} />
+        <CharacterMarketSection apiUrl={apiUrl} token={token} accountId={accountId} focWallet={focWallet} onRefreshCharacters={onRefreshCharacters} iconBase={iconBase} thumbScope={thumbScope} viewerAssets={thumbAssets} />
       ) : (
       <>
+      {activeTab === "shop" && thumbAssets && <MountThumbStudio jobs={mountJobs} assets={thumbAssets} />}
       {!selectedCharacter && (
         <Panel className="shop-character-notice">
           <UserRound size={20} aria-hidden="true" />
@@ -275,9 +344,17 @@ export function ShopSection({ apiUrl, token, accountId, gamePath, characterMarke
           )}
           {visibleItems.length > 0 && (
             <>
-              <div className="shop-grid">
+              <div className="shop-grid" ref={gridRef}>
                 {pagedItems.map((item) => (
-                  <ShopItemCard key={item.sku} item={item} focName={focName} selected={selectedItem?.sku === item.sku} onSelect={() => { setSelectedSku(item.sku); setOrderMessage(null); }} />
+                  <ShopItemCard
+                    key={item.sku}
+                    item={item}
+                    focName={focName}
+                    iconBase={iconBase}
+                    mountKey={item.kind === "mount" && thumbScope && item.previewDisplayId && item.previewDisplayId > 0 ? mountThumbKey(item.previewDisplayId, thumbScope) : null}
+                    selected={selectedItem?.sku === item.sku}
+                    onSelect={() => { setSelectedSku(item.sku); setOrderMessage(null); }}
+                  />
                 ))}
               </div>
               {totalPages > 1 && (

@@ -187,10 +187,6 @@
   box-shadow: 0 12px 26px rgba(0, 0, 0, 0.34), inset 0 1px rgba(207, 233, 250, 0.07);
 }
 .shop-item-card.selected { border-color: var(--gold); box-shadow: inset 0 0 0 1px rgba(201, 162, 94, 0.16), 0 10px 24px rgba(0, 0, 0, 0.3); }
-.shop-item-top { display: flex; align-items: center; flex-wrap: wrap; gap: 0.45rem; width: 100%; }
-.shop-item-icon { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border: 1px solid var(--line-ice); border-radius: var(--radius-sm); background: var(--ice-wash); color: var(--ice-bright); }
-.shop-item-category { color: var(--muted-2); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
-.shop-item-owned { display: inline-flex; align-items: center; gap: 0.2rem; margin-left: auto; color: var(--success); font-size: 0.75rem; }
 .shop-item-name { margin: 0.62rem 0 0.28rem; color: var(--text); font-family: var(--font-display); font-size: 1.04rem; font-weight: 400; line-height: 1.25; }
 .shop-item-description { display: -webkit-box; overflow: hidden; margin: 0 0 0.65rem; color: var(--muted); font-size: 0.76rem; line-height: 1.45; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .shop-item-footer { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; width: 100%; margin-top: auto; }
@@ -198,7 +194,6 @@
 .shop-item-status.status-available { border-color: var(--line-ice); color: var(--ice-bright); }
 .shop-item-status.status-owned { border-color: color-mix(in srgb, var(--success) 36%, transparent); color: var(--success); }
 .shop-item-status.status-locked { color: var(--muted-2); }
-.shop-item-spark { position: absolute; right: 0.55rem; bottom: 0.5rem; color: var(--line); opacity: 0.4; }
 
 .shop-detail-column { position: sticky; top: 74px; min-width: 0; }
 .shop-detail-panel { padding: 1.1rem; border-color: var(--line); }
@@ -435,22 +430,13 @@
 .friends-send:disabled { opacity: 0.4; cursor: default; }
 .friends-hint { margin: 0; padding: 0.1rem 0.65rem 0.55rem; color: var(--muted); font-size: 0.75rem; }
 .friends-error { display: flex; align-items: flex-start; gap: 0.35rem; padding: 0.5rem 0.65rem; border-top: 1px solid color-mix(in srgb, var(--danger) 35%, transparent); color: var(--danger); font-size: 0.75rem; line-height: 1.4; }
-
-/* Botón de retrato 3D, avatar y render fuera de pantalla ------------------ */
-
-.portrait-button { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 40px; padding: 0.3rem 0.65rem 0.3rem 0.4rem; border: 1px solid color-mix(in srgb, var(--gold) 72%, transparent); border-radius: var(--radius-sm); background: linear-gradient(135deg, rgba(201, 162, 94, 0.28), rgba(35, 24, 13, 0.9)); color: var(--gold-bright); box-shadow: 0 0 0 1px rgba(255, 231, 174, 0.08), 0 0 18px rgba(201, 162, 94, 0.15); font-size: 0.75rem; font-weight: 600; white-space: nowrap; transition: transform 150ms ease, border-color 150ms ease, box-shadow 150ms ease; }
-.portrait-button:hover:not(:disabled) { border-color: var(--gold-bright); box-shadow: 0 0 22px rgba(201, 162, 94, 0.28); transform: translateY(-1px); }
-.portrait-button:disabled { opacity: 0.72; cursor: default; }
 .portrait-button.error { border-color: color-mix(in srgb, var(--danger) 70%, transparent); color: var(--danger); box-shadow: none; }
-.portrait-button img { flex: none; width: 28px; height: 28px; border: 1px solid color-mix(in srgb, var(--gold) 60%, transparent); border-radius: 50%; object-fit: cover; background: #0a121e; }
 .character-pill-avatar { overflow: hidden; }
 .character-pill-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
 .portrait-render-host { position: fixed; left: -9999px; top: 0; width: 320px; height: 320px; overflow: hidden; opacity: 0; pointer-events: none; }
 .portrait-render-host canvas { display: block; width: 320px !important; height: 320px !important; }
 
 @media (max-width: 1280px) {
-  .portrait-button span { display: none; }
-  .portrait-button { padding: 0.3rem; }
   .friends-dock.open { width: 282px; }
   .character-pill-xp { display: none; }
 }

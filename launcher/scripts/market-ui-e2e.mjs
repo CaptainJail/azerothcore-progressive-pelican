@@ -21,6 +21,7 @@ let tradeEnabled = true;
 let failNextBidNetwork = false;
 let polls = new Map();
 let gameRequests = [];
+let failPollsFor = 0;
 
 function json(res, status, value) {
   res.writeHead(status, { "Content-Type": "application/json" });
@@ -59,6 +60,10 @@ const server = http.createServer(async (req, res) => {
   if (p === "/api/v1/market/status") return json(res, 200, { writeEnabled: tradeEnabled, accountAllowed: true, canTrade: tradeEnabled });
   const op = p.match(/^\/api\/v1\/market\/operations\/(\d+)$/);
   if (op && req.method === "GET") {
+    if (op[1] === "4" && failPollsFor > 0) {
+      failPollsFor -= 1;
+      return json(res, 503, { error: "Sondeo no disponible (simulación E2E)." });
+    }
     const order = orderById.get(Number(op[1]));
     if (!order) return json(res, 404, { error: "Operación no encontrada." });
     return json(res, 200, order.status === "pending" || order.status === "processing" ? advance(order) : order);
@@ -185,6 +190,24 @@ try {
   assert.equal(posts.length, beforeReloadPosts);
   await pass("recarga recupera el recibo sin reenviar la compra y completa el seguimiento");
 
+  // Sondeo con fallos: la operación #4 se encola pero las primeras consultas fallan;
+  // tras 5 fallos (más la consulta inicial de recuperación) el panel se pausa y ofrece Reintentar consulta.
+  await page.getByRole("button", { name: "Preparar otra operación" }).click();
+  failPollsFor = 6;
+  await page.getByRole("button", { name: "Comprar ya", exact: true }).click();
+  await page.getByRole("button", { name: /Comprar por 20g/ }).click();
+  await page.getByRole("button", { name: "Comprar ahora" }).click();
+  const stalled = page.getByText("Pulsa «Reintentar consulta» para continuar", { exact: false });
+  await stalled.waitFor({ timeout: 60000 });
+  assert.equal(await page.getByRole("button", { name: "Reintentar consulta", exact: true }).count(), 1);
+  assert.equal(failPollsFor, 0, "el sondeo debe haberse detenido tras los 5 fallos");
+  const pollsBeforeRetry = (polls.get(4) || 0);
+  await page.getByRole("button", { name: "Reintentar consulta", exact: true }).click();
+  await page.getByText("Operación #4 completada", { exact: false }).waitFor({ timeout: 15000 });
+  assert.ok((polls.get(4) || 0) > pollsBeforeRetry, "el reintento debe reanudar el seguimiento");
+  assert.equal(posts.filter((post) => post.action === "buyout").length, 2, "pausar el sondeo no reenvía la compra");
+  await pass("sondeo pausado tras 5 fallos: avisa, no reenvía y Reintentar consulta completa la operación");
+
   await page.getByRole("button", { name: "Preparar otra operación" }).click();
   tradeEnabled = false;
   await page.reload({ waitUntil: "domcontentloaded" });
@@ -203,3 +226,5 @@ try {
   await browser.close();
   await new Promise((resolve) => server.close(resolve));
 }
+
+

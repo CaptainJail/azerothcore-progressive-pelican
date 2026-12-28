@@ -1,42 +1,10 @@
-/* --------------------------------------------------------------------------
-   Adaptación a tamaños de ventana y móvil.
-   -------------------------------------------------------------------------- */
-
-@media (max-width: 1380px) {
-  .home-layout {
-    grid-template-columns: minmax(0, 1fr) 330px;
-  }
-
-  .hero-panel {
-    min-height: 440px;
-  }
-}
-
 @media (max-width: 1120px) {
   .two-column-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .home-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .home-side {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: start;
-  }
-
-  .home-side-head {
-    grid-column: 1 / -1;
-  }
-
   .stat-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .shop-features {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .shop-features .shop-feature-card:nth-child(2) {
@@ -134,10 +102,6 @@
     text-align: left;
   }
 
-  .sidebar-brand-realm {
-    display: none;
-  }
-
   .side-nav {
     display: flex;
     flex-direction: row;
@@ -219,10 +183,6 @@
     display: none;
   }
 
-  .sidebar-brand-realm {
-    display: none;
-  }
-
   .topbar {
     position: static;
     padding: 0.7rem 1.1rem;
@@ -231,21 +191,9 @@
   .main-content {
     padding: 1rem 1.1rem 2.2rem;
   }
-
-  .hero-panel {
-    min-height: 400px;
-  }
 }
 
 @media (max-width: 760px) {
-  .home-side {
-    display: flex;
-    align-items: stretch;
-  }
-
-  .steps-list {
-    grid-template-columns: minmax(0, 1fr);
-  }
 
   .step,
   .step + .step {
@@ -297,15 +245,6 @@
 
   .brand-status .status-badge { font-size: 0.75rem; }
   .brand-status .status-detail { display: none; }
-
-  .api-url {
-    flex-basis: 100%;
-    max-width: 100%;
-    margin-left: 0;
-    overflow-wrap: anywhere;
-    text-align: left;
-    white-space: normal;
-  }
 
   .auth-panel { padding: 1.5rem 1rem 1.2rem; }
 
@@ -397,31 +336,7 @@
 
   .page-intro h1 { font-size: clamp(1.8rem, 9vw, 2.4rem); }
   .page-intro-description { font-size: 0.94rem; }
-
-  .section-heading-row {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.3rem;
-  }
-
-  .section-heading-row h2 { font-size: 1.32rem; }
   .section-heading-row .small-muted { max-width: 100%; text-align: left; }
-
-  .hero-panel {
-    align-items: flex-end;
-    min-height: 360px;
-    padding: 1.2rem 1.05rem;
-  }
-
-  .hero-seal { display: none; }
-  .hero-copy h1 { font-size: clamp(1.9rem, 10vw, 2.55rem); }
-  .hero-description { font-size: 0.93rem; }
-
-  .hero-actions {
-    flex-direction: column;
-    align-items: stretch;
-    margin-top: 1.15rem;
-  }
 
   .hero-actions .btn { width: 100%; }
 
@@ -445,28 +360,16 @@
   .panel-icon { width: 34px; height: 34px; }
 
   .step p { font-size: 0.84rem; }
-  .account-facts > div {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.15rem;
-  }
-  .account-facts dd { text-align: left; }
 
   .patch-list li { align-items: flex-start; }
   .patch-ready { font-size: 0.75rem; }
   .release-version-pill { margin-left: 0; }
-
-  .shop-hero-panel { padding: 1.35rem 1.05rem; }
-  .shop-hero-copy h2 { font-size: 1.8rem; }
-  .shop-features { grid-template-columns: minmax(0, 1fr); }
   .shop-features .shop-feature-card {
     padding: 1.1rem 1rem;
     border-right: 0;
     border-bottom: 1px solid rgba(127, 184, 220, 0.12);
   }
   .shop-features .shop-feature-card:last-child { border-bottom: 0; }
-
-  .character-list li { flex-wrap: wrap; }
   .character-presence { margin-left: 44px; }
 
   .panel-actions .btn { flex: 1 1 auto; }
@@ -486,12 +389,5 @@
 
   .bg-video {
     display: none;
-  }
-
-  .hero-panel {
-    background-color: var(--bg-hero-color);
-    background-image: var(--bg-hero);
-    background-position: center;
-    background-size: cover;
   }
 }

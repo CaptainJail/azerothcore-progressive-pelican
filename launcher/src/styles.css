@@ -10,5 +10,8 @@
 @import "./styles/inventory.css";
 @import "./styles/identity.css";
 @import "./styles/medieval.css";
+@import "./styles/market.css";
 @import "./styles/market-trade.css";
 @import "./styles/character-market.css";
+@import "./styles/account.css";
+@import "./styles/home.css";

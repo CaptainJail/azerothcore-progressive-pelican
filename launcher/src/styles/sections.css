@@ -1,99 +1,7 @@
-/* --------------------------------------------------------------------------
-   Secciones: inicio, juego y parches, tienda, cuenta y ajustes.
-   -------------------------------------------------------------------------- */
-
-/* Inicio ------------------------------------------------------------------- */
-
-.home-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 356px;
-  gap: 1rem;
-  align-items: stretch;
-}
-
-.hero-panel {
-  position: relative;
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 1.5rem;
-  min-height: 468px;
-  padding: clamp(1.4rem, 2.8vw, 2.5rem);
-  overflow: hidden;
-  border-color: rgba(201, 162, 94, 0.4);
-  border-radius: var(--radius-lg);
-  background:
-    linear-gradient(90deg, rgba(4, 7, 13, 0.9) 0%, rgba(4, 7, 13, 0.6) 32%, rgba(4, 7, 13, 0.08) 62%, rgba(4, 7, 13, 0.2) 100%),
-    linear-gradient(180deg, rgba(4, 7, 13, 0.3) 0%, rgba(4, 7, 13, 0) 24%, rgba(4, 7, 13, 0.84) 100%);
-  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.48), inset 0 1px rgba(255, 240, 210, 0.08);
-  backdrop-filter: none;
-}
-
-.hero-panel.has-hero-image {
-  background-color: transparent;
-  background-image: var(--bg-hero);
-  background-position: center;
-  background-size: cover;
-}
-
-.hero-copy {
-  position: relative;
-  z-index: 1;
-  max-width: 56ch;
-}
-
-.hero-copy h1 {
-  margin: 0 0 0.75rem;
-  font-family: var(--font-hero);
-  font-size: clamp(2.35rem, 4vw, 3.6rem);
-  font-weight: 700;
-  letter-spacing: 0;
-  line-height: 1.02;
-  text-shadow: 0 4px 26px rgba(0, 0, 0, 0.65);
-}
-
-.hero-copy h1 span {
-  color: var(--gold-bright);
-}
-
-.hero-description {
-  max-width: 52ch;
-  margin: 0;
-  color: color-mix(in srgb, var(--text) 80%, var(--muted));
-  font-size: 1rem;
-  line-height: 1.62;
-  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.6);
-}
-
-.hero-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.65rem;
-  margin-top: 1.35rem;
-}
-
 .hero-actions .btn-primary {
   min-height: 52px;
   padding: 0.82rem 1.5rem;
   font-size: 1.04rem;
-}
-
-.home-side {
-  display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
-  min-width: 0;
-}
-
-.home-side-head {
-  display: grid;
-  gap: 0.2rem;
-  padding: 0.1rem 0 0.1rem;
-}
-
-.home-side-head h2 {
-  font-size: 1.42rem;
-  line-height: 1.15;
 }
 
 .home-side-head .small-muted {
@@ -209,10 +117,6 @@
   animation: breathe 1.8s ease-in-out infinite;
 }
 
-.realm-card {
-  padding: 0.82rem 0.95rem;
-}
-
 .realm-card .panel-heading {
   margin-bottom: 0.45rem;
   padding-bottom: 0.5rem;
@@ -230,56 +134,10 @@
   height: 28px;
 }
 
-.account-facts {
-  display: grid;
-  gap: 0;
-  margin: 0;
-}
-
-.account-facts > div {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 1rem;
-  padding: 0.34rem 0;
-  border-bottom: 1px solid rgba(127, 184, 220, 0.1);
-}
-
-.account-facts > div:last-child { border-bottom: 0; }
-
-.account-facts dt {
-  margin: 0;
-  color: var(--muted-2);
-  font-size: 0.76rem;
-  font-weight: 500;
-}
-
-.account-facts dd {
-  margin: 0;
-  color: var(--text);
-  font-size: 0.9rem;
-  font-weight: 600;
-  text-align: right;
-  overflow-wrap: anywhere;
-}
-
-.realm-card .account-facts dd {
-  font-family: var(--font-brand);
-  font-size: 1.02rem;
-  font-weight: 400;
-  letter-spacing: 0.01em;
-}
-
 .realm-card .text-link {
   margin-top: 0.3rem;
   padding-left: 0;
   font-size: 0.86rem;
-}
-
-/* Primeros pasos ------------------------------------------------------------- */
-
-.steps-panel {
-  padding: 0.85rem 1.15rem 0.75rem;
 }
 
 .steps-panel .panel-heading {
@@ -288,15 +146,6 @@
 
 .steps-panel .panel-heading h3 {
   font-size: 1.28rem;
-}
-
-.steps-list {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 .step {
@@ -315,21 +164,6 @@
 .step:last-child {
   padding-right: 0;
   border-right: 0;
-}
-
-.step-mark {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 28px;
-  height: 28px;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  background: rgba(5, 9, 16, 0.6);
-  color: var(--gold-bright);
-  font-family: var(--font-body);
-  font-size: 0.75rem;
-  font-weight: 700;
 }
 
 .step.done .step-mark {
@@ -359,12 +193,6 @@
   color: var(--muted);
   font-size: 0.84rem;
   line-height: 1.5;
-}
-
-.steps-footer {
-  margin-top: 0.55rem;
-  padding-top: 0.35rem;
-  border-top: 1px solid rgba(127, 184, 220, 0.1);
 }
 
 .steps-footer .text-link {
@@ -605,53 +433,11 @@
   align-items: center;
 }
 
-/* Tienda ------------------------------------------------------------------ */
-
-.shop-hero-panel {
-  position: relative;
-  overflow: hidden;
-  padding: clamp(1.8rem, 3.2vw, 3rem);
-  background:
-    radial-gradient(ellipse 60% 90% at 50% 0%, color-mix(in srgb, var(--ember) 14%, transparent), transparent 70%),
-    linear-gradient(180deg, rgba(16, 28, 44, 0.86), rgba(6, 10, 17, 0.92));
-}
-
-.shop-hero-copy {
-  position: relative;
-  z-index: 1;
-  max-width: 68ch;
-  margin: 0 auto;
-  text-align: center;
-}
-
-.shop-glyph {
-  width: 62px;
-  height: 62px;
-  margin: 0 auto 0.85rem;
-}
-
-.shop-hero-copy h2 {
-  margin: 0.45rem 0 0.55rem;
-  font-size: clamp(1.9rem, 3.2vw, 2.6rem);
-  line-height: 1.1;
-}
-
 .shop-hero-copy > p:not(.eyebrow) {
   margin: 0 auto;
   color: var(--muted);
   font-size: 0.98rem;
   line-height: 1.66;
-}
-
-.shop-features {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0;
-  overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--ice) 14%, var(--line));
-  border-radius: var(--radius-lg);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--stone) 82%, transparent), color-mix(in srgb, var(--ink) 94%, transparent));
-  box-shadow: var(--shadow-card);
 }
 
 .shop-features .shop-feature-card {
@@ -730,56 +516,6 @@
 .account-password-card .panel-heading .eyebrow {
   margin-bottom: 0.2rem;
   color: var(--gold);
-}
-
-.character-list {
-  display: grid;
-  gap: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.character-list li {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.62rem 0.1rem;
-  border: 0;
-  border-bottom: 1px solid rgba(127, 184, 220, 0.12);
-  background: transparent;
-}
-
-.character-list li:last-child {
-  border-bottom: 0;
-}
-
-.character-rune {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 36px;
-  height: 36px;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  background: linear-gradient(145deg, rgba(28, 44, 64, 0.8), rgba(8, 14, 24, 0.7));
-  color: var(--gold-bright);
-  font-family: var(--font-display);
-  font-size: 0.9rem;
-  font-weight: 400;
-}
-
-.character-copy strong {
-  display: block;
-  color: var(--text);
-  font-size: 0.94rem;
-}
-
-.character-copy span {
-  display: block;
-  margin-top: 0.1rem;
-  color: var(--muted);
-  font-size: 0.78rem;
 }
 
 .character-presence {

@@ -476,33 +476,6 @@
   color: var(--gold-bright);
 }
 
-.empty-inline {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.75rem;
-  padding: 0.9rem;
-  border: 1px dashed var(--line-ice);
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--ink) 40%, transparent);
-  color: var(--muted);
-  font-size: var(--fs-sm);
-}
-
-.empty-inline svg {
-  flex: none;
-  margin-top: 0.1rem;
-  color: var(--gold);
-}
-
-.empty-inline p {
-  margin: 0;
-  line-height: 1.5;
-}
-
-.empty-inline strong {
-  color: var(--text);
-}
-
 .inline-state {
   display: flex;
   align-items: center;

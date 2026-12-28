@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getAccountPermissions } from "../api";
 import type { AdminPermissions } from "../types";
 import { errorMessage } from "../utils/format";
@@ -8,22 +8,26 @@ export function useAdminPermissions(apiUrl: string, token: string) {
   const [permissions, setPermissions] = useState<AdminPermissions | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const requestRef = useRef(0);
 
   const refresh = useCallback(async () => {
+    const requestId = ++requestRef.current;
     setLoading(true);
     setError(null);
     try {
-      setPermissions(await getAccountPermissions(apiUrl, token));
+      const next = await getAccountPermissions(apiUrl, token);
+      if (requestId === requestRef.current) setPermissions(next);
     } catch (loadError) {
-      setPermissions(null);
-      setError(errorMessage(loadError));
+      // Un fallo transitorio no debe quitar el acceso de administrador ya conocido.
+      if (requestId === requestRef.current) setError(errorMessage(loadError));
     } finally {
-      setLoading(false);
+      if (requestId === requestRef.current) setLoading(false);
     }
   }, [apiUrl, token]);
 
   useEffect(() => {
     void refresh();
+    return () => { requestRef.current += 1; };
   }, [refresh]);
 
   return { permissions, loading, error, refresh };

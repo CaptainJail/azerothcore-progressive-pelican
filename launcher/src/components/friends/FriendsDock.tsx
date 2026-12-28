@@ -33,6 +33,8 @@ export function FriendsDock({ apiUrl, token, character }: FriendsDockProps) {
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
+  // Depender solo del guid evita reiniciar los sondeos cada vez que el objeto character cambia de identidad.
+  const characterGuid = character?.guid ?? null;
 
   const toggle = () => {
     setOpen((current) => {
@@ -43,14 +45,14 @@ export function FriendsDock({ apiUrl, token, character }: FriendsDockProps) {
   };
 
   const loadFriends = useCallback(async () => {
-    if (!character) {
+    if (characterGuid === null) {
       setFriends([]);
       setSelectedGuid(null);
       return;
     }
     setLoading(true);
     try {
-      const list = await getFriends(apiUrl, token, character.guid);
+      const list = await getFriends(apiUrl, token, characterGuid);
       setFriends(list);
       setError(null);
       setSelectedGuid((current) => {
@@ -62,16 +64,16 @@ export function FriendsDock({ apiUrl, token, character }: FriendsDockProps) {
     } finally {
       setLoading(false);
     }
-  }, [apiUrl, token, character]);
+  }, [apiUrl, token, characterGuid]);
 
   const loadMessages = useCallback(async () => {
-    if (!character || selectedGuid === null) {
+    if (characterGuid === null || selectedGuid === null) {
       setMessages([]);
       return;
     }
     setMessagesLoading(true);
     try {
-      const list = await getFriendMessages(apiUrl, token, character.guid, selectedGuid);
+      const list = await getFriendMessages(apiUrl, token, characterGuid, selectedGuid);
       setMessages(list);
       setError(null);
     } catch (loadError) {
@@ -79,14 +81,14 @@ export function FriendsDock({ apiUrl, token, character }: FriendsDockProps) {
     } finally {
       setMessagesLoading(false);
     }
-  }, [apiUrl, token, character, selectedGuid]);
+  }, [apiUrl, token, characterGuid, selectedGuid]);
 
   useEffect(() => {
     void loadFriends();
-    if (!character) return;
+    if (characterGuid === null) return;
     const timer = window.setInterval(() => { if (open && document.visibilityState === "visible") void loadFriends(); }, 8000);
     return () => window.clearInterval(timer);
-  }, [loadFriends, character, open]);
+  }, [loadFriends, characterGuid, open]);
 
   useEffect(() => {
     setMessages([]);
@@ -96,10 +98,10 @@ export function FriendsDock({ apiUrl, token, character }: FriendsDockProps) {
 
   useEffect(() => {
     void loadMessages();
-    if (!character || selectedGuid === null) return;
+    if (characterGuid === null || selectedGuid === null) return;
     const timer = window.setInterval(() => { if (open && document.visibilityState === "visible") void loadMessages(); }, 3000);
     return () => window.clearInterval(timer);
-  }, [loadMessages, character, selectedGuid, open]);
+  }, [loadMessages, characterGuid, selectedGuid, open]);
 
   async function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

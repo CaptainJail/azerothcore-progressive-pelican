@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   DEFAULT_GAME_PROFILE,
+  cancelGameOperation,
   getGamePatches,
   getGameState,
   getLatestGame,
@@ -26,6 +27,7 @@ export function useGameDistribution(apiUrl: string, gamePath: string) {
   const [localStateError, setLocalStateError] = useState<string | null>(null);
   const [operation, setOperation] = useState<SyncOperation>(null);
   const requestRef = useRef(0);
+  const operationRef = useRef(false);
   const [progress, setProgress] = useState<DistributionProgress | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [operationError, setOperationError] = useState<string | null>(null);
@@ -90,6 +92,9 @@ export function useGameDistribution(apiUrl: string, gamePath: string) {
   }, []);
 
   const run = useCallback(async (kind: "install" | "update") => {
+    // Guardia síncrona: dos clics antes del re-render no lanzan dos instalaciones.
+    if (operationRef.current) return;
+    operationRef.current = true;
     setOperationError(null);
     setNotice(null);
     setProgress(null);
@@ -109,10 +114,19 @@ export function useGameDistribution(apiUrl: string, gamePath: string) {
     } catch (operationFailure) {
       setOperationError(errorMessage(operationFailure));
     } finally {
+      operationRef.current = false;
       setProgress(null);
       setOperation(null);
     }
   }, [apiUrl, gamePath, refresh]);
+
+  const cancel = useCallback(async () => {
+    try {
+      await cancelGameOperation();
+    } catch {
+      // Si la operación ya terminó, no hay nada que cancelar.
+    }
+  }, []);
 
   const totalGameBytes = latest ? latest.files.reduce((sum, file) => sum + file.size, 0) : 0;
   const applicablePatches = localState ? patches.filter((patch) => patch.baseVersion === localState.version) : [];
@@ -134,5 +148,6 @@ export function useGameDistribution(apiUrl: string, gamePath: string) {
     refresh,
     install: () => run("install"),
     update: () => run("update"),
+    cancel,
   };
 }

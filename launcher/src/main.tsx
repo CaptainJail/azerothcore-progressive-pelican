@@ -8,10 +8,13 @@ import "@fontsource/alegreya-sans/latin-700.css";
 import "./styles.css";
 import App from "./App";
 import { applyBranding } from "./branding";
+import { ErrorBoundary } from "./components/ui/ErrorBoundary";
 
 applyBranding();
 createRoot(document.getElementById("root")!).render(
   // StrictMode no se usa a propósito: en desarrollo monta/desmonta los efectos
   // dos veces y deja el segundo Viewer WebGL sin contexto sobre el mismo canvas.
-  <App />,
+  <ErrorBoundary>
+    <App />
+  </ErrorBoundary>,
 );

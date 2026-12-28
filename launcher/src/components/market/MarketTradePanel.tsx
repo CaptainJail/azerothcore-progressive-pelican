@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, Check, Coins, LoaderCircle, RefreshCw } from "lucide-react";
 import type { AuctionHouseItem, CharacterSummary, MarketOperation, MarketStatus } from "../../types";
 import { getMarketOperation, getMarketStatus, submitMarketOrder } from "../../api";
@@ -25,6 +25,7 @@ interface PendingIntent {
 }
 
 const TERMINAL = new Set(["completed", "failed", "cancelled"]);
+const MAX_POLL_FAILURES = 5;
 
 function newKey(): string {
   const random = typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -111,6 +112,8 @@ export function MarketTradePanel({ apiUrl, token, character, auction, onComplete
   const [reloadTick, setReloadTick] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [pollPaused, setPollPaused] = useState(false);
+  const pollFailuresRef = useRef(0);
 
   const savePending = useCallback((value: PendingIntent | null) => {
     setPending(value);
@@ -146,17 +149,38 @@ export function MarketTradePanel({ apiUrl, token, character, auction, onComplete
   }, [apiUrl, token, pending?.operationId, reloadTick]);
 
   useEffect(() => {
-    if (!operation || TERMINAL.has(operation.status) || !pending?.operationId) return;
+    if (!operation || TERMINAL.has(operation.status) || !pending?.operationId || pollPaused) return;
     let active = true;
-    const timer = window.setTimeout(() => {
+    let timer: number | undefined;
+    const operationId = pending.operationId;
+    const tick = () => {
       setPolling(true);
-      void getMarketOperation(apiUrl, token, pending.operationId!)
-        .then((next) => { if (active) setOperation(next); })
-        .catch((readError) => { if (active) setError(`Sigue pendiente; no se pudo actualizar: ${errorMessage(readError)}`); })
+      void getMarketOperation(apiUrl, token, operationId)
+        .then((next) => {
+          if (!active) return;
+          pollFailuresRef.current = 0;
+          setOperation(next);
+          if (!TERMINAL.has(next.status)) timer = window.setTimeout(tick, 1000);
+        })
+        .catch((readError) => {
+          if (!active) return;
+          pollFailuresRef.current += 1;
+          if (pollFailuresRef.current >= MAX_POLL_FAILURES) {
+            // Tras varios fallos se pausa el sondeo y se ofrece un reintento manual (no deja el panel bloqueado sin salida).
+            setPollPaused(true);
+            setError(`No se pudo consultar la operación #${operationId}: ${errorMessage(readError)}. Pulsa «Reintentar consulta» para continuar.`);
+            return;
+          }
+          const delay = Math.min(1500 * 2 ** (pollFailuresRef.current - 1), 8000);
+          setError(`Sigue pendiente; no se pudo actualizar: ${errorMessage(readError)}. Reintentando en ${Math.round(delay / 1000)} s…`);
+          timer = window.setTimeout(tick, delay);
+        })
         .finally(() => { if (active) setPolling(false); });
-    }, 1000);
-    return () => { active = false; window.clearTimeout(timer); };
-  }, [apiUrl, token, operation, pending?.operationId]);
+    };
+    timer = window.setTimeout(tick, 1000);
+    return () => { active = false; if (timer !== undefined) window.clearTimeout(timer); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [apiUrl, token, operation?.id, operation?.status, pending?.operationId, pollPaused, reloadTick]);
 
   useEffect(() => {
     if (!operation || TERMINAL.has(operation.status)) return;
@@ -164,8 +188,10 @@ export function MarketTradePanel({ apiUrl, token, character, auction, onComplete
   }, [operation]);
 
   useEffect(() => {
-    if (operation?.status === "completed") {
-      savePending(null);
+    if (!operation || !TERMINAL.has(operation.status)) return;
+    // Un intento fallido o cancelado ya no debe recuperarse al reabrir el panel.
+    savePending(null);
+    if (operation.status === "completed") {
       setNotice(`Operación #${operation.id} completada: ${formatMoney(operation.resultBidCopper ?? operation.amountCopper)}.`);
       onCompleted();
     }
@@ -210,6 +236,8 @@ export function MarketTradePanel({ apiUrl, token, character, auction, onComplete
         idempotencyKey: intent.key,
       });
       savePending({ ...intent, operationId: created.id });
+      pollFailuresRef.current = 0;
+      setPollPaused(false);
       setOperation(created);
       setNotice(`Operación #${created.id} registrada con ${formatMoney(amountCopper)}.`);
     } catch (submitError) {
@@ -235,6 +263,8 @@ export function MarketTradePanel({ apiUrl, token, character, auction, onComplete
     setOperation(null);
     setError(null);
     setNotice(null);
+    setPollPaused(false);
+    pollFailuresRef.current = 0;
   }
 
   return (
@@ -277,6 +307,13 @@ export function MarketTradePanel({ apiUrl, token, character, auction, onComplete
         </div>
       )}
       {error && <div className="market-trade-alert" role="alert"><AlertTriangle size={16} aria-hidden="true" /><span>{error}</span></div>}
+      {pollPaused && pending?.operationId && (
+        <div className="market-trade-alert" role="alert">
+          <AlertTriangle size={16} aria-hidden="true" />
+          <span>La operación #{pending.operationId} sigue en curso, pero no se pudo confirmar su estado.</span>
+          <Button variant="quiet" icon={<RefreshCw size={14} aria-hidden="true" />} onClick={() => { pollFailuresRef.current = 0; setPollPaused(false); setError(null); setReloadTick((value) => value + 1); }}>Reintentar consulta</Button>
+        </div>
+      )}
 
       {status?.canTrade && !auction.mine && !character.online && !operation && (
         <div className="market-trade-form">

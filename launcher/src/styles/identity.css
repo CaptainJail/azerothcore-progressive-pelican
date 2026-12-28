@@ -280,9 +280,6 @@ body { background: var(--ink); }
   .auth-panel { box-shadow: -12px 0 32px rgba(0, 0, 0, 0.28); }
 }
 
-.hero-panel { box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36), inset 0 1px rgba(255, 240, 210, 0.06); }
-.hero-copy h1 { font-weight: 400; }
-
 /* Mayúsculas decorativas: solo marca y títulos de columna operativos */
 .sidebar-status .eyebrow,
 .auth-brand .eyebrow,
@@ -355,8 +352,6 @@ body { background: var(--ink); }
 .character-menu { max-height: min(60dvh, 420px); overflow-y: auto; overscroll-behavior: contain; }
 
 .admin-orders-table td { overflow-wrap: anywhere; }
-
-.hero-copy h1 { font-weight: 400; }
 
 @media (max-width: 980px) {
   .toast { right: 12px; bottom: 76px; max-width: calc(100vw - 24px); }

@@ -1,0 +1,711 @@
+/* --------------------------------------------------------------------------
+   Mercado del reino: Bazar, Subastas y Personajes.
+   Capa medieval detallada sobre identidad y medieval.css.
+   -------------------------------------------------------------------------- */
+
+.market-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0.3rem;
+  border: 1px solid color-mix(in srgb, var(--gold) 24%, var(--edge, var(--line-ice)));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ink) 58%, transparent);
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.04);
+}
+.market-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 40px;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-size: 0.9rem;
+}
+.market-tabs button .medieval-icon { color: currentColor; }
+.market-tabs button:hover { border-color: var(--edge-strong, var(--line-ice)); background: var(--ice-wash); color: var(--ice-bright); }
+.market-tabs button.active {
+  border-color: color-mix(in srgb, var(--gold) 58%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 18%, transparent), color-mix(in srgb, var(--gold) 7%, transparent));
+  box-shadow: inset 0 1px rgba(255, 236, 198, 0.16), 0 2px 8px rgba(0, 0, 0, 0.25);
+  color: var(--gold-bright);
+}
+
+/* Bazar -------------------------------------------------------------------- */
+
+.shop-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--gold) 18%, var(--edge, var(--line-ice)));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface-1, var(--stone)) 86%, transparent);
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.04);
+}
+.shop-search {
+  display: flex;
+  align-items: center;
+  flex: 1 1 250px;
+  gap: 0.5rem;
+  min-width: 0;
+  height: 40px;
+  padding: 0 0.7rem;
+  border: 1px solid var(--edge-strong, var(--line-ice));
+  border-radius: 5px;
+  background: rgba(4, 9, 16, 0.62);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.38);
+}
+.shop-search > svg { flex: none; color: var(--muted); }
+.shop-search input { flex: 1; min-width: 0; height: 38px; padding: 0; border: 0; outline: 0; background: transparent; color: var(--text); font-size: 0.86rem; }
+.shop-search:focus-within { border-color: var(--gold); }
+.shop-categories { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.shop-chip {
+  min-height: 34px;
+  padding: 0.3rem 0.65rem;
+  border: 1px solid var(--edge, var(--line-ice));
+  border-radius: 4px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--stone-2) 62%, var(--ink)), color-mix(in srgb, var(--stone-2) 38%, var(--ink)));
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.shop-chip:hover { border-color: var(--ice); color: var(--ice-bright); }
+.shop-chip.active { border-color: color-mix(in srgb, var(--gold) 58%, transparent); background: var(--gold-wash); color: var(--gold-bright); }
+.shop-available-toggle { color: var(--muted); font-size: 0.78rem; }
+.shop-available-toggle input { accent-color: var(--gold); }
+
+.shop-result-count { margin: 0.15rem 0 0.25rem; color: var(--muted); font-size: 0.78rem; letter-spacing: 0.01em; }
+
+.shop-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 1rem;
+  align-items: start;
+}
+
+.shop-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 0.8rem;
+}
+
+.shop-item-card.relic-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--gold) 22%, var(--edge, var(--line-ice)));
+  border-radius: 8px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--stone) 86%, var(--ink)), color-mix(in srgb, var(--ink) 94%, var(--stone)));
+  box-shadow: inset 0 0 0 1px rgba(201, 162, 94, 0.05), inset 0 1px rgba(255, 255, 255, 0.045), 0 5px 16px rgba(0, 0, 0, 0.22);
+  transition: transform 150ms var(--ease-out), border-color 150ms var(--ease-out), box-shadow 150ms var(--ease-out);
+}
+.shop-item-card.relic-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--gold) 55%, var(--edge, var(--line-ice)));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--stone-2) 78%, var(--ink)), color-mix(in srgb, var(--stone) 72%, var(--ink)));
+  box-shadow: inset 0 0 0 1px rgba(201, 162, 94, 0.09), 0 10px 24px rgba(0, 0, 0, 0.32);
+}
+.shop-item-card.relic-card.selected {
+  border-color: var(--gold);
+  box-shadow: inset 0 0 0 1px rgba(240, 212, 154, 0.28), 0 0 0 1px rgba(240, 212, 154, 0.18), 0 10px 24px rgba(0, 0, 0, 0.32);
+}
+.shop-card-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-bottom: 1px solid color-mix(in srgb, var(--gold) 18%, var(--edge, var(--line-ice)));
+  background:
+    radial-gradient(ellipse at 50% 42%, color-mix(in srgb, var(--ice) 14%, transparent), transparent 62%),
+    radial-gradient(circle at 50% 120%, rgba(201, 162, 94, 0.12), transparent 58%),
+    linear-gradient(180deg, #0d1725, #070d16);
+}
+.shop-card-art::before {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border: 1px solid rgba(201, 162, 94, 0.17);
+  border-radius: 4px;
+  pointer-events: none;
+}
+.shop-card-art img {
+  position: relative;
+  z-index: 1;
+  max-width: 68%;
+  max-height: 76%;
+  object-fit: contain;
+  border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent);
+  border-radius: 6px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+  transition: transform 180ms var(--ease-out);
+}
+.shop-item-card.relic-card:hover .shop-card-art img { transform: scale(1.045); }
+.shop-card-fallback { color: color-mix(in srgb, var(--gold) 70%, var(--ice)); filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.5)); }
+.shop-card-vignette { position: absolute; inset: 0; background: linear-gradient(180deg, transparent 55%, rgba(4, 8, 14, 0.45)); pointer-events: none; }
+
+.wax-seal {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  gap: 0.1rem;
+  width: 48px;
+  height: 48px;
+  padding: 0.2rem;
+  border: 2px double color-mix(in srgb, var(--gold-bright) 75%, transparent);
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #c9482f, #7a1f16 68%, #3a0d09);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45), inset 0 1px rgba(255, 220, 190, 0.3);
+  color: #ffe8cc;
+  font-family: var(--font-display);
+  font-size: 0.62rem;
+  line-height: 1;
+  text-align: center;
+  transform: rotate(7deg);
+}
+.shop-card-ribbon {
+  position: absolute;
+  bottom: 8px;
+  left: 10px;
+  z-index: 2;
+  padding: 0.2rem 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent);
+  border-radius: 3px;
+  background: rgba(5, 9, 15, 0.84);
+  color: var(--gold-bright);
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+.shop-card-body { display: grid; gap: 0.28rem; padding: 0.75rem 0.8rem 0.8rem; flex: 1; align-content: start; }
+.shop-card-category { margin: 0; color: var(--gold); font-size: 0.68rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
+.shop-item-card .shop-item-name { margin: 0; color: var(--text); font-family: var(--font-display); font-size: 1.08rem; font-weight: 400; line-height: 1.2; overflow-wrap: anywhere; }
+.shop-item-card .shop-item-description { display: -webkit-box; margin: 0; overflow: hidden; color: var(--muted); font-size: 0.78rem; line-height: 1.45; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.shop-item-card .shop-item-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.35rem 0.5rem; margin-top: 0.5rem; padding-top: 0.5rem; border-top: 1px solid color-mix(in srgb, var(--ice) 12%, transparent); }
+.shop-item-card .shop-item-status { padding: 0.16rem 0.5rem; border: 1px solid var(--edge, var(--line-ice)); border-radius: 3px; color: var(--muted); font-size: 0.7rem; white-space: nowrap; }
+.shop-item-card .shop-item-status.status-available { border-color: color-mix(in srgb, var(--ice) 40%, transparent); color: var(--ice-bright); }
+.shop-item-card .shop-item-status.status-owned { border-color: color-mix(in srgb, var(--success) 42%, transparent); color: var(--success); }
+.shop-item-card .shop-item-status.status-locked { color: var(--muted-2); }
+
+/* Ficha de detalle --------------------------------------------------------- */
+
+.shop-detail-column { position: sticky; top: 76px; min-width: 0; }
+.shop-detail-panel {
+  position: relative;
+  padding: 1rem 1.05rem;
+  border-color: color-mix(in srgb, var(--gold) 34%, var(--edge, var(--line-ice)));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--stone) 84%, var(--ink)), color-mix(in srgb, var(--ink) 94%, var(--stone)));
+  box-shadow: inset 0 0 0 1px rgba(201, 162, 94, 0.07), inset 0 1px rgba(255, 255, 255, 0.05), 0 10px 28px rgba(0, 0, 0, 0.28);
+  max-height: calc(100dvh - 94px);
+  overflow-y: auto;
+}
+.shop-detail-panel::after {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border: 1px solid rgba(201, 162, 94, 0.12);
+  border-radius: 3px;
+  pointer-events: none;
+}
+.shop-detail-head { position: relative; z-index: 1; display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.65rem; }
+.shop-detail-glyph { width: 54px; height: 54px; border-color: color-mix(in srgb, var(--gold) 42%, var(--edge, var(--line-ice))); background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--gold) 18%, transparent), rgba(6, 11, 18, 0.8)); color: var(--gold-bright); }
+.shop-detail-panel h3 { margin: 0.15rem 0 0; font-family: var(--font-display); font-size: 1.45rem; font-weight: 400; line-height: 1.15; }
+.shop-detail-description { position: relative; z-index: 1; margin: 0.4rem 0 0.75rem; color: var(--muted); font-size: 0.86rem; line-height: 1.55; }
+.shop-detail-panel .model-preview { margin: 0.65rem 0 0.75rem; border-color: color-mix(in srgb, var(--gold) 28%, var(--edge, var(--line-ice))); }
+.shop-detail-facts { position: relative; z-index: 1; margin: 0.4rem 0 0.7rem; }
+.shop-detail-facts > div { padding: 0.42rem 0; border-bottom: 1px solid color-mix(in srgb, var(--gold) 14%, transparent); }
+.shop-detail-facts dt { color: var(--gold); font-size: 0.72rem; letter-spacing: 0.06em; }
+.shop-detail-facts dd { font-size: 0.84rem; }
+.shop-requirement-note { position: relative; z-index: 1; padding: 0.5rem 0.65rem; border: 1px solid color-mix(in srgb, var(--gold) 28%, transparent); border-left: 2px solid var(--gold); border-radius: 0 4px 4px 0; background: var(--gold-wash); color: var(--gold-bright); font-size: 0.8rem; line-height: 1.45; }
+.shop-buy-state { position: relative; z-index: 1; border-radius: 4px; font-size: 0.8rem; }
+.shop-buy-character { position: relative; z-index: 1; border-color: var(--edge, var(--line-ice)); border-radius: 4px; background: linear-gradient(180deg, color-mix(in srgb, var(--stone-2) 62%, var(--ink)), color-mix(in srgb, var(--stone) 42%, var(--ink))); font-size: 0.8rem; }
+.shop-detail-panel .btn-primary { position: relative; z-index: 1; }
+.shop-detail-panel .form-hint { position: relative; z-index: 1; font-size: 0.76rem; }
+
+/* Subastas ----------------------------------------------------------------- */
+
+/* Casa de Subastas --------------------------------------------------------- */
+
+.auction-hall {
+  position: relative;
+  display: grid;
+  gap: 0.8rem;
+  padding: 1rem 1.05rem;
+  overflow: hidden;
+  border-color: color-mix(in srgb, var(--gold) 34%, var(--edge, var(--line-ice)));
+  border-radius: 10px;
+  background:
+    radial-gradient(120% 150% at 0% 0%, rgba(127, 184, 220, 0.09), transparent 55%),
+    radial-gradient(90% 130% at 100% 0%, rgba(201, 162, 94, 0.12), transparent 60%),
+    linear-gradient(180deg, color-mix(in srgb, var(--stone) 88%, var(--ink)), color-mix(in srgb, var(--ink) 94%, var(--stone)));
+  box-shadow: inset 0 0 0 1px rgba(201, 162, 94, 0.06), inset 0 1px rgba(255, 255, 255, 0.05), 0 12px 30px rgba(0, 0, 0, 0.26);
+}
+.auction-hall::before,
+.auction-hall::after { content: ""; position: absolute; width: 26px; height: 26px; border: 1px solid rgba(201, 162, 94, 0.42); pointer-events: none; }
+.auction-hall::before { top: 7px; left: 7px; border-right: 0; border-bottom: 0; border-top-left-radius: 5px; }
+.auction-hall::after { right: 7px; bottom: 7px; border-left: 0; border-top: 0; border-bottom-right-radius: 5px; }
+.auction-hall > * { position: relative; z-index: 1; }
+.auction-hall-head { display: flex; align-items: center; gap: 0.85rem; flex-wrap: wrap; }
+.auction-hall-crest {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 54px;
+  height: 54px;
+  border: 1px solid color-mix(in srgb, var(--gold) 52%, var(--edge, var(--line-ice)));
+  border-radius: 8px;
+  background: radial-gradient(circle at 50% 32%, color-mix(in srgb, var(--gold) 22%, #1d2f45), #070f19 76%);
+  color: var(--gold-bright);
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.09), 0 5px 12px rgba(0, 0, 0, 0.34);
+}
+.auction-hall-copy { flex: 1 1 280px; min-width: 0; }
+.auction-hall-copy h3 { margin: 0; color: var(--text); font-family: var(--font-display); font-size: 1.5rem; font-weight: 400; line-height: 1.15; }
+.auction-hall-copy p { margin: 0.22rem 0 0; max-width: 68ch; color: var(--muted); font-size: 0.82rem; line-height: 1.5; }
+.auction-hall-purse {
+  display: grid;
+  flex: none;
+  gap: 0.12rem;
+  padding: 0.45rem 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--gold) 30%, var(--edge, var(--line-ice)));
+  border-radius: 6px;
+  background: rgba(4, 9, 16, 0.45);
+  text-align: right;
+}
+.auction-hall-purse small { color: var(--muted); font-size: 0.68rem; }
+.auction-hall-purse strong { color: var(--gold-bright); font-family: var(--font-display); font-size: 1.02rem; font-weight: 400; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.auction-search { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
+.auction-hall .auction-search { padding-top: 0.75rem; border-top: 1px solid color-mix(in srgb, var(--gold) 16%, transparent); }
+.auction-search > svg { flex: none; margin-right: 0.1rem; color: var(--gold); }
+.auction-search input {
+  flex: 1 1 220px;
+  min-width: 0;
+  height: 40px;
+  padding: 0 0.7rem;
+  border: 1px solid color-mix(in srgb, var(--gold) 18%, var(--edge-strong, var(--line-ice)));
+  border-radius: 5px;
+  background: rgba(4, 9, 16, 0.66);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.38);
+  color: var(--text);
+  font-size: 0.86rem;
+}
+.auction-search input::placeholder { color: color-mix(in srgb, var(--muted) 82%, transparent); }
+.auction-search input:focus { border-color: var(--gold); outline: 2px solid var(--gold-bright); outline-offset: 1px; }
+
+.auction-hall-filters { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem 0.75rem; }
+.auction-filter-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.auction-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 34px;
+  padding: 0.25rem 0.65rem;
+  border: 1px solid var(--edge, var(--line-ice));
+  border-radius: 4px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--stone-2) 60%, var(--ink)), color-mix(in srgb, var(--stone-2) 34%, var(--ink)));
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 140ms var(--ease-out), color 140ms var(--ease-out), background 140ms var(--ease-out);
+}
+.auction-chip > span {
+  min-width: 20px;
+  padding: 0 0.3rem;
+  border: 1px solid color-mix(in srgb, var(--ice) 16%, transparent);
+  border-radius: 999px;
+  background: rgba(4, 9, 16, 0.5);
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  text-align: center;
+}
+.auction-chip:hover:not(:disabled) { border-color: color-mix(in srgb, var(--ice) 55%, var(--line-ice)); color: var(--ice-bright); }
+.auction-chip.active { border-color: color-mix(in srgb, var(--gold) 60%, transparent); background: var(--gold-wash); color: var(--gold-bright); }
+.auction-chip.active > span { border-color: color-mix(in srgb, var(--gold) 40%, transparent); color: var(--gold-bright); }
+.auction-chip:focus-visible { outline: 2px solid var(--gold-bright); outline-offset: 1px; }
+.auction-chip:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.auction-sort {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 36px;
+  padding: 0 0.55rem;
+  border: 1px solid color-mix(in srgb, var(--gold) 20%, var(--edge, var(--line-ice)));
+  border-radius: 5px;
+  background: rgba(4, 9, 16, 0.45);
+  color: var(--gold);
+}
+.auction-sort select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding: 0 1.1rem 0 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.auction-sort select:focus { outline: none; }
+.auction-sort select:disabled { opacity: 0.5; cursor: not-allowed; }
+.auction-sort:focus-within { border-color: var(--gold); outline: 2px solid var(--gold-bright); outline-offset: 1px; }
+.auction-sort > svg:first-child { flex: none; }
+.auction-sort > svg:last-child { position: absolute; right: 0.4rem; color: var(--muted); pointer-events: none; }
+.auction-sort select option { background: #0c1420; color: var(--text); }
+
+.auction-hall-lock { display: flex; align-items: flex-start; gap: 0.5rem; margin: 0; padding: 0.55rem 0.7rem; border: 1px solid color-mix(in srgb, var(--gold) 36%, transparent); border-radius: 5px; background: var(--gold-wash); color: var(--gold-bright); font-size: 0.8rem; line-height: 1.45; }
+.auction-hall-lock > svg { flex: none; margin-top: 0.12rem; }
+
+.auction-hall-layout { display: grid; grid-template-columns: minmax(0, 1fr) 372px; gap: 1rem; align-items: start; }
+.auction-floor { display: grid; gap: 0.65rem; min-width: 0; transition: opacity 160ms var(--ease-out); }
+.auction-floor.is-loading { opacity: 0.62; }
+.auction-floor-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.4rem 0.75rem; padding: 0 0.15rem; }
+.auction-floor-head p { margin: 0; color: var(--muted); font-size: 0.78rem; }
+.auction-floor-actions { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.auction-clear { padding: 0.2rem 0.5rem; border: 1px solid color-mix(in srgb, var(--gold) 28%, var(--edge, var(--line-ice))); border-radius: 4px; background: transparent; color: var(--gold-bright); font: inherit; font-size: 0.72rem; font-weight: 600; cursor: pointer; }
+.auction-clear:hover { border-color: var(--gold); background: var(--gold-wash); }
+.auction-clear:focus-visible { outline: 2px solid var(--gold-bright); outline-offset: 1px; }
+
+.auction-lot-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 0.75rem; align-items: stretch; }
+
+.auction-lot {
+  --lot-accent: var(--quality-color, var(--gold));
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  width: 100%;
+  min-width: 0;
+  padding: 0.7rem 0.8rem 0.75rem;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--lot-accent) 26%, var(--edge, var(--line-ice)));
+  border-radius: 8px;
+  background:
+    radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--lot-accent) 12%, transparent), transparent 58%),
+    linear-gradient(180deg, color-mix(in srgb, var(--stone) 86%, var(--ink)), color-mix(in srgb, var(--ink) 94%, var(--stone)));
+  box-shadow: inset 0 0 0 1px rgba(201, 162, 94, 0.05), inset 0 1px rgba(255, 255, 255, 0.05), 0 5px 16px rgba(0, 0, 0, 0.22);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 150ms var(--ease-out), border-color 150ms var(--ease-out), box-shadow 150ms var(--ease-out);
+}
+.auction-lot:hover {
+  border-color: color-mix(in srgb, var(--lot-accent) 58%, var(--edge, var(--line-ice)));
+  box-shadow: inset 0 0 0 1px rgba(201, 162, 94, 0.08), 0 10px 24px rgba(0, 0, 0, 0.3);
+  transform: translateY(-2px);
+}
+.auction-lot:focus-visible { outline: 2px solid var(--gold-bright); outline-offset: 2px; }
+.auction-lot.selected {
+  border-color: var(--gold-bright);
+  box-shadow: inset 0 0 0 1px rgba(240, 212, 154, 0.3), 0 0 0 1px rgba(240, 212, 154, 0.2), 0 12px 26px rgba(0, 0, 0, 0.34);
+}
+.auction-lot.selected::after { content: ""; position: absolute; inset: 5px; border: 1px solid rgba(240, 212, 154, 0.2); border-radius: 4px; pointer-events: none; }
+.auction-lot.mine {
+  border-color: color-mix(in srgb, var(--gold) 48%, var(--edge, var(--line-ice)));
+  background:
+    radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--gold) 15%, transparent), transparent 58%),
+    linear-gradient(180deg, color-mix(in srgb, var(--gold) 8%, var(--stone)), color-mix(in srgb, var(--ink) 94%, var(--stone)));
+}
+.auction-lot.ended { opacity: 0.72; }
+
+.auction-lot-top { display: flex; align-items: center; gap: 0.45rem; min-width: 0; }
+.auction-lot-house {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.16rem 0.45rem;
+  border: 1px solid color-mix(in srgb, var(--gold) 26%, var(--edge, var(--line-ice)));
+  border-radius: 3px;
+  background: rgba(4, 9, 16, 0.45);
+  color: var(--gold-bright);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.auction-lot.house-alliance .auction-lot-house { border-color: color-mix(in srgb, var(--ice) 42%, transparent); color: var(--ice-bright); }
+.auction-lot.house-horde .auction-lot-house { border-color: rgba(214, 92, 76, 0.5); color: #ffb7a3; }
+.auction-lot.house-neutral .auction-lot-house { border-color: color-mix(in srgb, var(--gold) 45%, transparent); color: var(--gold-bright); }
+.auction-lot-own {
+  padding: 0.16rem 0.42rem;
+  border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent);
+  border-radius: 3px;
+  background: var(--gold-wash);
+  color: var(--gold-bright);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.auction-lot-timer { display: inline-flex; align-items: center; gap: 0.28rem; margin-left: auto; color: var(--muted); font-size: 0.74rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.auction-lot.ending .auction-lot-timer { color: var(--gold-bright); }
+.auction-lot.critical .auction-lot-timer { color: var(--danger); font-weight: 700; }
+.auction-lot.ended .auction-lot-timer { color: var(--muted-2); }
+
+.auction-lot-main { display: flex; align-items: center; gap: 0.7rem; min-width: 0; }
+.auction-lot-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 72px;
+  height: 72px;
+  border: 1px solid color-mix(in srgb, var(--lot-accent) 62%, #0a111c);
+  border-radius: 6px;
+  background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--lot-accent) 26%, #22364d), #07101a 76%);
+  color: var(--quality-text, var(--gold-bright));
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.09), inset 0 -10px 18px rgba(0, 0, 0, 0.35), 0 5px 12px rgba(0, 0, 0, 0.32);
+}
+.auction-lot-art img { width: 84%; height: 84%; object-fit: contain; border-radius: 4px; filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.5)); transition: transform 180ms var(--ease-out); }
+.auction-lot:hover .auction-lot-art img { transform: scale(1.06); }
+.auction-lot-count { position: absolute; right: -5px; bottom: -5px; min-width: 24px; padding: 0 0.3rem; border: 1px solid color-mix(in srgb, var(--lot-accent) 55%, #060b12); border-radius: 999px; background: var(--ink); color: var(--gold-bright); font-size: 0.68rem; font-weight: 700; line-height: 1.5; text-align: center; }
+.auction-lot-copy { display: grid; gap: 0.2rem; min-width: 0; }
+.auction-item-name { display: -webkit-box; overflow: hidden; color: var(--quality-text, var(--gold-bright)); font-family: var(--font-display); font-size: 1.12rem; line-height: 1.18; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.auction-lot-meta { color: var(--muted-2); font-size: 0.7rem; line-height: 1.4; overflow-wrap: anywhere; }
+
+.auction-lot-prices {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  border: 1px solid color-mix(in srgb, var(--lot-accent) 16%, var(--edge, var(--line-ice)));
+  border-radius: 6px;
+  background: rgba(4, 9, 16, 0.42);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.28);
+}
+.auction-price-cell { display: grid; align-content: start; gap: 0.08rem; min-width: 0; padding: 0.45rem 0.6rem; }
+.auction-price-cell + .auction-price-cell { border-left: 1px solid color-mix(in srgb, var(--lot-accent) 14%, var(--edge, var(--line-ice))); }
+.auction-price-cell small { color: var(--muted); font-size: 0.64rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.auction-price-cell strong { color: var(--text); font-size: 0.84rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.3; overflow-wrap: anywhere; }
+.auction-price-buyout strong { color: var(--gold-bright); }
+.auction-price-cell em { color: var(--muted-2); font-size: 0.66rem; font-style: normal; line-height: 1.3; overflow-wrap: anywhere; }
+
+.auction-lot-foot { display: flex; align-items: center; justify-content: flex-end; margin-top: auto; }
+.auction-lot-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding: 0.25rem 0.7rem;
+  border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent);
+  border-radius: 4px;
+  background: linear-gradient(180deg, color-mix(in srgb, #c56a3a 26%, transparent), color-mix(in srgb, var(--gold) 10%, transparent));
+  color: var(--gold-bright);
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  letter-spacing: 0.02em;
+  transition: border-color 140ms var(--ease-out), background 140ms var(--ease-out);
+}
+.auction-lot:hover .auction-lot-cta { border-color: var(--gold-bright); background: linear-gradient(180deg, color-mix(in srgb, #c56a3a 40%, transparent), color-mix(in srgb, var(--gold) 16%, transparent)); }
+.auction-lot.mine .auction-lot-cta { border-color: color-mix(in srgb, var(--ice) 30%, transparent); background: var(--ice-wash); color: var(--ice-bright); }
+.auction-lot.ended .auction-lot-cta { border-color: var(--edge, var(--line-ice)); background: transparent; color: var(--muted); }
+
+.auction-empty {
+  display: grid;
+  justify-items: center;
+  gap: 0.45rem;
+  padding: 2rem 1.25rem;
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--gold) 30%, var(--edge, var(--line-ice)));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--stone) 70%, var(--ink)), color-mix(in srgb, var(--ink) 94%, var(--stone)));
+  text-align: center;
+}
+.auction-empty-crest { display: grid; place-items: center; width: 66px; height: 66px; border: 1px solid color-mix(in srgb, var(--gold) 42%, var(--edge, var(--line-ice))); border-radius: 50%; background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--gold) 20%, #1d2f45), #070f19 76%); color: var(--gold-bright); box-shadow: inset 0 1px rgba(255, 255, 255, 0.08), 0 6px 14px rgba(0, 0, 0, 0.3); }
+.auction-empty h3 { margin: 0.25rem 0 0; font-family: var(--font-display); font-size: 1.3rem; font-weight: 400; }
+.auction-empty p { margin: 0; max-width: 56ch; color: var(--muted); font-size: 0.84rem; line-height: 1.55; }
+.auction-empty .btn { margin-top: 0.5rem; }
+.auction-empty-compact { padding: 1.4rem 1rem; }
+
+.auction-desk { position: sticky; top: 76px; min-width: 0; scroll-margin-top: 84px; }
+.auction-desk-guide {
+  position: relative;
+  display: grid;
+  gap: 0.55rem;
+  padding: 1rem 1.05rem;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--gold) 30%, var(--edge, var(--line-ice)));
+  border-radius: 10px;
+  background:
+    radial-gradient(110% 80% at 100% 0%, rgba(201, 162, 94, 0.12), transparent 60%),
+    linear-gradient(180deg, color-mix(in srgb, var(--stone) 86%, var(--ink)), color-mix(in srgb, var(--ink) 94%, var(--stone)));
+  box-shadow: inset 0 0 0 1px rgba(201, 162, 94, 0.06), 0 10px 26px rgba(0, 0, 0, 0.26);
+}
+.auction-desk-crest { display: grid; place-items: center; width: 52px; height: 52px; border: 1px solid color-mix(in srgb, var(--gold) 50%, var(--edge, var(--line-ice))); border-radius: 8px; background: radial-gradient(circle at 50% 32%, color-mix(in srgb, var(--gold) 22%, #1d2f45), #070f19 76%); color: var(--gold-bright); box-shadow: inset 0 1px rgba(255, 255, 255, 0.09), 0 5px 12px rgba(0, 0, 0, 0.3); }
+.auction-desk-guide h3 { margin: 0.15rem 0 0; font-family: var(--font-display); font-size: 1.3rem; font-weight: 400; line-height: 1.15; overflow-wrap: anywhere; }
+.auction-desk-guide > p { margin: 0; color: var(--muted); font-size: 0.84rem; line-height: 1.55; }
+.auction-desk-steps { display: grid; gap: 0.5rem; margin: 0.25rem 0 0; padding: 0; list-style: none; counter-reset: auction-step; }
+.auction-desk-steps li { counter-increment: auction-step; display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 0.55rem; align-items: start; color: var(--muted); font-size: 0.8rem; line-height: 1.5; }
+.auction-desk-steps li::before { content: counter(auction-step); display: grid; place-items: center; width: 24px; height: 24px; border: 1px solid color-mix(in srgb, var(--gold) 42%, transparent); border-radius: 50%; background: var(--gold-wash); color: var(--gold-bright); font-family: var(--font-display); font-size: 0.76rem; }
+.auction-desk-steps li > span { min-width: 0; }
+.auction-desk-steps strong { color: var(--text); font-weight: 600; }
+.auction-desk-guide > .auction-desk-purse { display: flex; align-items: center; flex-wrap: wrap; gap: 0.35rem 0.5rem; padding: 0.55rem 0.65rem; border: 1px solid color-mix(in srgb, var(--gold) 22%, var(--edge, var(--line-ice))); border-radius: 5px; background: rgba(4, 9, 16, 0.42); font-size: 0.78rem; }
+.auction-desk-purse svg { flex: none; color: var(--gold); }
+.auction-desk-purse span { color: var(--muted); }
+.auction-desk-purse strong { margin-left: auto; color: var(--gold-bright); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.auction-desk-guide > .auction-desk-hint { display: flex; align-items: center; gap: 0.45rem; padding: 0.55rem 0.65rem; border: 1px solid color-mix(in srgb, var(--gold) 30%, transparent); border-radius: 5px; background: var(--gold-wash); color: var(--gold-bright); font-size: 0.78rem; line-height: 1.45; }
+.auction-desk-hint svg { flex: none; color: var(--gold-bright); }
+.auction-desk-facts { display: grid; margin: 0.15rem 0; border: 1px solid color-mix(in srgb, var(--gold) 18%, var(--edge, var(--line-ice))); border-radius: 6px; background: rgba(4, 9, 16, 0.4); }
+.auction-desk-facts > div { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; padding: 0.42rem 0.6rem; }
+.auction-desk-facts > div + div { border-top: 1px solid color-mix(in srgb, var(--gold) 12%, transparent); }
+.auction-desk-facts dt { color: var(--muted); font-size: 0.72rem; }
+.auction-desk-facts dd { margin: 0; color: var(--text); font-size: 0.8rem; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
+.auction-desk-guide .btn { justify-self: start; min-height: 38px; }
+.character-card.online { border-color: color-mix(in srgb, var(--success) 34%, var(--edge, var(--line-ice))); }
+.character-card-foot .money-amount { margin: 0; font-size: 0.8rem; }
+.character-card .character-presence { margin-left: 0; }
+
+.character-market { gap: 1rem; }
+.character-market-listings,
+.character-market-sellers { padding: 1rem; border-color: color-mix(in srgb, var(--gold) 20%, var(--edge, var(--line-ice))); }
+.character-market-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0.75rem; }
+.character-market-card.mine { border-color: color-mix(in srgb, var(--gold) 52%, transparent); background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 10%, var(--stone)), color-mix(in srgb, var(--ink) 94%, var(--stone))); }
+.character-market-card .btn { width: 100%; min-height: 40px; }
+.character-market-seller-list { display: grid; gap: 0.45rem; margin-top: 0.6rem; }
+.character-market-seller-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  padding: 0.65rem 0.7rem;
+  border: 1px solid color-mix(in srgb, var(--gold) 15%, var(--edge, var(--line-ice)));
+  border-radius: 5px;
+  background: rgba(4, 9, 16, 0.35);
+}
+.character-market-seller-row strong { display: block; font-family: var(--font-display); font-size: 1rem; font-weight: 400; }
+.character-market-seller-row span { display: block; margin-top: 0.1rem; color: var(--muted); font-size: 0.74rem; }
+.character-market-seller-row .btn { min-height: 36px; padding: 0.35rem 0.65rem; font-size: 0.78rem; }
+.character-market-operation { padding: 0.9rem 1rem; border-color: color-mix(in srgb, var(--gold) 34%, var(--edge, var(--line-ice))); background: var(--surface-1, var(--stone)); }
+.character-market-operation-copy { display: flex; align-items: flex-start; gap: 0.65rem; }
+.character-market-operation-copy h3 { margin: 0.1rem 0 0.25rem; font-family: var(--font-display); font-size: 1.1rem; font-weight: 400; }
+.character-market-operation-copy p { margin: 0; }
+.character-market-closed { display: flex; align-items: flex-start; gap: 0.65rem; padding: 0.8rem 0.9rem; border-color: color-mix(in srgb, var(--gold) 40%, transparent); background: var(--gold-wash); }
+.character-market-closed > svg { flex: none; color: var(--gold-bright); }
+.character-market-price-input { display: grid; gap: 0.35rem; }
+.character-market-price-input input { min-height: 42px; padding: 0 0.6rem; border: 1px solid var(--edge-strong, var(--line-ice)); border-radius: 4px; background: rgba(4, 9, 16, 0.62); color: var(--text); box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.38); }
+.character-market-price-input small { color: var(--muted); font-size: 0.75rem; }
+.character-market-invalid { color: var(--danger) !important; }
+
+/* Historial y responsive --------------------------------------------------- */
+
+.shop-history-panel { padding: 1rem 1.05rem; }
+.shop-history-list { margin: 0; padding: 0; list-style: none; }
+.shop-history-list li { display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap; padding: 0.55rem 0; border-bottom: 1px solid color-mix(in srgb, var(--gold) 12%, transparent); }
+.shop-history-list li:last-child { border-bottom: 0; }
+.shop-history-copy { flex: 1; min-width: 180px; }
+
+@media (hover: hover) and (pointer: fine) {
+  .auction-lot:hover { transform: translateY(-2px); }
+}
+@media (max-width: 1120px) {
+  .shop-layout { grid-template-columns: minmax(0, 1fr); }
+  .shop-detail-column { position: static; }
+  .shop-detail-panel { max-height: none; }
+  .auction-hall-layout { grid-template-columns: minmax(0, 1fr); }
+  .auction-desk { position: static; scroll-margin-top: 0; }
+  .auction-desk:not(.has-lot) { display: none; }
+  /* En pantallas estrechas la mesa de puja se abre como hoja fija sobre el tablón. */
+  .auction-desk.has-lot {
+    position: fixed;
+    z-index: 60;
+    top: auto;
+    right: 0.6rem;
+    bottom: 0.6rem;
+    left: 0.6rem;
+    max-height: min(calc(100dvh - 132px), 720px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-radius: 12px;
+    box-shadow: 0 18px 55px rgba(0, 0, 0, 0.6);
+  }
+  .auction-desk.has-lot .market-trade-panel { padding-bottom: 3.4rem; border-radius: 12px; }
+}
+@media (max-width: 680px) {
+  .market-tabs { display: grid; grid-template-columns: 1fr; width: 100%; }
+  .market-tabs button { justify-content: center; min-height: 44px; }
+  .shop-toolbar { align-items: stretch; }
+  .shop-search { flex-basis: 100%; }
+  .shop-categories { width: 100%; overflow-x: auto; flex-wrap: nowrap; padding-bottom: 0.15rem; }
+  .shop-chip { flex: none; min-height: 40px; }
+  .shop-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.55rem; }
+  .shop-card-art { aspect-ratio: 4 / 3; }
+  .shop-card-body { padding: 0.6rem; }
+  .shop-item-card .shop-item-name { font-size: 0.98rem; }
+  .wax-seal { width: 42px; height: 42px; font-size: 0.58rem; }
+  .auction-lot-grid,
+  .character-roster-grid,
+  .character-market-grid { grid-template-columns: minmax(0, 1fr); }
+  .auction-hall { padding: 0.85rem 0.8rem; }
+  .auction-hall-crest { width: 46px; height: 46px; }
+  .auction-hall-copy h3 { font-size: 1.32rem; }
+  .auction-hall-purse { width: 100%; text-align: left; }
+  .auction-search input { flex-basis: 100%; }
+  .auction-search .btn { flex: 1 1 auto; min-height: 42px; }
+  .auction-chip { min-height: 40px; }
+  .auction-sort { width: 100%; }
+  .auction-sort select { flex: 1; }
+  .auction-lot-grid { grid-template-columns: minmax(0, 1fr) !important; gap: 0.6rem; }
+  .auction-lot { padding: 0.65rem 0.7rem 0.7rem; }
+  .auction-lot-art { width: 64px; height: 64px; }
+  .auction-item-name { font-size: 1.04rem; }
+  .auction-price-cell { padding: 0.45rem 0.5rem; }
+  .auction-lot-cta { min-height: 36px; }
+  .auction-desk-guide .btn { min-height: 44px; }
+  .character-market-seller-row .btn { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shop-item-card.relic-card,
+  .auction-lot,
+  .auction-lot-art img,
+  .auction-chip,
+  .auction-lot-cta,
+  .auction-floor,
+  .market-trade-modes button,
+  .shop-card-art img { transition: none !important; }
+  .shop-item-card.relic-card:hover,
+  .auction-lot:hover,
+  .auction-lot:hover .auction-lot-art img { transform: none; }
+}
+
+/* Miniaturas 3D transparentes de monturas */
+.mount-thumb-studio { position: fixed; left: -10000px; top: 0; width: 640px; height: 400px; overflow: hidden; opacity: 0; pointer-events: none; }
+.mount-thumb-studio > div { width: 640px !important; height: 400px !important; }
+.mount-thumb-studio canvas { display: block; width: 640px !important; height: 400px !important; }
+.shop-card-art img.shop-card-thumb {
+  max-width: 88%;
+  max-height: 88%;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.5));
+  transition: transform 180ms var(--ease-out);
+  animation: mount-thumb-reveal 160ms var(--ease-out);
+}
+@keyframes mount-thumb-reveal { from { opacity: 0; } to { opacity: 1; } }
+.shop-thumbs-card { grid-column: 1 / -1; }
+@media (prefers-reduced-motion: reduce) {
+  .shop-card-art img.shop-card-thumb { animation: none; }
+}

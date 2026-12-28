@@ -42,7 +42,10 @@ export function useServerStatus(apiUrl: string) {
     setHealthError(null);
     void refresh(apiUrl);
     const timer = window.setInterval(() => { if (document.visibilityState === "visible") void refresh(apiUrl); }, 30000);
-    return () => window.clearInterval(timer);
+    return () => {
+      requestRef.current += 1;
+      window.clearInterval(timer);
+    };
   }, [apiUrl, refresh]);
 
   return { health, healthError, realm, refresh };

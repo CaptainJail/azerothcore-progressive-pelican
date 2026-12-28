@@ -28,6 +28,7 @@ const INITIAL_STATE: LauncherUpdaterState = {
 export function useLauncherUpdater() {
   const [state, setState] = useState<LauncherUpdaterState>(INITIAL_STATE);
   const pendingRef = useRef<Update | null>(null);
+  const installingRef = useRef(false);
 
   const checkForUpdates = useCallback(async () => {
     if (!isTauri()) return;
@@ -57,7 +58,8 @@ export function useLauncherUpdater() {
 
   const installUpdate = useCallback(async () => {
     const update = pendingRef.current;
-    if (!update || state.installing) return;
+    if (!update || installingRef.current) return;
+    installingRef.current = true;
     setState((current) => ({ ...current, installing: true, error: null, progress: 0 }));
     let total = 0;
     let downloaded = 0;
@@ -77,9 +79,10 @@ export function useLauncherUpdater() {
       });
       await relaunch();
     } catch (installError) {
+      installingRef.current = false;
       setState((current) => ({ ...current, installing: false, error: errorMessage(installError) }));
     }
-  }, [state.installing]);
+  }, []);
 
   const dismissUpdate = useCallback(() => {
     if (pendingRef.current) {

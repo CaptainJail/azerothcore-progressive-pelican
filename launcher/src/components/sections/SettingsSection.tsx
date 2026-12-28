@@ -2,6 +2,7 @@ import type { Health } from "../../types";
 import { SectionIntro } from "../ui/SectionIntro";
 import { ApiSettingsCard } from "../settings/ApiSettingsCard";
 import { ClientSettingsCard } from "../settings/ClientSettingsCard";
+import { ShopThumbsCard } from "../settings/ShopThumbsCard";
 
 interface SettingsSectionProps {
   apiUrl: string;
@@ -26,6 +27,7 @@ export function SettingsSection({ apiUrl, health, healthError, onSaveApi, onRefr
       <div className="two-column-grid settings-grid">
         <ApiSettingsCard apiUrl={apiUrl} health={health} healthError={healthError} onSaveApi={onSaveApi} onRefreshStatus={onRefreshStatus} />
         <ClientSettingsCard gamePath={gamePath} onChooseFolder={onChooseFolder} onLogout={onLogout} />
+        <ShopThumbsCard />
       </div>
     </div>
   );

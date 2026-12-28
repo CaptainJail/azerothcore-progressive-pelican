@@ -1,7 +1,6 @@
-import type { Account, GameStatus, Health, RealmStatus, Section } from "../../types";
-import { GAME_LABEL } from "../../constants";
+import type { Account, CharacterSummary, FocWallet, GameStatus, Health, RealmStatus, Section } from "../../types";
 import { HeroPanel } from "../home/HeroPanel";
-import { StatsGrid } from "../home/StatsGrid";
+import { HeroSpotlight } from "../home/HeroSpotlight";
 import { NextSteps } from "../home/NextSteps";
 import { AccountSummaryCard } from "../home/AccountSummaryCard";
 
@@ -16,24 +15,61 @@ interface HomeSectionProps {
   onPlay: () => void;
   onChooseFolder: () => void;
   onNavigate: (section: Section) => void;
+  characters: CharacterSummary[] | null;
+  charactersLoading: boolean;
+  selectedCharacter: CharacterSummary | null;
+  portraitUrl: string | null;
+  focWallet: FocWallet | null;
+  shopEnabled: boolean;
+  isAdmin: boolean;
 }
 
-/** Panel de inicio: bienvenida, estado del reino y primeros pasos. */
-export function HomeSection({ account, health, healthError, realm, gamePath, gameStatus, launching, onPlay, onChooseFolder, onNavigate }: HomeSectionProps) {
+/** Inicio: portada del reino, héroe activo, cuenta y camino al reino. */
+export function HomeSection({
+  account,
+  health,
+  healthError,
+  realm,
+  gamePath,
+  gameStatus,
+  launching,
+  onPlay,
+  onChooseFolder,
+  onNavigate,
+  characters,
+  charactersLoading,
+  selectedCharacter,
+  portraitUrl,
+  focWallet,
+  shopEnabled,
+  isAdmin,
+}: HomeSectionProps) {
   return (
-    <div className="section-stack home-stack">
-      <div className="home-layout">
-        <HeroPanel account={account} gamePath={gamePath} gameStatus={gameStatus} launching={launching} onPlay={onPlay} onChooseFolder={onChooseFolder} onNavigate={onNavigate} />
-        <aside className="home-side" aria-label="Estado del reino y cuenta">
-          <div className="home-side-head">
-            <h2>Forge of Azeroth, de un vistazo</h2>
-            <span className="small-muted">{health?.realm ? `${health.realm} · ${GAME_LABEL}` : GAME_LABEL}</span>
-          </div>
-          <StatsGrid health={health} healthError={healthError} realm={realm} gamePath={gamePath} gameStatus={gameStatus} />
-          <AccountSummaryCard account={account} onNavigate={onNavigate} />
-        </aside>
+    <div className="section-stack home-page">
+      <HeroPanel
+        account={account}
+        health={health}
+        healthError={healthError}
+        realm={realm}
+        gamePath={gamePath}
+        gameStatus={gameStatus}
+        launching={launching}
+        onPlay={onPlay}
+        onChooseFolder={onChooseFolder}
+        onNavigate={onNavigate}
+      />
+      <div className="home-grid">
+        <HeroSpotlight
+          characters={characters}
+          loading={charactersLoading}
+          selectedCharacter={selectedCharacter}
+          portraitUrl={portraitUrl}
+          shopEnabled={shopEnabled}
+          onNavigate={onNavigate}
+        />
+        <AccountSummaryCard account={account} focWallet={focWallet} isAdmin={isAdmin} onNavigate={onNavigate} />
       </div>
-      <NextSteps account={account} gamePath={gamePath} gameStatus={gameStatus} onNavigate={onNavigate} />
+      <NextSteps account={account} gamePath={gamePath} gameStatus={gameStatus} onNavigate={onNavigate} onChooseFolder={onChooseFolder} />
     </div>
   );
 }

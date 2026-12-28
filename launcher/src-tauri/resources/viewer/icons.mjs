@@ -72,8 +72,14 @@ export async function createIconProvider(cacheDir) {
   let chainPromise = null;
   const archiveCache = new Map();
   async function getArchive(path) {
-    if (!archiveCache.has(path)) archiveCache.set(path, MpqArchive.open(path));
-    return archiveCache.get(path);
+    let promise = archiveCache.get(path);
+    if (!promise) {
+      promise = MpqArchive.open(path);
+      archiveCache.set(path, promise);
+      // Un fallo transitorio no debe envenenar la caché para siempre.
+      promise.catch(() => archiveCache.delete(path));
+    }
+    return promise;
   }
   async function readBlp(name) {
     const cached = join(cacheDir, 'interface', 'icons', `${name}.blp`);
@@ -104,21 +110,35 @@ export async function createIconProvider(cacheDir) {
     }
     return null;
   }
+  const inflightIcons = new Map();
+  const negativeIcons = new Set();
   async function iconPng(rawName) {
     const name = normalizeIconName(rawName);
     if (!name) return null;
     const pngPath = join(iconCache, `${name}.png`);
     if (existsSync(pngPath)) return fsp.readFile(pngPath);
-    const blp = await readBlp(name);
-    if (!blp) return null;
-    try {
-      const image = parseBlp(blp.buffer.slice(blp.byteOffset, blp.byteOffset + blp.byteLength));
-      const png = encodePng(image);
-      await fsp.writeFile(pngPath, png);
-      return png;
-    } catch {
-      return null;
-    }
+    if (negativeIcons.has(name)) return null;
+    if (inflightIcons.has(name)) return inflightIcons.get(name);
+    const work = (async () => {
+      const blp = await readBlp(name);
+      if (!blp) {
+        if (negativeIcons.size > 4000) negativeIcons.clear();
+        negativeIcons.add(name);
+        return null;
+      }
+      try {
+        const image = parseBlp(blp.buffer.slice(blp.byteOffset, blp.byteOffset + blp.byteLength));
+        const png = encodePng(image);
+        await fsp.writeFile(pngPath, png);
+        return png;
+      } catch {
+        if (negativeIcons.size > 4000) negativeIcons.clear();
+        negativeIcons.add(name);
+        return null;
+      }
+    })().finally(() => inflightIcons.delete(name));
+    inflightIcons.set(name, work);
+    return work;
   }
   let displayPromise = null;
   async function displayIcons() {

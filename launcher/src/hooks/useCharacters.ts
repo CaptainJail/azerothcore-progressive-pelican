@@ -33,7 +33,10 @@ export function useCharacters(apiUrl: string, token: string) {
     setCharacters(null);
     void reload();
     const timer = window.setInterval(() => { if (document.visibilityState === "visible") void reload(); }, 15000);
-    return () => window.clearInterval(timer);
+    return () => {
+      requestRef.current += 1;
+      window.clearInterval(timer);
+    };
   }, [reload]);
 
   return { characters, loading: loading && characters === null, error, reload };

@@ -12,6 +12,7 @@ use serde_json::Value;
 
 mod distribution;
 mod game_launch;
+mod shop_thumbs;
 mod viewer;
 
 #[derive(Serialize, Deserialize)]
@@ -144,6 +145,32 @@ async fn login_account(base_url: String, username: String, password: String) -> 
 }
 
 #[tauri::command]
+async fn logout_account(base_url: String, token: String) -> Result<Value, String> {
+    request(Method::POST, &base_url, "/api/v1/accounts/logout", Some(&token), None).await
+}
+
+#[tauri::command]
+async fn save_session_token(token: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || game_launch::save_session_token(&token))
+        .await
+        .map_err(|error| format!("No se pudo guardar la sesión: {error}"))?
+}
+
+#[tauri::command]
+async fn load_session_token() -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(game_launch::load_session_token)
+        .await
+        .map_err(|error| format!("No se pudo leer la sesión: {error}"))?
+}
+
+#[tauri::command]
+async fn clear_session_token() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(game_launch::clear_session_token)
+        .await
+        .map_err(|error| format!("No se pudo borrar la sesión: {error}"))?
+}
+
+#[tauri::command]
 async fn list_characters(base_url: String, token: String) -> Result<Vec<CharacterSummary>, String> {
     request(Method::GET, &base_url, "/api/v1/characters", Some(&token), None).await
 }
@@ -208,18 +235,31 @@ async fn game_status(game_path: String) -> game_launch::GameStatus {
 }
 
 #[tauri::command]
-fn game_default_path() -> Option<String> {
-    game_launch::default_game_path()
+async fn cancel_game_operation() -> Result<(), String> {
+    distribution::cancel_operation();
+    Ok(())
 }
 
 #[tauri::command]
-fn save_game_credentials(username: String, password: String) -> Result<(), String> {
-    game_launch::save_credentials(&username, &password)
+async fn game_default_path() -> Option<String> {
+    tauri::async_runtime::spawn_blocking(game_launch::default_game_path)
+        .await
+        .ok()
+        .flatten()
 }
 
 #[tauri::command]
-fn forget_game_credentials(username: String) -> Result<(), String> {
-    game_launch::forget_credentials(&username)
+async fn save_game_credentials(username: String, password: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || game_launch::save_credentials(&username, &password))
+        .await
+        .map_err(|error| format!("No se pudo guardar la contraseña: {error}"))?
+}
+
+#[tauri::command]
+async fn forget_game_credentials(username: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || game_launch::forget_credentials(&username))
+        .await
+        .map_err(|error| format!("No se pudo borrar la contraseña: {error}"))?
 }
 
 #[tauri::command]
@@ -234,13 +274,16 @@ async fn launch_game(
 fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .invoke_handler(tauri::generate_handler![
             api_health,
             register_account,
             login_account,
+            logout_account,
+            save_session_token,
+            load_session_token,
+            clear_session_token,
             list_characters,
             check_realm,
             game_latest,
@@ -248,6 +291,7 @@ fn main() {
             game_state,
             install_game,
             update_game,
+            cancel_game_operation,
             game_status,
             game_default_path,
             save_game_credentials,
@@ -255,7 +299,11 @@ fn main() {
             launch_game,
             viewer::viewer_status,
             viewer::viewer_prepare,
-            viewer::viewer_stop
+            viewer::viewer_stop,
+            shop_thumbs::shop_thumb_get,
+            shop_thumbs::shop_thumb_put,
+            shop_thumbs::shop_thumb_stats,
+            shop_thumbs::shop_thumb_clear
         ])
         .build(tauri::generate_context!())
         .expect("error al iniciar Forge of Azeroth");

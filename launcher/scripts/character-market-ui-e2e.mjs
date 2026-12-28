@@ -18,6 +18,7 @@ const nowIso = () => new Date().toISOString();
 let allowed = false;
 let operationsEnabled = true;
 let failNextBuyNetwork = false;
+let failPollsFor = 0;
 let nextId = 1;
 let posts = [];
 const orders = new Map();
@@ -55,6 +56,10 @@ const server = http.createServer(async (req, res) => {
   if (p === "/api/v1/character-market/listings" && req.method === "GET") return json(res, 200, { listings });
   const op = p.match(/^\/api\/v1\/character-market\/operations\/(\d+)$/);
   if (op && req.method === "GET") {
+    if (Number(op[1]) === 3 && failPollsFor > 0) {
+      failPollsFor -= 1;
+      return json(res, 503, { error: "Sondeo no disponible (simulación E2E)." });
+    }
     const order = orders.get(Number(op[1]));
     if (!order) return json(res, 404, { error: "Operación no encontrada." });
     if (order.status === "pending" || order.status === "processing") {
@@ -121,7 +126,7 @@ const waitDone = (id) => page.getByText(`Recibo #${id}`, { exact: false }).waitF
 try {
   await page.goto(base, { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "Tienda", exact: true }).click();
-  await page.getByRole("button", { name: "Tienda del reino", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Bazar del reino", exact: true }).waitFor();
   await page.getByRole("button", { name: "Personajes", exact: true }).click();
   await page.getByRole("heading", { name: "Casa de personajes" }).waitFor({ timeout: 10000 });
   await page.getByText("Mercado cerrado temporalmente", { exact: false }).waitFor();
@@ -131,9 +136,9 @@ try {
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "Tienda", exact: true }).click();
   await page.getByRole("button", { name: "Personajes", exact: true }).click();
-  assert.deepEqual((await page.locator(".shop-tabs button").allTextContents()).map((label) => label.trim()), ["Tienda del reino", "Casa de Subastas", "Personajes"]);
+  assert.deepEqual((await page.locator(".market-tabs button").allTextContents()).map((label) => label.trim()), ["Bazar del reino", "Casa de Subastas", "Personajes"]);
   await page.getByRole("heading", { name: "Casa de personajes" }).waitFor({ timeout: 10000 });
-  assert.match(await page.locator(".character-market-summary").innerText(), /490,00 FOC/);
+  assert.match(await page.locator(".cm-hall-facts").innerText(), /490,00 FOC/);
   await page.getByText("Debe salir de su gremio.", { exact: false }).waitFor();
   await pass("Tienda muestra las tres pestañas y, con cuenta autorizada, saldo disponible y bloqueos de elegibilidad");
 
@@ -150,7 +155,8 @@ try {
   await pass("publicar personaje exige precio, confirmación explícita y seguimiento hasta completar");
 
   failNextBuyNetwork = true;
-  await page.getByRole("button", { name: "Comprar personaje", exact: true }).click();
+  await page.locator(".cm-card", { hasText: "Campeón Ajeno" }).click();
+  await page.locator(".cm-detail-panel").getByRole("button", { name: "Comprar personaje", exact: true }).click();
   await page.getByLabel(/He comprobado el personaje/).check();
   await page.getByRole("button", { name: "Comprar por 250,00 FOC", exact: true }).click();
   await page.getByText("No se recibió un recibo", { exact: false }).waitFor({ timeout: 10000 });
@@ -160,6 +166,8 @@ try {
   assert.ok(await page.evaluate(() => Object.keys(localStorage).some((key) => key.startsWith("forja.characterMarket.pending."))));
   await page.getByRole("button", { name: "Reintentar", exact: true }).click();
   await waitDone(2);
+  // El recibo aparece al recibir la operación; espera al segundo sondeo que la da por completada.
+  for (let i = 0; i < 60 && (reads.get(2) || 0) < 2; i += 1) await new Promise((resolve) => setTimeout(resolve, 100));
   assert.equal(posts.at(-1).body.idempotencyKey, buyKey);
   assert.equal(posts.at(-1).body.expectedPriceCenti, 25000);
   assert.equal(orders.size, 2);
@@ -173,6 +181,21 @@ try {
   await page.getByText("Recibo #2", { exact: false }).waitFor({ timeout: 10000 });
   assert.equal(posts.length, beforeReload);
   await pass("recarga recupera el recibo terminal sin reenviar la compra");
+
+  // Sondeo con fallos: una nueva publicación encola la operación #3 y las consultas fallan 6 veces.
+  await page.getByRole("button", { name: "Vender personaje", exact: true }).click();
+  await page.getByLabel("Precio de venta en FOC").fill("50");
+  await page.getByLabel(/Entiendo que el personaje sale/).check();
+  const postsBeforeStall = posts.length;
+  failPollsFor = 6;
+  await page.getByRole("button", { name: "Publicar personaje", exact: true }).click();
+  await page.getByText("No la repitas; pulsa «Reintentar consulta»", { exact: false }).waitFor({ timeout: 60000 });
+  assert.equal(failPollsFor, 0, "el sondeo debe detenerse tras 6 fallos");
+  assert.equal(posts.length, postsBeforeStall + 1, "publicar una sola vez");
+  await page.getByRole("button", { name: "Reintentar consulta", exact: true }).click();
+  await page.getByText("Recibo #3", { exact: false }).waitFor({ timeout: 15000 });
+  assert.equal(posts.length, postsBeforeStall + 1, "reintentar la consulta no reenvía la publicación");
+  await pass("sondeo pausado tras 6 fallos: avisa, no reenvía y Reintentar consulta completa la publicación");
 
   operationsEnabled = false;
   await page.reload({ waitUntil: "domcontentloaded" });

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { AssetManager, type CharacterAppearance as CoreCharacterAppearance, type Viewer } from "@roboto_/wotlk-viewer-core";
+import type { AssetManager, Viewer } from "@roboto_/wotlk-viewer-core";
 import { Character, WowViewer } from "@roboto_/wotlk-viewer-react";
 import type { CharacterAppearance } from "../../types";
+import { showCharacterFeet, toViewerAppearance } from "../../utils/characterAppearance";
 
 interface PortraitRendererProps {
   assets: AssetManager;
@@ -45,18 +46,7 @@ export function PortraitRenderer({ assets, appearance, onDone, onError }: Portra
     };
   }, [loaded]);
 
-  const coreAppearance: CoreCharacterAppearance = {
-    race: appearance.race,
-    gender: appearance.gender as CoreCharacterAppearance["gender"],
-    classId: appearance.class,
-    skin: appearance.skin,
-    face: appearance.face,
-    hairStyle: appearance.hairStyle,
-    hairColor: appearance.hairColor,
-    facialStyle: appearance.facialStyle,
-    items: appearance.items.map((item) => ({ slot: item.slot as never, itemEntry: item.itemEntry })),
-    sheathed: true,
-  };
+  const coreAppearance = toViewerAppearance(appearance);
 
   return (
     <div className="portrait-render-host" aria-hidden="true">
@@ -65,7 +55,10 @@ export function PortraitRenderer({ assets, appearance, onDone, onError }: Portra
           assets={assets}
           appearance={coreAppearance}
           onLoadStart={() => setLoaded(false)}
-          onLoad={() => setLoaded(true)}
+          onLoad={(instance) => {
+            showCharacterFeet(instance);
+            setLoaded(true);
+          }}
           onError={(error) => errorRef.current(error)}
         />
       </WowViewer>

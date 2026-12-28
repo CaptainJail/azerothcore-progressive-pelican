@@ -58,25 +58,31 @@ export function PasswordCard({ apiUrl, token }: PasswordCardProps) {
   }
 
   return (
-    <Panel className="account-password-card">
-      <div className="panel-heading">
-        <div>
-          <p className="eyebrow">Seguridad</p>
-          <h3>Cambiar contraseña</h3>
+    <Panel className="account-vault account-password-card">
+      <div className="account-section-head">
+        <div className="account-section-title">
+          <span className="account-section-icon" aria-hidden="true"><KeyRound size={20} /></span>
+          <div>
+            <h3>Cambiar contraseña</h3>
+            <p>Se usa en el launcher y al entrar al juego. Al cambiarla se cierran las demás sesiones de la cuenta.</p>
+          </div>
         </div>
-        <span className="panel-icon"><KeyRound size={19} aria-hidden="true" /></span>
       </div>
       <form className="settings-form" onSubmit={handleSubmit} noValidate>
-        <FormField label="Contraseña actual" type="password" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} disabled={busy} />
-        <FormField label="Nueva contraseña" hint="8 a 16 caracteres" type="password" autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} disabled={busy} />
-        <FormField label="Repetir nueva contraseña" type="password" autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} disabled={busy} />
+        <div className="account-password-grid">
+          <div className="account-password-wide">
+            <FormField label="Contraseña actual" type="password" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} disabled={busy} />
+          </div>
+          <FormField label="Nueva contraseña" hint="8 a 16 caracteres" type="password" autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} disabled={busy} />
+          <FormField label="Repetir nueva contraseña" type="password" autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} disabled={busy} />
+        </div>
         {error && <div className="form-error" role="alert"><AlertTriangle size={17} aria-hidden="true" /><span>{error}</span></div>}
         {message && <div className="form-notice" role="status"><Check size={17} aria-hidden="true" /><span>{message}</span></div>}
         <div className="panel-actions">
           <Button type="submit" variant="primary" loading={busy} icon={<KeyRound size={16} aria-hidden="true" />}>Actualizar contraseña</Button>
+          <p className="form-hint">La contraseña actual no se muestra por seguridad.</p>
         </div>
       </form>
-      <p className="form-hint">La nueva contraseña se usa tanto en el launcher como al entrar al juego.</p>
       <ConfirmDialog
         open={confirmOpen}
         title="¿Cambiar tu contraseña?"

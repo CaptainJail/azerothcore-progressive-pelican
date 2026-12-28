@@ -1,0 +1,291 @@
+/* Sección Cuenta: casa del jugador, héroes, contraseña y acta de la cuenta. */
+
+.account-page { gap: 1rem; }
+
+/* Banner de la casa --------------------------------------------------------- */
+
+.account-banner {
+  position: relative;
+  display: grid;
+  gap: 0.9rem;
+  padding: 1.1rem 1.2rem 1rem;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--gold) 36%, var(--edge, var(--line-ice)));
+  border-radius: 12px;
+  background:
+    radial-gradient(110% 150% at 0% 0%, rgba(127, 184, 220, 0.12), transparent 55%),
+    radial-gradient(90% 130% at 100% 0%, rgba(201, 162, 94, 0.16), transparent 62%),
+    linear-gradient(180deg, color-mix(in srgb, var(--stone) 88%, var(--ink)), color-mix(in srgb, var(--ink) 95%, var(--stone)));
+  box-shadow: inset 0 0 0 1px rgba(201, 162, 94, 0.07), inset 0 1px rgba(255, 255, 255, 0.05), 0 14px 34px rgba(0, 0, 0, 0.3);
+}
+.account-banner::before,
+.account-banner::after { content: ""; position: absolute; width: 28px; height: 28px; border: 1px solid rgba(201, 162, 94, 0.45); pointer-events: none; }
+.account-banner::before { top: 8px; left: 8px; border-right: 0; border-bottom: 0; border-top-left-radius: 6px; }
+.account-banner::after { right: 8px; bottom: 8px; border-left: 0; border-top: 0; border-bottom-right-radius: 6px; }
+.account-banner > * { position: relative; z-index: 1; }
+
+.account-banner-main { display: flex; align-items: center; flex-wrap: wrap; gap: 0.85rem 1rem; }
+.account-crest {
+  flex: none;
+  width: 86px;
+  height: 86px;
+  padding: 5px;
+  border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent);
+  border-radius: 16px 16px 34px 34px;
+  background: linear-gradient(180deg, rgba(201, 162, 94, 0.16), rgba(4, 9, 16, 0.6));
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.08), 0 8px 18px rgba(0, 0, 0, 0.35);
+}
+.account-crest-inner {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border: 1px solid rgba(201, 162, 94, 0.35);
+  border-radius: 11px 11px 28px 28px;
+  background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--gold) 24%, #1d2f45), #070f19 76%);
+  color: var(--gold-bright);
+}
+.account-identity { flex: 1 1 260px; min-width: 0; }
+.account-house-name { margin: 0; color: var(--text); font-family: var(--font-display); font-size: clamp(1.7rem, 2.6vw, 2.15rem); font-weight: 400; line-height: 1.1; overflow-wrap: anywhere; }
+.account-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem 0.5rem; margin: 0.45rem 0 0; color: var(--muted); font-size: 0.78rem; line-height: 1.4; }
+.account-meta > span { display: inline-flex; align-items: center; gap: 0.32rem; min-width: 0; padding: 0.18rem 0.5rem; border: 1px solid color-mix(in srgb, var(--ice) 16%, var(--edge, var(--line-ice))); border-radius: 4px; background: rgba(4, 9, 16, 0.42); }
+.account-meta .account-role { border-color: color-mix(in srgb, var(--gold) 40%, transparent); background: var(--gold-wash); color: var(--gold-bright); font-weight: 600; }
+.account-meta .account-role.is-admin { border-color: var(--gold); color: var(--gold-bright); }
+.account-meta .account-meta-mail { overflow-wrap: anywhere; }
+
+.account-banner-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem 0.65rem; margin-left: auto; }
+.account-session { display: inline-flex; align-items: center; gap: 0.35rem; color: var(--muted); font-size: 0.76rem; white-space: nowrap; }
+.account-session svg { flex: none; color: var(--ice); }
+.account-session strong { color: var(--text); font-weight: 600; }
+.account-banner-actions .btn { min-height: 38px; }
+
+.account-banner-strip { padding-top: 0.8rem; border-top: 1px solid color-mix(in srgb, var(--gold) 18%, transparent); }
+.account-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(148px, 1fr)); gap: 0.55rem; }
+.account-summary > div {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid color-mix(in srgb, var(--gold) 16%, var(--edge, var(--line-ice)));
+  border-radius: 6px;
+  background: rgba(4, 9, 16, 0.42);
+}
+.account-summary > div > svg,
+.account-summary > div > .medieval-icon { flex: none; color: var(--gold); }
+.account-summary > div > span { display: grid; gap: 0.08rem; min-width: 0; }
+.account-summary > div > span > small { color: var(--muted); font-size: 0.64rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.account-summary > div > span > strong { color: var(--text); font-family: var(--font-display); font-size: 1.02rem; font-weight: 400; line-height: 1.2; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.account-summary .money-amount { flex: none; margin: 0; overflow-wrap: normal; font-family: var(--font-display); font-size: 1.02rem; font-weight: 400; }
+
+/* Cabeceras de sección ------------------------------------------------------- */
+
+.account-roster,
+.account-ledger,
+.account-vault { padding: 1rem 1.1rem; border-color: color-mix(in srgb, var(--gold) 22%, var(--edge, var(--line-ice))); }
+.account-section-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.6rem 0.75rem; margin-bottom: 0.85rem; }
+.account-section-title { display: flex; align-items: center; gap: 0.65rem; min-width: 0; }
+.account-section-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border: 1px solid color-mix(in srgb, var(--gold) 40%, var(--edge, var(--line-ice)));
+  border-radius: 8px;
+  background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--gold) 20%, #1d2f45), #070f19 76%);
+  color: var(--gold-bright);
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.08);
+}
+.account-section-title h3 { margin: 0; font-family: var(--font-display); font-size: 1.3rem; font-weight: 400; line-height: 1.15; }
+.account-section-title p { margin: 0.18rem 0 0; color: var(--muted); font-size: 0.78rem; line-height: 1.45; }
+.account-section-head .btn { flex: none; min-height: 36px; }
+
+/* Galería de héroes ---------------------------------------------------------- */
+
+.account-roster-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 0.75rem; }
+
+.account-hero-card {
+  --class-color: var(--gold-bright);
+  position: relative;
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.8rem 0.85rem 0.75rem;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--class-color) 28%, var(--edge, var(--line-ice)));
+  border-radius: 9px;
+  background:
+    radial-gradient(110% 90% at 0% 0%, color-mix(in srgb, var(--class-color) 12%, transparent), transparent 58%),
+    linear-gradient(180deg, color-mix(in srgb, var(--stone) 86%, var(--ink)), color-mix(in srgb, var(--ink) 94%, var(--stone)));
+  box-shadow: inset 0 0 0 1px rgba(201, 162, 94, 0.05), inset 0 1px rgba(255, 255, 255, 0.045), 0 5px 16px rgba(0, 0, 0, 0.22);
+  transition: transform 150ms var(--ease-out), border-color 150ms var(--ease-out), box-shadow 150ms var(--ease-out);
+}
+.account-hero-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--class-color) 56%, var(--edge, var(--line-ice)));
+  box-shadow: inset 0 0 0 1px rgba(201, 162, 94, 0.08), 0 10px 24px rgba(0, 0, 0, 0.3);
+}
+.account-hero-card.online { border-color: color-mix(in srgb, var(--success) 42%, var(--edge, var(--line-ice))); }
+
+.account-hero-head { display: flex; align-items: center; gap: 0.7rem; min-width: 0; }
+.account-hero-emblem {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 60px;
+  height: 60px;
+  margin-bottom: 0.6rem;
+  border: 1px solid color-mix(in srgb, var(--class-color) 55%, #0a111c);
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--class-color) 26%, #1d2f45), #070f19 76%);
+  color: var(--class-color);
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.09), 0 5px 12px rgba(0, 0, 0, 0.32);
+}
+.account-hero-emblem.has-portrait { background: radial-gradient(circle at 50% 36%, color-mix(in srgb, var(--class-color) 40%, #1d2f45), #070f19 80%); }
+.account-hero-emblem img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+  pointer-events: none;
+  user-select: none;
+  animation: account-portrait-in 180ms var(--ease-out);
+}
+@keyframes account-portrait-in { from { opacity: 0; } to { opacity: 1; } }
+.account-hero-level {
+  position: absolute;
+  left: 50%;
+  bottom: -9px;
+  transform: translateX(-50%);
+  padding: 0.06rem 0.34rem;
+  border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent);
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--gold-bright);
+  font-family: var(--font-display);
+  font-size: 0.66rem;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+.account-hero-copy { display: grid; flex: 1 1 auto; gap: 0.16rem; min-width: 0; }
+.account-hero-copy h4 { margin: 0; color: var(--class-color); font-family: var(--font-display); font-size: 1.2rem; font-weight: 400; line-height: 1.15; overflow-wrap: anywhere; }
+.account-hero-copy p { margin: 0; color: var(--muted); font-size: 0.76rem; line-height: 1.4; overflow-wrap: anywhere; }
+.account-faction {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 0.28rem;
+  padding: 0.1rem 0.4rem;
+  border: 1px solid color-mix(in srgb, var(--gold) 28%, var(--edge, var(--line-ice)));
+  border-radius: 3px;
+  background: rgba(4, 9, 16, 0.42);
+  color: var(--gold-bright);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.account-faction.faction-alliance { border-color: color-mix(in srgb, var(--ice) 42%, transparent); color: var(--ice-bright); }
+.account-faction.faction-horde { border-color: rgba(214, 92, 76, 0.5); color: #ffb7a3; }
+.account-hero-card .character-presence { flex: none; align-self: flex-start; margin-left: auto; }
+
+.account-hero-xp { display: grid; gap: 0.3rem; }
+.account-hero-xp-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; color: var(--muted); font-size: 0.7rem; }
+.account-hero-xp-head span:last-child { color: var(--gold-bright); font-weight: 700; font-variant-numeric: tabular-nums; }
+.account-hero-xp small { color: var(--muted-2); font-size: 0.68rem; font-variant-numeric: tabular-nums; }
+.account-xp-bar { height: 6px; overflow: hidden; border: 1px solid var(--edge, var(--line-ice)); border-radius: 999px; background: rgba(4, 8, 14, 0.72); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4); }
+.account-xp-bar > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--ice), var(--ice-bright)); transition: width 240ms var(--ease-out); }
+
+.account-hero-foot { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding-top: 0.55rem; border-top: 1px solid color-mix(in srgb, var(--gold) 14%, transparent); }
+.account-hero-foot .money-amount { flex: none; margin: 0; overflow-wrap: normal; font-size: 0.82rem; }
+.account-hero-id { color: var(--muted-2); font-size: 0.68rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.account-empty {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  padding: 1.9rem 1.25rem;
+  border: 1px dashed color-mix(in srgb, var(--gold) 30%, var(--edge, var(--line-ice)));
+  border-radius: 8px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--stone) 66%, var(--ink)), color-mix(in srgb, var(--ink) 94%, var(--stone)));
+  text-align: center;
+}
+.account-empty-crest { display: grid; place-items: center; width: 66px; height: 66px; border: 1px solid color-mix(in srgb, var(--gold) 42%, var(--edge, var(--line-ice))); border-radius: 50%; background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--gold) 20%, #1d2f45), #070f19 76%); color: var(--gold-bright); box-shadow: inset 0 1px rgba(255, 255, 255, 0.08), 0 6px 14px rgba(0, 0, 0, 0.3); }
+.account-empty h3 { margin: 0.2rem 0 0; font-family: var(--font-display); font-size: 1.25rem; font-weight: 400; }
+.account-empty p { margin: 0; max-width: 48ch; color: var(--muted); font-size: 0.84rem; line-height: 1.55; }
+
+/* Contraseña y acta ---------------------------------------------------------- */
+
+.account-lower { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr); gap: 1rem; align-items: start; }
+
+.account-vault { width: 100%; max-width: none; padding: 1rem 1.1rem; border-color: color-mix(in srgb, var(--gold) 24%, var(--edge, var(--line-ice))); }
+.account-vault .account-section-head { align-items: flex-start; }
+.account-vault .settings-form { display: grid; gap: 0.65rem; }
+.account-password-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.65rem; }
+.account-password-grid .account-password-wide { grid-column: 1 / -1; }
+.account-vault .panel-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 0.55rem 0.75rem; margin-top: 0.15rem; }
+.account-vault .panel-actions .form-hint { flex: 1 1 190px; margin: 0; }
+.account-vault .form-hint { color: var(--muted); font-size: 0.76rem; line-height: 1.45; }
+
+.account-ledger { padding: 1rem 1.1rem; border-color: color-mix(in srgb, var(--gold) 24%, var(--edge, var(--line-ice))); }
+.account-ledger-list { display: grid; margin: 0; }
+.account-ledger-list > div { display: flex; align-items: baseline; justify-content: space-between; gap: 0.9rem; padding: 0.48rem 0; border-bottom: 1px solid color-mix(in srgb, var(--gold) 12%, transparent); }
+.account-ledger-list > div:last-child { border-bottom: 0; }
+.account-ledger-list dt { margin: 0; color: var(--muted); font-size: 0.76rem; }
+.account-ledger-list dd { display: inline-flex; align-items: center; justify-content: flex-end; gap: 0.35rem; margin: 0; color: var(--text); font-size: 0.84rem; font-weight: 600; line-height: 1.4; text-align: right; overflow-wrap: anywhere; }
+.account-ledger-list dd .medieval-icon { flex: none; color: var(--gold); }
+
+/* Responsive ----------------------------------------------------------------- */
+
+@media (max-width: 1020px) {
+  .account-lower { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 760px) {
+  .account-banner { padding: 0.95rem 0.85rem 0.9rem; }
+  .account-crest { width: 68px; height: 68px; }
+  .account-banner-actions { width: 100%; margin-left: 0; justify-content: space-between; }
+  .account-banner-actions .btn { min-height: 40px; }
+  .account-roster-grid { grid-template-columns: minmax(0, 1fr); gap: 0.65rem; }
+  .account-password-grid { grid-template-columns: minmax(0, 1fr); }
+  .account-roster { padding: 0.9rem 0.85rem; }
+  .account-ledger { padding: 0.9rem 0.85rem; }
+  .account-vault { padding: 0.9rem 0.85rem; }
+  .account-section-head .btn { min-height: 42px; }
+  .account-vault .panel-actions .btn { width: 100%; }
+  .account-ledger-list > div { flex-direction: column; align-items: flex-start; gap: 0.15rem; }
+  .account-ledger-list dd { justify-content: flex-start; text-align: left; }
+}
+
+@media (max-width: 420px) {
+  .account-summary { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Estudio oculto de retratos -------------------------------------------------- */
+
+.account-portrait-studio { position: fixed; left: -10000px; top: 0; width: 320px; height: 320px; overflow: hidden; opacity: 0; pointer-events: none; }
+.account-portrait-studio > div { width: 320px !important; height: 320px !important; }
+.account-portrait-studio canvas { display: block; width: 320px !important; height: 320px !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .account-hero-card,
+  .account-xp-bar > span { transition: none !important; }
+  .account-hero-card:hover { transform: none; }
+  .account-hero-emblem img { animation: none; }
+}
+
+
+/* Arranque, hojas modales, póster de fondo y progreso de distribución --------- */
+
+.app-boot { display: grid; place-items: center; min-height: 100vh; color: var(--muted); font-size: 0.86rem; }
+.bg-video-poster { background: #050a12 url("/branding/hero-art.svg") center / cover no-repeat; }
+.sheet-backdrop { display: none; }
+.distribution-progress-wrap { display: grid; gap: 0.5rem; }
+.distribution-cancel { justify-self: start; min-height: 38px; }
+@media (max-width: 1120px) {
+  .sheet-backdrop { display: block; position: fixed; inset: 0; z-index: 55; background: rgba(3, 6, 11, 0.64); }
+}

@@ -7,3 +7,28 @@
   Pop $0
   Sleep 500
 !macroend
+
+; NSIS no borra archivos de instalaciones anteriores: elimina restos del visor
+; que ya no se incluyen (scripts viejos y paquetes fuera de @roboto_).
+!macro NSIS_HOOK_POSTINSTALL
+  DetailPrint "Limpiando restos del visor 3D de versiones anteriores..."
+  Delete "$INSTDIR\resources\viewer\extract.mjs"
+  Delete "$INSTDIR\resources\viewer\package-lock.json"
+  Push $0
+  Push $1
+  FindFirst $0 $1 "$INSTDIR\resources\viewer\node_modules\*.*"
+  loop:
+    StrCmp $1 "" done
+    StrCmp $1 "." next
+    StrCmp $1 ".." next
+    StrCmp $1 "@roboto_" next
+    RMDir /r "$INSTDIR\resources\viewer\node_modules\$1"
+    Delete "$INSTDIR\resources\viewer\node_modules\$1"
+  next:
+    FindNext $0 $1
+    Goto loop
+  done:
+    FindClose $0
+  Pop $1
+  Pop $0
+!macroend

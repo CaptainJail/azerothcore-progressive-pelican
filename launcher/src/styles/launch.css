@@ -70,41 +70,6 @@
     inset 0 1px rgba(255, 228, 184, 0.4);
 }
 
-.remember-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.55rem;
-  margin: 0.05rem 0;
-  color: var(--muted);
-  font-size: 0.82rem;
-  line-height: 1.35;
-  cursor: pointer;
-  user-select: none;
-}
-
-.remember-row input {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  margin: 0.14rem 0 0;
-  accent-color: var(--gold);
-  cursor: pointer;
-}
-
-.remember-row > span {
-  display: grid;
-  gap: 0.1rem;
-}
-
-.remember-row small {
-  color: var(--muted-2);
-  font-size: 0.75rem;
-}
-
-.remember-row:has(input:checked) {
-  color: var(--text);
-}
-
 @media (max-width: 900px) {
   .side-play-button {
     flex: none;

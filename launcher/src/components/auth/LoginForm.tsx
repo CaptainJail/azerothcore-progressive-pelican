@@ -14,7 +14,6 @@ interface LoginFormProps {
 export function LoginForm({ initialUsername = "", onLogin, onForgotPassword }: LoginFormProps) {
   const [username, setUsername] = useState(initialUsername);
   const [password, setPassword] = useState("");
-  const [remember, setRemember] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -38,7 +37,7 @@ export function LoginForm({ initialUsername = "", onLogin, onForgotPassword }: L
     if (nextErrors.password) { passwordRef.current?.focus(); return; }
     setSubmitting(true);
     try {
-      await onLogin(cleanUsername, password, remember);
+      await onLogin(cleanUsername, password, false);
     } catch (error) {
       setFormError(errorMessage(error));
     } finally {
@@ -66,7 +65,7 @@ export function LoginForm({ initialUsername = "", onLogin, onForgotPassword }: L
       />
       <FormField
         label="Contraseña"
-        hint="Solo se guarda si marcas Recordar"
+        hint="No se guarda en este equipo"
         name="password"
         type={showPassword ? "text" : "password"}
         autoComplete="current-password"
@@ -93,18 +92,6 @@ export function LoginForm({ initialUsername = "", onLogin, onForgotPassword }: L
           </button>
         }
       />
-      <label className="remember-row">
-        <input
-          type="checkbox"
-          checked={remember}
-          onChange={(event) => setRemember(event.target.checked)}
-          disabled={submitting}
-        />
-        <span>
-          Recordar contraseña en este PC
-          <small>Se guarda cifrada en el Administrador de credenciales de Windows.</small>
-        </span>
-      </label>
       {formError && (
         <div className="form-error" role="alert">
           <AlertTriangle size={17} aria-hidden="true" /> <span>{formError}</span>
@@ -116,7 +103,7 @@ export function LoginForm({ initialUsername = "", onLogin, onForgotPassword }: L
       {onForgotPassword && (
         <button type="button" className="auth-forgot" onClick={() => onForgotPassword(username.trim())}>¿Olvidaste tu contraseña?</button>
       )}
-      <p className="form-hint">Tu cuenta y tus personajes se consultan en el servidor. Sin «Recordar», la contraseña no se guarda en el launcher.</p>
+      <p className="form-hint">Tu cuenta y tus personajes se consultan en el servidor. La contraseña no se guarda en el launcher.</p>
     </form>
   );
 }

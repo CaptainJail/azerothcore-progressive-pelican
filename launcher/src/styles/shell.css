@@ -143,12 +143,6 @@
   text-transform: uppercase;
 }
 
-.sidebar-brand-realm {
-  color: var(--muted-2);
-  font-size: 0.75rem;
-  line-height: 1.3;
-}
-
 .side-nav {
   display: grid;
   gap: 0.3rem;
@@ -448,19 +442,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.6rem;
-}
-
-.section-heading-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 1rem;
-}
-
-.section-heading-row h2 {
-  margin-top: 0.12rem;
-  font-size: 1.5rem;
-  line-height: 1.15;
 }
 
 .section-heading-row .small-muted {

@@ -1,4 +1,5 @@
 use std::{
+    collections::HashMap,
     fs::{self, File},
     io::{Read, Write},
     net::{TcpListener, TcpStream},
@@ -16,9 +17,14 @@ use serde::Serialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Manager};
+#[cfg(target_os = "windows")]
+use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 
 const CACHE_VERSION: u64 = 2;
 static SERVER: OnceLock<Mutex<Option<Child>>> = OnceLock::new();
+#[cfg(target_os = "windows")]
+// Job Object con KILL_ON_JOB_CLOSE: si el launcher muere, Windows termina también el node.exe del visor.
+static JOB_OBJECT: OnceLock<Mutex<Option<OwnedHandle>>> = OnceLock::new();
 static PORT: AtomicU16 = AtomicU16::new(0);
 
 #[derive(Serialize)]
@@ -28,6 +34,8 @@ pub struct ViewerStatus {
     base_url: Option<String>,
     message: Option<String>,
     cache_dir: String,
+    fingerprint: Option<String>,
+    cache_version: u64,
 }
 
 fn strip_extended_prefix(path: PathBuf) -> PathBuf {
@@ -104,11 +112,15 @@ fn node_command(viewer_root: &Path) -> Command {
 
 fn status_from(cache: &Path, state: &str, message: Option<String>) -> ViewerStatus {
     let port = PORT.load(Ordering::SeqCst);
+    let fingerprint = read_marker(cache)
+        .and_then(|marker| marker.get("clientFingerprint").and_then(Value::as_str).map(str::to_string));
     ViewerStatus {
         state: state.to_string(),
         base_url: if state == "ready" && port != 0 { Some(format!("http://127.0.0.1:{port}")) } else { None },
         message,
         cache_dir: cache.to_string_lossy().to_string(),
+        fingerprint,
+        cache_version: CACHE_VERSION,
     }
 }
 
@@ -132,6 +144,44 @@ fn log_tail(path: &Path, max_chars: usize) -> String {
         .collect()
 }
 
+fn attach_child_to_job(child: &Child) {
+    #[cfg(target_os = "windows")]
+    {
+        use windows_sys::Win32::System::JobObjects::{
+            AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject,
+            JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+        };
+        let slot = JOB_OBJECT.get_or_init(|| Mutex::new(None));
+        let Ok(mut guard) = slot.lock() else { return; };
+        if guard.is_none() {
+            unsafe {
+                let handle = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+                if handle.is_null() { return; }
+                let owned = OwnedHandle::from_raw_handle(handle as _);
+                let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+                info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+                if SetInformationJobObject(
+                    handle,
+                    JobObjectExtendedLimitInformation,
+                    &info as *const _ as *const _,
+                    std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+                ) == 0
+                {
+                    return;
+                }
+                *guard = Some(owned);
+            }
+        }
+        if let Some(job) = guard.as_ref() {
+            unsafe {
+                AssignProcessToJobObject(job.as_raw_handle() as _, child.as_raw_handle() as _);
+            }
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = child;
+}
+
 fn start_server(app: &AppHandle, cache: &Path) -> Result<(), String> {
     if server_alive() {
         return Ok(());
@@ -147,42 +197,55 @@ fn start_server(app: &AppHandle, cache: &Path) -> Result<(), String> {
         }
         *guard = None;
     }
-    let port = (17893_u16..17920_u16)
-        .find(|port| TcpListener::bind(("127.0.0.1", *port)).is_ok())
-        .ok_or_else(|| "No hay ningún puerto local libre para el visor 3D.".to_string())?;
-    let log_path = cache.join("server.log");
-    let log = File::create(&log_path).map_err(|error| format!("No se pudo crear el log del visor: {error}"))?;
-    let log_err = log.try_clone().map_err(|error| error.to_string())?;
-    let mut child = node_command(&root)
-        .arg(root.join("server.mjs"))
-        .arg(cache)
-        .arg(port.to_string())
-        .stdin(Stdio::null())
-        .stdout(Stdio::from(log))
-        .stderr(Stdio::from(log_err))
-        .spawn()
-        .map_err(|error| format!("No se pudo iniciar Node.js para la vista 3D: {error}"))?;
-    let started = Instant::now();
-    let mut ready = false;
-    while started.elapsed() < Duration::from_secs(8) {
-        if TcpStream::connect_timeout(&std::net::SocketAddr::from(([127, 0, 0, 1], port)), Duration::from_millis(250)).is_ok() {
-            ready = true;
-            break;
-        }
-        if child.try_wait().ok().flatten().is_some() {
-            break;
-        }
-        thread::sleep(Duration::from_millis(150));
+    let candidates: Vec<u16> = (17893_u16..17920_u16)
+        .filter(|port| TcpListener::bind(("127.0.0.1", *port)).is_ok())
+        .take(3)
+        .collect();
+    if candidates.is_empty() {
+        return Err("No hay ningún puerto local libre para el visor 3D.".to_string());
     }
-    if !ready {
+    let log_path = cache.join("server.log");
+    let mut last_error = "El servidor local del visor 3D no respondió.".to_string();
+    for port in candidates {
+        let log = File::create(&log_path).map_err(|error| format!("No se pudo crear el log del visor: {error}"))?;
+        let log_err = log.try_clone().map_err(|error| error.to_string())?;
+        let mut child = node_command(&root)
+            .arg(root.join("server.mjs"))
+            .arg(cache)
+            .arg(port.to_string())
+            .stdin(Stdio::null())
+            .stdout(Stdio::from(log))
+            .stderr(Stdio::from(log_err))
+            .spawn()
+            .map_err(|error| format!("No se pudo iniciar Node.js para la vista 3D: {error}"))?;
+        let started = Instant::now();
+        let marker = format!("FORJA_VIEWER_SERVER_READY http://127.0.0.1:{port}");
+        let mut ready = false;
+        while started.elapsed() < Duration::from_secs(8) {
+            if child.try_wait().ok().flatten().is_some() {
+                break;
+            }
+            // Solo se acepta el puerto cuando nuestro servidor escribe su marcador tras escuchar:
+            // si otro proceso ocupa el puerto, el hijo sale y se prueba el siguiente candidato.
+            let announced = fs::read_to_string(&log_path).map(|text| text.contains(&marker)).unwrap_or(false);
+            if announced && TcpStream::connect_timeout(&std::net::SocketAddr::from(([127, 0, 0, 1], port)), Duration::from_millis(250)).is_ok() {
+                ready = true;
+                break;
+            }
+            thread::sleep(Duration::from_millis(120));
+        }
+        if ready {
+            attach_child_to_job(&child);
+            PORT.store(port, Ordering::SeqCst);
+            *guard = Some(child);
+            let _ = fs::remove_file(cache.join(".forja-error"));
+            return Ok(());
+        }
         let _ = child.kill();
         let _ = child.wait();
-        let tail = log_tail(&log_path, 900);
-        return Err(format!("El servidor local del visor 3D no respondió. {}", tail));
+        last_error = format!("El servidor local del visor 3D no respondió en el puerto {port}. {}", log_tail(&log_path, 900));
     }
-    PORT.store(port, Ordering::SeqCst);
-    *guard = Some(child);
-    Ok(())
+    Err(last_error)
 }
 
 fn collect_client_files(root: &Path, current: &Path, files: &mut Vec<(String, u64)>) -> std::io::Result<()> {
@@ -203,6 +266,28 @@ fn collect_client_files(root: &Path, current: &Path, files: &mut Vec<(String, u6
 
 /// Huella ligera del cliente (wow.exe + nombres/tamaños de Data) para reutilizar la caché al cambiar de carpeta.
 fn client_fingerprint(client: &Path) -> Option<String> {
+    // Recorrer Data/ entero es costoso: se cachea 5 minutos por carpeta de cliente.
+    let key = client.to_string_lossy().to_string();
+    if let Ok(cache) = fingerprint_cache().lock() {
+        if let Some((at, value)) = cache.get(&key) {
+            if at.elapsed() < Duration::from_secs(300) {
+                return value.clone();
+            }
+        }
+    }
+    let value = compute_client_fingerprint(client);
+    if let Ok(mut cache) = fingerprint_cache().lock() {
+        cache.insert(key, (Instant::now(), value.clone()));
+    }
+    value
+}
+
+fn fingerprint_cache() -> &'static Mutex<HashMap<String, (Instant, Option<String>)>> {
+    static CACHE: OnceLock<Mutex<HashMap<String, (Instant, Option<String>)>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn compute_client_fingerprint(client: &Path) -> Option<String> {
     let wow = fs::metadata(client.join("wow.exe")).ok()?;
     if !wow.is_file() { return None; }
     let mut files = vec![("wow.exe".to_string(), wow.len())];
@@ -282,27 +367,37 @@ fn status_after_ready(app: &AppHandle, cache: &Path, game_path: &str) -> ViewerS
 
 fn status_impl(app: &AppHandle, game_path: &str) -> ViewerStatus {
     let Ok(cache) = cache_dir() else {
-        return ViewerStatus { state: "error".to_string(), base_url: None, message: Some("No se pudo preparar la carpeta de caché del visor.".to_string()), cache_dir: String::new() };
+        return ViewerStatus { state: "error".to_string(), base_url: None, message: Some("No se pudo preparar la carpeta de caché del visor.".to_string()), cache_dir: String::new(), fingerprint: None, cache_version: CACHE_VERSION };
     };
     if server_alive() {
         return status_from(&cache, "ready", None);
     }
-    if let Some(error) = read_error(&cache) {
-        return status_from(&cache, "error", Some(error));
-    }
+    // La caché preparada manda sobre un .forja-error antiguo de un intento anterior.
     if marker_path(&cache).is_file() {
         return status_after_ready(app, &cache, game_path);
+    }
+    if let Some(error) = read_error(&cache) {
+        return status_from(&cache, "error", Some(error));
     }
     status_from(&cache, "missing", Some("La vista previa 3D se prepara la primera vez que abres un artículo con modelo.".to_string()))
 }
 
 #[tauri::command]
 pub async fn viewer_status(app: AppHandle, game_path: String) -> Result<ViewerStatus, String> {
-    Ok(status_impl(&app, &game_path))
+    // El estado recorre disco y puede arrancar el servidor: nunca en el hilo de interfaz.
+    tauri::async_runtime::spawn_blocking(move || status_impl(&app, &game_path))
+        .await
+        .map_err(|error| format!("No se pudo consultar el visor 3D: {error}"))
 }
 
 #[tauri::command]
 pub async fn viewer_prepare(app: AppHandle, game_path: String) -> Result<ViewerStatus, String> {
+    tauri::async_runtime::spawn_blocking(move || prepare_impl(&app, &game_path))
+        .await
+        .map_err(|error| format!("No se pudo preparar el visor 3D: {error}"))?
+}
+
+fn prepare_impl(app: &AppHandle, game_path: &str) -> Result<ViewerStatus, String> {
     let game = PathBuf::from(game_path.trim());
     if !game.join("wow.exe").is_file() || !game.join("Data").is_dir() {
         return Ok(ViewerStatus {
@@ -310,6 +405,8 @@ pub async fn viewer_prepare(app: AppHandle, game_path: String) -> Result<ViewerS
             base_url: None,
             message: Some("La carpeta del juego no contiene un cliente válido con wow.exe y Data/.".to_string()),
             cache_dir: cache_dir().map(|path| path.to_string_lossy().to_string()).unwrap_or_default(),
+            fingerprint: None,
+            cache_version: CACHE_VERSION,
         });
     }
     let cache = cache_dir()?;
@@ -317,8 +414,8 @@ pub async fn viewer_prepare(app: AppHandle, game_path: String) -> Result<ViewerS
         return Ok(status_from(&cache, "ready", None));
     }
     if let Some(marker) = read_marker(&cache) {
-        if marker_matches_client(&marker, &game_path) {
-            return Ok(status_after_ready(&app, &cache, &game_path));
+        if marker_matches_client(&marker, game_path) {
+            return Ok(status_after_ready(app, &cache, game_path));
         }
     }
     let _ = fs::remove_file(cache.join(".forja-error"));
@@ -342,8 +439,10 @@ pub async fn viewer_prepare(app: AppHandle, game_path: String) -> Result<ViewerS
         .map_err(|error| format!("No se pudo escribir el marcador del visor: {error}"))?;
     let cleanup_cache = cache.clone();
     thread::spawn(move || cleanup_legacy_cache(&cleanup_cache));
-    if let Err(error) = start_server(&app, &cache) {
+    if let Err(error) = start_server(app, &cache) {
         write_error(&cache, error.clone());
+        // Sin marcador, el siguiente estado vuelve a intentar la preparación en lugar de fallar siempre.
+        let _ = fs::remove_file(marker_path(&cache));
         return Ok(status_from(&cache, "error", Some(error)));
     }
     Ok(status_from(&cache, "ready", None))
@@ -358,6 +457,15 @@ pub fn shutdown() {
             }
             *guard = None;
         }
+    }
+    #[cfg(target_os = "windows")]
+    if let Some(job) = JOB_OBJECT.get() {
+        if let Ok(mut guard) = job.lock() {
+            guard.take();
+        }
+    }
+    if let Ok(cache) = cache_dir() {
+        let _ = fs::remove_file(cache.join(".forja-error"));
     }
     PORT.store(0, Ordering::SeqCst);
 }

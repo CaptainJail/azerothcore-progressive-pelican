@@ -14,6 +14,7 @@ import type {
   AuthSession,
   CharacterSummary,
   CharacterAppearance,
+  CharacterMarketAppearance,
   CharacterMarketListing,
   CharacterMarketOperation,
   CharacterMarketSeller,
@@ -41,6 +42,7 @@ import type {
   SyncReport,
   ViewerStatus,
 } from "./types";
+import { normalizeCharacterAppearance, normalizeMarketAppearance } from "./utils/characterAppearance";
 
 const env = import.meta.env;
 export const DEFAULT_API_BASE_URL = (env.VITE_API_BASE_URL || "https://coolify.weepluz.online/launcher-api").replace(/\/+$/, "");
@@ -104,6 +106,11 @@ async function browserRequest<T>(baseUrl: string, path: string, init?: RequestIn
   const timeout = window.setTimeout(() => controller.abort(), 25000);
   try {
     const response = await fetch(`${baseUrl}${path}`, { ...init, signal: controller.signal });
+    if (response.status === 401) {
+      // Solo las peticiones autenticadas disparan el cierre de sesión global.
+      const headers = new Headers(init?.headers);
+      if (headers.has("Authorization")) window.dispatchEvent(new Event("forja:unauthorized"));
+    }
     return await parseResponse<T>(response);
   } catch (error) {
     if (error instanceof LauncherApiError) throw error;
@@ -171,6 +178,7 @@ export async function loginAccount(baseUrl: string, username: string, password: 
 }
 
 export async function logoutAccount(baseUrl: string, token: string): Promise<{ ok: boolean }> {
+  if (isTauri()) return tauriCall<{ ok: boolean }>("logout_account", { baseUrl, token });
   return browserRequest<{ ok: boolean }>(baseUrl, "/api/v1/accounts/logout", {
     method: "POST",
     headers: authHeaders(token),
@@ -207,9 +215,10 @@ export async function getFriends(baseUrl: string, token: string, characterGuid: 
 }
 
 export async function getCharacterAppearance(baseUrl: string, token: string, characterGuid: number): Promise<CharacterAppearance> {
-  return browserRequest<CharacterAppearance>(baseUrl, `/api/v1/characters/${characterGuid}/appearance`, {
+  const raw = await browserRequest<Partial<CharacterAppearance>>(baseUrl, `/api/v1/characters/${characterGuid}/appearance`, {
     headers: authHeaders(token),
   });
+  return normalizeCharacterAppearance(raw);
 }
 
 export async function getEconomyOverview(baseUrl: string, token: string): Promise<EconomyOverview> {
@@ -479,18 +488,97 @@ export async function chooseGameDirectory(): Promise<string | null> {
   }
 }
 
-export function readStoredSession(): AuthSession | null {
+/** Cancela la instalación/actualización en curso (el comando nativo comprueba la bandera en cada paso). */
+export async function cancelGameOperation(): Promise<void> {
+  if (!isTauri()) return;
+  await tauriCall<unknown>("cancel_game_operation", {});
+}
+
+// La sesión se guarda con el token fuera de localStorage cuando existe almacén seguro (keyring de Windows).
+// En navegador (desarrollo) se mantiene el formato anterior para no romper el flujo local.
+
+export async function loadStoredSession(): Promise<AuthSession | null> {
+  let parsed: AuthSession | null = null;
   try {
     const raw = localStorage.getItem(SESSION_STORAGE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as AuthSession;
-    if (!parsed.token || !parsed.account || parsed.expiresAt * 1000 < Date.now()) {
-      localStorage.removeItem(SESSION_STORAGE_KEY);
+    parsed = JSON.parse(raw) as AuthSession;
+  } catch {
+    return null;
+  }
+  if (!parsed || !parsed.account || typeof parsed.expiresAt !== "number" || parsed.expiresAt * 1000 < Date.now()) {
+    await clearStoredSession();
+    return null;
+  }
+  if (!isTauri()) {
+    if (!parsed.token) {
+      await clearStoredSession();
       return null;
     }
     return parsed;
+  }
+  let token: string | null = null;
+  try {
+    token = await invoke<string | null>("load_session_token");
   } catch {
+    token = null;
+  }
+  if (!token && parsed.token) {
+    // Migración desde la sesión antigua que guardaba el token en localStorage.
+    token = parsed.token;
+    try {
+      await invoke("save_session_token", { token });
+    } catch {
+      return parsed;
+    }
+  }
+  if (!token) {
+    await clearStoredSession();
     return null;
+  }
+  if (parsed.token) {
+    try {
+      localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ ...parsed, token: "" }));
+    } catch {
+      // Sin localStorage: la sesión sigue viva en memoria.
+    }
+  }
+  return { ...parsed, token };
+}
+
+export async function storeSession(session: AuthSession): Promise<void> {
+  if (!isTauri()) {
+    try {
+      localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+    } catch {
+      // Cuota llena: la sesión sigue en memoria.
+    }
+    return;
+  }
+  try {
+    await invoke("save_session_token", { token: session.token });
+    localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ ...session, token: "" }));
+  } catch {
+    // Si el almacén seguro falla, conserva el comportamiento anterior para no bloquear el acceso.
+    try {
+      localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+    } catch {
+      // Sin localStorage.
+    }
+  }
+}
+
+export async function clearStoredSession(): Promise<void> {
+  try {
+    localStorage.removeItem(SESSION_STORAGE_KEY);
+  } catch {
+    // Sin localStorage.
+  }
+  if (!isTauri()) return;
+  try {
+    await invoke("clear_session_token");
+  } catch {
+    // Sin almacén seguro.
   }
 }
 
@@ -543,6 +631,14 @@ export async function getCharacterMarketSellers(baseUrl: string, token: string):
 
 export async function getCharacterMarketListings(baseUrl: string, token: string): Promise<CharacterMarketListing[]> {
   return browserRequest<{ listings: CharacterMarketListing[] }>(baseUrl, "/api/v1/character-market/listings", { headers: authHeaders(token) }).then((result) => result.listings ?? []);
+}
+
+/** Apariencia y equipo puesto de una publicación activa (propia o de otro jugador). */
+export async function getCharacterMarketAppearance(baseUrl: string, token: string, listingId: number): Promise<CharacterMarketAppearance> {
+  const raw = await browserRequest<Partial<CharacterMarketAppearance>>(baseUrl, `/api/v1/character-market/listings/${listingId}/appearance`, {
+    headers: authHeaders(token),
+  });
+  return normalizeMarketAppearance(raw);
 }
 
 export async function createCharacterMarketListing(baseUrl: string, token: string, characterGuid: number, priceFocCenti: number, idempotencyKey: string): Promise<CharacterMarketOperation> {

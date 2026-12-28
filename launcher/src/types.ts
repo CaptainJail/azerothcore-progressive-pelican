@@ -166,6 +166,8 @@ export interface AuctionHouseItem {
   name: string;
   quality: number;
   itemLevel: number;
+  displayId?: number | null;
+  iconName?: string | null;
   buyoutPrice: number;
   startBid: number;
   currentBid: number;
@@ -218,6 +220,7 @@ export interface CharacterMarketSeller {
   level: number;
   race: number;
   class: number;
+  gender?: number | null;
   money: number;
   eligible: boolean;
   blocker: string | null;
@@ -228,12 +231,39 @@ export interface CharacterMarketListing {
   characterGuid: number;
   characterName: string;
   characterLevel: number;
+  race?: number | null;
+  class?: number | null;
+  gender?: number | null;
   priceFocCenti: number;
   commissionBps: number;
   feeFocCenti: number;
   sellerNetFocCenti: number;
   mine: boolean;
   createdAt: string | null;
+}
+
+export interface CharacterMarketAppearanceItem {
+  slot: number;
+  itemEntry: number;
+  name: string;
+  quality: number;
+  itemLevel: number;
+  displayId?: number | null;
+  iconName?: string | null;
+}
+
+export interface CharacterMarketAppearance {
+  guid: number;
+  race: number;
+  gender: number;
+  class: number;
+  skin: number;
+  face: number;
+  hairStyle: number;
+  hairColor: number;
+  facialStyle: number;
+  items: CharacterMarketAppearanceItem[];
+  portraitHash: string;
 }
 
 export interface CharacterMarketOperation {
@@ -288,6 +318,8 @@ export interface ShopItem {
   description: string | null;
   category: string;
   icon: string;
+  displayId?: number | null;
+  iconName?: string | null;
   previewDisplayId: number | null;
   priceCopper: number;
   allowGold: boolean;
@@ -364,6 +396,8 @@ export interface ViewerStatus {
   baseUrl: string | null;
   message: string | null;
   cacheDir: string | null;
+  fingerprint?: string | null;
+  cacheVersion?: number;
 }
 
 export interface ShopOrder {
