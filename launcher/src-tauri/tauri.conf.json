@@ -38,6 +38,11 @@
     ],
     "shortDescription": "Launcher de Forge of Azeroth",
     "longDescription": "Launcher de Forge of Azeroth: cuenta del servidor, parches y tienda.",
+    "windows": {
+      "nsis": {
+        "installerHooks": "installer-hooks.nsh"
+      }
+    },
     "resources": [
       "resources/viewer/**/*"
     ],
