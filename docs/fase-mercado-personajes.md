@@ -137,21 +137,68 @@ real y API simulada: seis PASS.
 
 ## Estado de publicación y límites
 
-- Código backend y migración versionados en `a3068ee`. La imagen de API y la
-  imagen mundial se compilan desde ese commit; el resultado debe consultarse
-  en Actions antes de desplegar.
-- La interfaz está en el árbol de trabajo y se publica como release de launcher
-  separado. El movimiento de la subasta a Tienda que ya estaba sin versionar
-  **no forma parte del commit del mercado**.
-- La migración `014_character_market.sql` no se ha aplicado a producción.
-- El mercado no se ha habilitado para ninguna cuenta real.
-- Pendiente antes de abrir: instalar la imagen nueva solo en staging con el
-  mundo real, recorrer publicar/cancelar/comprar desde el launcher contra ese
-  mundo y probar `SIGKILL` antes/después del COMMIT. La prueba SQL valida la
-  atomicidad de MySQL, no sustituye la prueba del trabajador C++.
-- No se ha probado con el cliente WoW conectado una venta real. El núcleo y el
-  PROCEDURE bloquean personajes en línea; esa condición debe confirmarse en la
-  prueba de staging con el mundo compilado.
+### Artefactos publicados
+
+- Backend y migración: commit `a3068ee`. Workflow API `52228121057` exitoso;
+  imagen `ghcr.io/captainjail/forja-launcher-api@sha256:9152b3b6c0ad217fdc5e5014db71cb99436a12233919f9eb24b4163ea6b18d44`.
+  Sustituye en producción al contenedor anterior, que quedó detenido como
+  `forja-launcher-api-before-character-market`. Se conservaron entorno, bind
+  de datos, usuario, red, labels de Traefik y reinicio.
+- Launcher: release firmado **v0.8.23**, commit `aef9874`, workflow
+  `52228463957`. Instalador de 67.204.094 bytes SHA-256
+  `218b1e39e503f91f7ec16e5105f88dcee54bbd328aa137c8ebaec88f98d5a629`;
+  `.sig` de 452 bytes y `latest.json` anunciando `0.8.23`. La UI solo aparece
+  si la API autoriza la cuenta.
+- Mundo: commit `e1ed314`, workflow `52240481349` exitoso con los módulos extra
+  equivalentes a producción. Imagen
+  `ghcr.io/captainjail/azerothcore-progressive-pelican@sha256:ab2ea0dfde80c0770d48d17c678384993c63eb25148df9dbaf4b24a088de679a`.
+  El primer build completo `52229388272` y el build aislado sin extras
+  `52228130915` también compilaron el nuevo `.cpp`. El primer build contiene
+  toda la lógica; el segundo solo corrigió la categoría del logger a
+  `module.forja.character.market` para que los latidos quedaran en el log.
+
+El movimiento de la subasta a Tienda que ya estaba sin versionar
+**no forma parte de ninguno de estos commits ni releases**; sigue únicamente
+en el árbol local.
+
+### Producción: instalado, pero deliberadamente cerrado
+
+- Respaldo íntegro previo de `acore_characters` en
+  `/var/lib/forja-market-prod-ece2425/backups/acore_characters_before_character_market_20261228_0512.sql.gz`;
+  `mysqldump --single-transaction --routines --triggers --events --hex-blob`,
+  gzip íntegro comprobado, código de salida 0, RC 0.
+- `014_character_market.sql` aplicada con código 0. Seis tablas nuevas y
+  `forja_character_market_execute` creados. No se alteró ninguna tabla
+  existente. Estado verificado: `enabled=0`, comisión 0, allowlist 0, órdenes
+  0, publicaciones 0, ventas 0.
+- Mundo final en ejecución como `178be747-d58c-4e2e-bcb8-a3e88ae4e629`,
+  imagen `ab2ea0df…`, sin reinicios. Arrancó en **2 min 31 s**. Log:
+  «Mercado de personajes cargado. Solo ejecuta ordenes encoladas; no se
+  habilita por si solo» y latidos propios del nuevo trabajador.
+- API nueva en ejecución, sin reinicios; `/api/v1/health` responde `ok=true`,
+  `version=0.8.2`. La ruta nueva sin sesión responde 401 JSON (existe); puerto
+  de juego 3724 abierto.
+- El contenedor mundial anterior se conservó detenido como
+  `forja-world-before-character-market`. La imagen intermedia del primer build
+  quedó como `forja-world-character-market-prelog`.
+- Se comprobó que el trabajador reclama y procesa de verdad una orden: se
+  insertó un recibo sintético inválido de cancelación, pasó de `pending` a
+  `failed/REJECTED`, intento 1, con el mensaje esperado de publicación
+  inexistente. No tocó personajes ni FOC; el recibo diagnóstico se eliminó y
+  se confirmaron de nuevo cero órdenes y cero publicaciones.
+
+### Pendiente antes de habilitar dinero real
+
+- El mercado **no está abierto**: `enabled=0` y allowlist vacía; la release
+  muestra la sección únicamente a cuentas que la API marque puede operar.
+- Falta una prueba integral aislada con mundo + API + launcher usando cuentas
+  sintéticas, recorriendo publicar/cancelar/comprar con el cliente conectado y
+  desconectado, y `SIGKILL` antes/después del COMMIT. La prueba SQL valida la
+  atomicidad de MySQL y el diagnóstico valida el consumo de cola, pero no
+  sustituyen esa prueba completa.
+- No se ha probado una venta real con el cliente WoW ni se ha habilitado
+  ninguna cuenta real. El bloqueo de conexión y las precondiciones del núcleo
+  deben confirmarse en staging antes de insertar la primera cuenta de prueba.
 
 ## Despliegue y recuperación operativa
 
