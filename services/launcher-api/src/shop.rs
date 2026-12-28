@@ -140,6 +140,8 @@ pub struct ShopItemView {
     pub category: String,
     pub icon: String,
     pub preview_display_id: Option<u32>,
+    pub display_id: Option<u32>,
+    pub icon_name: Option<String>,
     pub price_copper: u64,
     pub allow_gold: bool,
     pub allow_foc: bool,
@@ -635,6 +637,8 @@ pub(crate) fn view_for(
         category: row.category.clone(),
         icon: row.icon.clone(),
         preview_display_id: row.preview_display_id,
+        display_id: None,
+        icon_name: None,
         price_copper: row.price_copper,
         allow_gold: row.allow_gold != 0,
         allow_foc: row.allow_foc != 0,
@@ -658,6 +662,21 @@ pub(crate) async fn catalog(
 ) -> Result<Json<CatalogResponse>, ApiError> {
     let (_, account) = super::session_account(&state, &headers).await?;
     let rows = load_catalog_rows(&state, false).await?;
+    let item_entries: Vec<u32> = rows
+        .iter()
+        .filter(|row| row.kind == "item_mail")
+        .map(|row| row.ref_id)
+        .collect();
+    let item_templates = super::inventory::templates(&state, &item_entries).await?;
+    let mut mount_displays: Vec<u32> = rows
+        .iter()
+        .filter(|row| row.kind == "mount")
+        .filter_map(|row| row.preview_display_id.filter(|id| *id > 0))
+        .collect();
+    mount_displays.sort_unstable();
+    mount_displays.dedup();
+    let mount_icons =
+        super::inventory::display_icon_names(&state, &mount_displays).await?;
     let settings = load_settings(&state).await?;
     let pool = characters_pool(&state)?;
     let economy = super::economy::load_settings(pool).await?;
@@ -694,13 +713,30 @@ pub(crate) async fn catalog(
             available = false;
             reason = Some("La tienda está temporalmente en mantenimiento.".to_string());
         }
-        items.push(view_for(
+        let (display_id, icon_name) = match row.kind.as_str() {
+            "item_mail" => match item_templates.get(&row.ref_id) {
+                Some(template) if template.display_id > 0 => {
+                    (Some(template.display_id), template.icon_name.clone())
+                }
+                _ => (None, None),
+            },
+            "mount" => {
+                let display_id = row.preview_display_id.filter(|id| *id > 0);
+                let icon_name = display_id.and_then(|id| mount_icons.get(&id).cloned());
+                (display_id, icon_name)
+            }
+            _ => (None, None),
+        };
+        let mut item = view_for(
             row,
             owned,
             available,
             reason,
             economy.buy_rate_copper,
-        ));
+        );
+        item.display_id = display_id;
+        item.icon_name = icon_name;
+        items.push(item);
     }
     let mut categories: Vec<String> = items.iter().map(|item| item.category.clone()).collect();
     categories.sort();
@@ -1015,4 +1051,55 @@ pub(crate) async fn admin_orders(state: &AppState) -> Result<Vec<OrderView>, Api
     .fetch_all(pool)
     .await
     .map_err(|error| ApiError::internal(format!("No se pudieron consultar los pedidos: {error}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn catalog_row(kind: &str, icon: &str) -> CatalogRow {
+        CatalogRow {
+            sku: format!("{kind}_test"),
+            kind: kind.to_string(),
+            name: "Artículo de prueba".to_string(),
+            description: None,
+            category: "Pruebas".to_string(),
+            icon: icon.to_string(),
+            preview_entry: None,
+            preview_display_id: (kind == "mount").then_some(2404),
+            price_copper: 1234,
+            allow_gold: 1,
+            allow_foc: 0,
+            ref_id: 458,
+            quantity: 1,
+            requirements: None,
+            enabled: 1,
+            sort_order: 0,
+        }
+    }
+
+    #[test]
+    fn shop_item_keeps_legacy_icon_and_exposes_optional_visual_fields() {
+        let row = catalog_row("mount", "mount");
+        let mut item = view_for(&row, false, true, None, 100);
+        item.display_id = Some(2404);
+        item.icon_name = Some("ability_mount_charger".to_string());
+        let value = serde_json::to_value(item).unwrap();
+        assert_eq!(value["displayId"], 2404);
+        assert_eq!(value["iconName"], "ability_mount_charger");
+        assert_eq!(value["icon"], "mount");
+        assert_eq!(value["previewDisplayId"], 2404);
+        assert_eq!(value["sku"], "mount_test");
+        assert_eq!(value["available"], true);
+    }
+
+    #[test]
+    fn shop_item_serializes_missing_visual_data_as_null() {
+        let item = view_for(&catalog_row("item_mail", "item"), false, false, None, 100);
+        let value = serde_json::to_value(item).unwrap();
+        assert_eq!(value.get("displayId"), Some(&serde_json::Value::Null));
+        assert_eq!(value.get("iconName"), Some(&serde_json::Value::Null));
+        assert_eq!(value["icon"], "item");
+        assert_eq!(value["previewDisplayId"], serde_json::Value::Null);
+    }
 }

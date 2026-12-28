@@ -17,6 +17,24 @@ Servicio Rust/Axum que permite registrar y autenticar cuentas de AzerothCore des
 | PUT | `/api/v1/admin/files/<sha256>` | Sube un archivo (solo administración). El servidor verifica su SHA-256. |
 | POST | `/api/v1/admin/releases` | Publica un manifiesto `game` o `patch` (solo administración). |
 
+## Metadatos visuales y de personaje (retrocompatibles)
+
+- `GET /api/v1/shop/catalog` añade a cada `ShopItem` `displayId` e `iconName`.
+  En `item_mail`, el ID y el icono salen de `item_template.displayid` y del
+  `InventoryIcon_1` de `itemdisplayinfo_dbc`. En `mount`, `displayId` conserva
+  `previewDisplayId` y el icono se resuelve por ese ID en `itemdisplayinfo_dbc`.
+  El campo existente `icon` no cambia. `iconName` es el nombre del BLP en
+  minúsculas, sin ruta ni extensión, con el mismo formato seguro que
+  `normalizeIconName` del visor del launcher.
+- `GET /api/v1/auction-house` añade `displayId` e `iconName` a cada artículo a
+  partir de `item_instance.itemEntry → item_template.displayid →
+  itemdisplayinfo_dbc.InventoryIcon_1`.
+- `GET /api/v1/character-market/listings` añade `race`, `class` y `gender` a
+  cada publicación. `GET /api/v1/character-market/characters` añade `gender`
+  a cada vendedor; `race` y `class` ya estaban presentes.
+- Los metadatos ausentes o no válidos se serializan como `null`, nunca rompen
+  la respuesta ni eliminan campos anteriores. El cliente decide el fallback.
+
 ## Variables de entorno
 
 - `AUTH_DATABASE_URL`: DSN MySQL de `acore_auth` (ej. `mysql://user:pass@host:3306/acore_auth`).

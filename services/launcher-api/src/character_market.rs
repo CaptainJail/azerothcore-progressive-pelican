@@ -9,7 +9,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
     Json,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use sqlx::{MySqlPool, Row};
@@ -101,6 +101,40 @@ struct Access {
     max_price: u64,
     min_level: u32,
     max_characters: u32,
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CharacterMarketSeller {
+    guid: u32,
+    name: String,
+    level: u32,
+    race: u32,
+    #[serde(rename = "class")]
+    class_id: u32,
+    gender: u32,
+    money: u64,
+    eligible: bool,
+    blocker: Option<String>,
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CharacterMarketListing {
+    id: u64,
+    character_guid: u32,
+    character_name: String,
+    character_level: u32,
+    race: Option<u32>,
+    #[serde(rename = "class")]
+    class_id: Option<u32>,
+    gender: Option<u32>,
+    price_foc_centi: u64,
+    commission_bps: u64,
+    fee_foc_centi: u64,
+    seller_net_foc_centi: u64,
+    mine: bool,
+    created_at: Option<String>,
 }
 
 async fn access(pool: &MySqlPool, account_id: u32) -> Result<Access, sqlx::Error> {
@@ -278,7 +312,7 @@ pub(crate) async fn seller_characters(
     })?;
     let rows = sqlx::query(
         "SELECT guid,CAST(name AS CHAR) AS name,CAST(level AS UNSIGNED) AS level,CAST(race AS UNSIGNED) AS race,\
-         CAST(class AS UNSIGNED) AS class,CAST(money AS UNSIGNED) AS money \
+         CAST(class AS UNSIGNED) AS class,CAST(gender AS UNSIGNED) AS gender,CAST(money AS UNSIGNED) AS money \
          FROM characters WHERE account=? ORDER BY level DESC,guid LIMIT 100",
     )
     .bind(account.id)
@@ -297,16 +331,17 @@ pub(crate) async fn seller_characters(
                 error!("character market eligibility error: {err}");
                 ApiError::internal("No se pudo comprobar la elegibilidad del personaje.")
             })?;
-        characters.push(json!({
-            "guid": guid,
-            "name": row.get::<String, _>("name"),
-            "level": row.get::<u32, _>("level"),
-            "race": row.get::<u32, _>("race"),
-            "class": row.get::<u32, _>("class"),
-            "money": row.get::<u64, _>("money"),
-            "eligible": blocker.is_none(),
-            "blocker": blocker,
-        }));
+        characters.push(CharacterMarketSeller {
+            guid,
+            name: row.get::<String, _>("name"),
+            level: row.get::<u32, _>("level"),
+            race: row.get::<u32, _>("race"),
+            class_id: row.get::<u32, _>("class"),
+            gender: row.get::<u32, _>("gender"),
+            money: row.get::<u64, _>("money"),
+            eligible: blocker.is_none(),
+            blocker,
+        });
     }
     Ok(Json(json!({ "characters": characters })))
 }
@@ -318,10 +353,13 @@ pub(crate) async fn listings(
     let (_, account) = super::session_account(&state, &headers).await?;
     let pool = super::shop::characters_pool(&state)?;
     let rows = sqlx::query(
-        "SELECT id,character_guid,character_name,CAST(character_level AS UNSIGNED) AS character_level,\
-         CAST(seller_account_id AS UNSIGNED) AS seller_account_id,CAST(price_foc_centi AS UNSIGNED) AS price_foc_centi,\
-         CAST(commission_bps AS UNSIGNED) AS commission_bps,CAST(created_at AS CHAR) AS created_at_text \
-         FROM character_market_listings WHERE status='active' ORDER BY created_at DESC,id DESC LIMIT 100",
+        "SELECT l.id,l.character_guid,l.character_name,CAST(l.character_level AS UNSIGNED) AS character_level,\
+         CAST(l.seller_account_id AS UNSIGNED) AS seller_account_id,CAST(l.price_foc_centi AS UNSIGNED) AS price_foc_centi,\
+         CAST(l.commission_bps AS UNSIGNED) AS commission_bps,CAST(l.created_at AS CHAR) AS created_at_text,\
+         CAST(c.race AS UNSIGNED) AS character_race,CAST(c.class AS UNSIGNED) AS character_class,\
+         CAST(c.gender AS UNSIGNED) AS character_gender \
+         FROM character_market_listings l LEFT JOIN characters c ON c.guid=l.character_guid \
+         WHERE l.status='active' ORDER BY l.created_at DESC,l.id DESC LIMIT 100",
     )
     .fetch_all(pool)
     .await
@@ -329,25 +367,28 @@ pub(crate) async fn listings(
         error!("character market listings error: {err}");
         ApiError::internal("No se pudo consultar el mercado de personajes.")
     })?;
-    let items: Vec<Value> = rows
+    let items: Vec<CharacterMarketListing> = rows
         .iter()
         .map(|row| {
             let seller: u32 = row.get("seller_account_id");
             let price: u64 = row.get("price_foc_centi");
             let bps: u64 = row.get("commission_bps");
             let fee = price.saturating_mul(bps) / 10_000;
-            json!({
-                "id": row.get::<u64, _>("id"),
-                "characterGuid": row.get::<u32, _>("character_guid"),
-                "characterName": row.get::<String, _>("character_name"),
-                "characterLevel": row.get::<u32, _>("character_level"),
-                "priceFocCenti": price,
-                "commissionBps": bps,
-                "feeFocCenti": fee,
-                "sellerNetFocCenti": price.saturating_sub(fee),
-                "mine": seller == account.id,
-                "createdAt": row.get::<Option<String>, _>("created_at_text"),
-            })
+            CharacterMarketListing {
+                id: row.get::<u64, _>("id"),
+                character_guid: row.get::<u32, _>("character_guid"),
+                character_name: row.get::<String, _>("character_name"),
+                character_level: row.get::<u32, _>("character_level"),
+                race: row.get::<Option<u32>, _>("character_race"),
+                class_id: row.get::<Option<u32>, _>("character_class"),
+                gender: row.get::<Option<u32>, _>("character_gender"),
+                price_foc_centi: price,
+                commission_bps: bps,
+                fee_foc_centi: fee,
+                seller_net_foc_centi: price.saturating_sub(fee),
+                mine: seller == account.id,
+                created_at: row.get::<Option<String>, _>("created_at_text"),
+            }
         })
         .collect();
     Ok(Json(json!({ "listings": items })))
@@ -590,4 +631,77 @@ pub(crate) async fn operation(
         })?
         .ok_or_else(|| ApiError::not_found("Operación no encontrada."))?;
     Ok(Json(command_json(&row)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn listing_serializes_race_class_and_gender_without_removing_existing_fields() {
+        let listing = CharacterMarketListing {
+            id: 7,
+            character_guid: 9900001,
+            character_name: "Cmtsell0739".to_string(),
+            character_level: 80,
+            race: Some(10),
+            class_id: Some(8),
+            gender: Some(1),
+            price_foc_centi: 2500,
+            commission_bps: 500,
+            fee_foc_centi: 125,
+            seller_net_foc_centi: 2375,
+            mine: true,
+            created_at: Some("2026-12-28 12:00:00".to_string()),
+        };
+        let value = serde_json::to_value(&listing).unwrap();
+        assert_eq!(value["race"], 10);
+        assert_eq!(value["class"], 8);
+        assert_eq!(value["gender"], 1);
+        assert_eq!(value["characterGuid"], 9900001);
+        assert_eq!(value["characterName"], "Cmtsell0739");
+        assert_eq!(value["characterLevel"], 80);
+        assert_eq!(value["priceFocCenti"], 2500);
+        assert_eq!(value["commissionBps"], 500);
+        assert_eq!(value["feeFocCenti"], 125);
+        assert_eq!(value["sellerNetFocCenti"], 2375);
+        assert_eq!(value["mine"], true);
+        assert_eq!(value["createdAt"], "2026-12-28 12:00:00");
+
+        let unknown = CharacterMarketListing {
+            race: None,
+            class_id: None,
+            gender: None,
+            ..listing
+        };
+        let value = serde_json::to_value(&unknown).unwrap();
+        for field in ["race", "class", "gender"] {
+            assert_eq!(value.get(field), Some(&serde_json::Value::Null));
+        }
+    }
+
+    #[test]
+    fn seller_serializes_race_class_and_gender_without_removing_existing_fields() {
+        let seller = CharacterMarketSeller {
+            guid: 9900001,
+            name: "Cmtsell0739".to_string(),
+            level: 80,
+            race: 10,
+            class_id: 8,
+            gender: 1,
+            money: 123456,
+            eligible: false,
+            blocker: Some("Debe estar desconectado.".to_string()),
+        };
+        let value = serde_json::to_value(&seller).unwrap();
+        assert_eq!(value["guid"], 9900001);
+        assert_eq!(value["name"], "Cmtsell0739");
+        assert_eq!(value["level"], 80);
+        assert_eq!(value["race"], 10);
+        assert_eq!(value["class"], 8);
+        assert_eq!(value["gender"], 1);
+        assert_eq!(value["money"], 123456);
+        assert_eq!(value["eligible"], false);
+        assert_eq!(value["blocker"], "Debe estar desconectado.");
+    }
 }
