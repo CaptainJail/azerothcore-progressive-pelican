@@ -82,9 +82,9 @@ export function AppShell({ session, apiUrl, health, healthError, realm, gamePath
     <div className="app-shell" data-section={section}>
       <a className="skip-link" href="#main-content">Saltar al contenido</a>
       <AppBackdrop />
-      <Sidebar session={session} health={health} realm={realm} section={section} gameStatus={gameStatus} isAdmin={isAdmin} shopEnabled={shopEnabled} launching={launching} onPlay={onPlay} onNavigate={setSection} onLogout={onLogout} />
+      <Sidebar session={session} realm={realm} section={section} gameStatus={gameStatus} isAdmin={isAdmin} shopEnabled={shopEnabled} launching={launching} onPlay={onPlay} onNavigate={setSection} onLogout={onLogout} />
       <main className="main-area" id="main-content" tabIndex={-1}>
-        <Topbar section={section} health={health} healthError={healthError} onOpenSettings={() => setSection("settings")} characters={characters} charactersLoading={charactersLoading} charactersError={charactersError} selectedGuid={selectedGuid} onSelectCharacter={handleSelectCharacter} avatarUrl={portrait.url} focWallet={focWallet} onOpenWallet={() => setSection("economy")} />
+        <Topbar section={section} health={health} healthError={healthError} characters={characters} charactersLoading={charactersLoading} charactersError={charactersError} selectedGuid={selectedGuid} onSelectCharacter={handleSelectCharacter} avatarUrl={portrait.url} focWallet={focWallet} onOpenWallet={() => setSection("economy")} />
         <UpdateBanner checking={updater.checking} available={updater.available} installing={updater.installing} version={updater.version} notes={updater.notes} progress={updater.progress} error={updater.error} onInstall={() => void updater.installUpdate()} onDismiss={updater.dismissUpdate} onRetry={() => void updater.checkForUpdates()} />
         <div className="main-content" key={section}>
           <ErrorBoundary key={section}>

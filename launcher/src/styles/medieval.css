@@ -49,6 +49,9 @@
 }
 .page-intro .eyebrow .medieval-icon { color: var(--gold-bright); }
 
+/* Personaje siempre entre FOC y Ajustes, también en móvil */
+.topbar .character-switcher { order: 0; }
+
 /* Superficies: bisel doble, grano y borde bronce */
 .panel:not(.hero-panel),
 .auth-panel,

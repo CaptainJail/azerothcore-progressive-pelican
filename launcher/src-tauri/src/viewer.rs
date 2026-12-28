@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{
-        atomic::{AtomicBool, AtomicU16, Ordering},
+        atomic::{AtomicU16, Ordering},
         Mutex, OnceLock,
     },
     thread,
@@ -17,7 +17,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Manager};
 
-static PREPARING: AtomicBool = AtomicBool::new(false);
+const CACHE_VERSION: u64 = 2;
 static SERVER: OnceLock<Mutex<Option<Child>>> = OnceLock::new();
 static PORT: AtomicU16 = AtomicU16::new(0);
 
@@ -50,7 +50,7 @@ fn viewer_root(app: &AppHandle) -> Result<PathBuf, String> {
         resources.join("viewer"),
         resources.join("resources").join("viewer").join("resources").join("viewer"),
     ] {
-        if candidate.join("server.mjs").is_file() && candidate.join("extract.mjs").is_file() {
+        if candidate.join("server.mjs").is_file() && candidate.join("mpqSource.mjs").is_file() {
             return Ok(strip_extended_prefix(candidate));
         }
     }
@@ -222,10 +222,49 @@ fn client_fingerprint(client: &Path) -> Option<String> {
 }
 
 fn marker_matches_client(marker: &Value, game_path: &str) -> bool {
+    if marker.get("cacheVersion").and_then(Value::as_u64) != Some(CACHE_VERSION) {
+        return false;
+    }
     match marker.get("clientFingerprint").and_then(Value::as_str) {
         Some(saved) => client_fingerprint(Path::new(game_path)).map(|current| current == saved).unwrap_or(false),
-        // Las cachés antiguas no tienen huella; se reutilizan para no repetir una extracción de decenas de minutos.
-        None => true,
+        None => false,
+    }
+}
+
+fn detect_locale(client: &Path) -> String {
+    let data = client.join("Data");
+    let Ok(entries) = fs::read_dir(&data) else { return "esMX".to_string(); };
+    let mut names: Vec<String> = entries
+        .flatten()
+        .filter(|entry| entry.path().is_dir())
+        .map(|entry| entry.file_name().to_string_lossy().to_string())
+        .filter(|name| name.len() == 4 && name.chars().all(|ch| ch.is_ascii_alphabetic()))
+        .collect();
+    names.sort();
+    for name in names {
+        let wanted = format!("locale-{}.mpq", name.to_lowercase());
+        let Ok(inner) = fs::read_dir(data.join(&name)) else { continue; };
+        if inner.flatten().any(|entry| entry.file_name().to_string_lossy().to_lowercase() == wanted) {
+            return name;
+        }
+    }
+    "esMX".to_string()
+}
+
+/// Borra la caché de la extracción completa antigua; conserva iconos, marcador y LRU nueva.
+fn cleanup_legacy_cache(cache: &Path) {
+    let Ok(entries) = fs::read_dir(cache) else { return; };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if matches!(name.as_str(), ".forja-ready" | ".forja-error" | "server.log" | "lazy-cache" | "icons") {
+            continue;
+        }
+        let path = entry.path();
+        if path.is_dir() {
+            let _ = fs::remove_dir_all(path);
+        } else {
+            let _ = fs::remove_file(path);
+        }
     }
 }
 fn status_after_ready(app: &AppHandle, cache: &Path, game_path: &str) -> ViewerStatus {
@@ -247,9 +286,6 @@ fn status_impl(app: &AppHandle, game_path: &str) -> ViewerStatus {
     };
     if server_alive() {
         return status_from(&cache, "ready", None);
-    }
-    if PREPARING.load(Ordering::SeqCst) {
-        return status_from(&cache, "preparing", Some("Extrayendo modelos y texturas del cliente por primera vez. Puede tardar unos minutos.".to_string()));
     }
     if let Some(error) = read_error(&cache) {
         return status_from(&cache, "error", Some(error));
@@ -280,49 +316,40 @@ pub async fn viewer_prepare(app: AppHandle, game_path: String) -> Result<ViewerS
     if server_alive() {
         return Ok(status_from(&cache, "ready", None));
     }
-    if PREPARING.load(Ordering::SeqCst) {
-        return Ok(status_from(&cache, "preparing", Some("La extracción de modelos 3D ya está en curso.".to_string())));
-    }
     if let Some(marker) = read_marker(&cache) {
         if marker_matches_client(&marker, &game_path) {
             return Ok(status_after_ready(&app, &cache, &game_path));
         }
     }
-    let root = viewer_root(&app)?;
     let _ = fs::remove_file(cache.join(".forja-error"));
-    let log_path = cache.join("extract.log");
-    let log = File::create(&log_path).map_err(|error| format!("No se pudo crear el log de extracción: {error}"))?;
-    let log_err = log.try_clone().map_err(|error| error.to_string())?;
-    let mut child = node_command(&root)
-        .arg(root.join("extract.mjs"))
-        .arg(&game)
-        .arg(&cache)
-        .stdin(Stdio::null())
-        .stdout(Stdio::from(log))
-        .stderr(Stdio::from(log_err))
-        .spawn()
-        .map_err(|error| format!("No se pudo iniciar Node.js para extraer los modelos: {error}"))?;
-    PREPARING.store(true, Ordering::SeqCst);
-    let cache_for_thread = cache.clone();
-    thread::spawn(move || {
-        let status = child.wait();
-        match status {
-            Ok(exit) if exit.success() && marker_path(&cache_for_thread).is_file() => {
-                let _ = fs::remove_file(cache_for_thread.join(".forja-error"));
-            }
-            Ok(exit) => {
-                let tail = log_tail(&cache_for_thread.join("extract.log"), 1400);
-                write_error(&cache_for_thread, format!("La extracción de modelos 3D falló (código {}). {}", exit.code().unwrap_or(-1), tail));
-            }
-            Err(error) => write_error(&cache_for_thread, format!("No se pudo esperar a la extracción de modelos 3D: {error}")),
-        }
-        PREPARING.store(false, Ordering::SeqCst);
+    let previous = read_marker(&cache);
+    let fingerprint = client_fingerprint(&game);
+    let keep_icons = match (previous.as_ref().and_then(|marker| marker.get("clientFingerprint")).and_then(Value::as_str), fingerprint.as_deref()) {
+        (Some(old), Some(new)) => old == new,
+        _ => false,
+    };
+    if !keep_icons {
+        let _ = fs::remove_dir_all(cache.join("icons"));
+    }
+    let locale = detect_locale(&game);
+    let marker = serde_json::json!({
+        "cacheVersion": CACHE_VERSION,
+        "clientDir": game.to_string_lossy(),
+        "locale": locale,
+        "clientFingerprint": fingerprint,
     });
-    Ok(status_from(&cache, "preparing", Some("Preparando modelos 3D por primera vez. Se extraen los archivos del cliente local; esto puede tardar unos minutos.".to_string())))
+    fs::write(marker_path(&cache), serde_json::to_string(&marker).map_err(|error| format!("No se pudo escribir el marcador del visor: {error}"))?)
+        .map_err(|error| format!("No se pudo escribir el marcador del visor: {error}"))?;
+    let cleanup_cache = cache.clone();
+    thread::spawn(move || cleanup_legacy_cache(&cleanup_cache));
+    if let Err(error) = start_server(&app, &cache) {
+        write_error(&cache, error.clone());
+        return Ok(status_from(&cache, "error", Some(error)));
+    }
+    Ok(status_from(&cache, "ready", None))
 }
 
-#[tauri::command]
-pub async fn viewer_stop() -> Result<(), String> {
+pub fn shutdown() {
     if let Some(server) = SERVER.get() {
         if let Ok(mut guard) = server.lock() {
             if let Some(child) = guard.as_mut() {
@@ -333,6 +360,11 @@ pub async fn viewer_stop() -> Result<(), String> {
         }
     }
     PORT.store(0, Ordering::SeqCst);
+}
+
+#[tauri::command]
+pub async fn viewer_stop() -> Result<(), String> {
+    shutdown();
     Ok(())
 }
 

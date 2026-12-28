@@ -57,7 +57,7 @@ La API se configura en **Ajustes** o con `VITE_API_BASE_URL` al compilar. Por de
 
 ## Vista previa 3D y panel ampliado (0.6.0)
 
-- La ficha de producto muestra una vista 3D local generada desde los MPQ del cliente instalado. La primera vez prepara una caché en `%LOCALAPPDATA%\ForjaDelReino\wow-viewer-data`. El runtime Node se incluye en el instalador (`src-tauri/resources/viewer/node.exe`) y se copia automáticamente al compilar con `npm run prepare:viewer-node`; no requiere Node en el PATH del jugador. Sin cliente, sin WebGL2 o sin modelo se muestra un fallback.
+- La ficha de producto muestra una vista 3D local generada desde los MPQ del cliente instalado. El sidecar lee los archivos del MPQ bajo demanda (solo modelos, texturas y datos que pide el visor) y mantiene una caché LRU acotada en `%LOCALAPPDATA%\ForjaDelReino\wow-viewer-data` (256 MB por defecto, configurable con `FORJA_VIEWER_CACHE_MB`). No descomprime el cliente completo; al actualizar limpia automáticamente la caché antigua de extracción masiva. El runtime Node se incluye en el instalador (`src-tauri/resources/viewer/node.exe`) y se copia automáticamente al compilar con `npm run prepare:viewer-node`; no requiere Node en el PATH del jugador. Sin cliente, sin WebGL2 o sin modelo se muestra un fallback.
 - El panel de administración incluye Resumen, Catálogo con selección masiva y borrado seguro, Pedidos con reintento/cancelación, Ajustes de mantenimiento/correo y renombrado de categorías, además de auditoría.
 - Las dependencias del sidecar del visor se instalan con `npm install --omit=dev` dentro de `src-tauri/resources/viewer` antes de compilar el instalador.
 

@@ -1,4 +1,4 @@
-import type { AuthSession, GameStatus, Health, RealmStatus, Section } from "../../types";
+import type { AuthSession, GameStatus, RealmStatus, Section } from "../../types";
 import { SERVER_NAME } from "../../constants";
 import { BrandLogo } from "../BrandLogo";
 import { PlayButton } from "../game/PlayButton";
@@ -7,7 +7,6 @@ import { MedievalIcon } from "../ui/MedievalIcon";
 
 interface SidebarProps {
   session: AuthSession;
-  health: Health | null;
   realm: RealmStatus | null;
   section: Section;
   gameStatus: GameStatus | null;
@@ -28,8 +27,7 @@ const NAV_ITEMS: Array<{ target: Section; label: string; icon: string }> = [
 ];
 
 /** Barra lateral: marca, navegación, estado y cuenta conectada. */
-export function Sidebar({ session, health, realm, section, gameStatus, isAdmin, shopEnabled, launching, onPlay, onNavigate, onLogout }: SidebarProps) {
-  const apiState = health ? (health.ok ? "online" : "offline") : "pending";
+export function Sidebar({ session, realm, section, gameStatus, isAdmin, shopEnabled, launching, onPlay, onNavigate, onLogout }: SidebarProps) {
   const worldState = realm?.world === true ? "online" : realm?.world === false ? "offline" : "unknown";
   const visibleNavItems = NAV_ITEMS.filter((item) => item.target !== "shop" || shopEnabled);
   return (
@@ -65,7 +63,6 @@ export function Sidebar({ session, health, realm, section, gameStatus, isAdmin, 
 
       <div className="sidebar-status">
         <p className="eyebrow">Estado del reino</p>
-        <StatusBadge state={apiState} label="API" detail={health?.version ? `v${health.version}` : health ? "Sin conexión" : "Comprobando"} />
         <StatusBadge state={worldState} label="Mundo" detail={realm ? (realm.world ? "En línea" : "Offline") : "Solo app"} />
       </div>
 
@@ -75,6 +72,10 @@ export function Sidebar({ session, health, realm, section, gameStatus, isAdmin, 
           <span className="account-name">{session.account.username}</span>
           <span className="account-sub">ID {session.account.id}</span>
         </div>
+        <button type="button" className="sidebar-logout sidebar-settings" onClick={() => onNavigate("settings")} title="Abrir ajustes" aria-label="Abrir ajustes">
+          <MedievalIcon name="cog" size={16} />
+          <span>Ajustes</span>
+        </button>
         <button type="button" className="sidebar-logout" onClick={onLogout} title="Salir de la sesión" aria-label="Salir de la sesión">
           <MedievalIcon name="exit-door" size={16} />
           <span>Salir</span>

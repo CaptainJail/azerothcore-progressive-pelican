@@ -232,7 +232,7 @@ async fn launch_game(
 }
 
 fn main() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -257,6 +257,11 @@ fn main() {
             viewer::viewer_prepare,
             viewer::viewer_stop
         ])
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
         .expect("error al iniciar Forge of Azeroth");
+    app.run(|_app_handle, event| {
+        if let tauri::RunEvent::Exit = event {
+            viewer::shutdown();
+        }
+    });
 }
