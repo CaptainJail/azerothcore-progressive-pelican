@@ -942,6 +942,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 .route("/api/v1/character-market/status", get(character_market::status))
 .route("/api/v1/character-market/characters", get(character_market::seller_characters))
 .route("/api/v1/character-market/listings", get(character_market::listings).post(character_market::create_listing))
+.route("/api/v1/character-market/listings/{id}/appearance", get(character_market::listing_appearance))
 .route("/api/v1/character-market/listings/{id}/cancel", post(character_market::cancel_listing))
 .route("/api/v1/character-market/listings/{id}/buy", post(character_market::buy_listing))
 .route("/api/v1/character-market/operations/{id}", get(character_market::operation))

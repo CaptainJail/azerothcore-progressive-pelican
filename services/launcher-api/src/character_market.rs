@@ -633,9 +633,203 @@ pub(crate) async fn operation(
     Ok(Json(command_json(&row)))
 }
 
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct MarketAppearanceItem {
+    slot: u8,
+    item_entry: u32,
+    name: String,
+    quality: u8,
+    item_level: u16,
+    display_id: Option<u32>,
+    icon_name: Option<String>,
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct MarketAppearance {
+    guid: u32,
+    race: u8,
+    gender: u8,
+    #[serde(rename = "class")]
+    class_id: u8,
+    skin: u8,
+    face: u8,
+    hair_style: u8,
+    hair_color: u8,
+    facial_style: u8,
+    items: Vec<MarketAppearanceItem>,
+    portrait_hash: String,
+}
+
+fn clamp_u8(value: i64) -> u8 {
+    value.clamp(0, u8::MAX as i64) as u8
+}
+
+fn appearance_hash(
+    race: u8,
+    gender: u8,
+    class_id: u8,
+    skin: u8,
+    face: u8,
+    hair_style: u8,
+    hair_color: u8,
+    facial_style: u8,
+    items: &[MarketAppearanceItem],
+) -> String {
+    let mut material = format!(
+        "portrait-v1|{race}|{gender}|{class_id}|{skin}|{face}|{hair_style}|{hair_color}|{facial_style}|"
+    );
+    for item in items {
+        material.push_str(&format!("{}:{};", item.slot, item.item_entry));
+    }
+    hex::encode(Sha256::digest(material.as_bytes()))
+}
+
+/// Apariencia y equipo visible de una publicación activa del mercado de personajes.
+/// Se consulta por `listing id` para no exponer el dueño actual del personaje.
+pub(crate) async fn listing_appearance(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<u64>,
+) -> Result<Json<MarketAppearance>, ApiError> {
+    let (_, _account) = super::session_account(&state, &headers).await?;
+    let pool = super::shop::characters_pool(&state)?;
+    let listing = sqlx::query(
+        "SELECT l.character_guid AS guid, CAST(c.race AS SIGNED) AS race, \
+         CAST(c.gender AS SIGNED) AS gender, CAST(c.class AS SIGNED) AS class_id, \
+         CAST(c.skin AS SIGNED) AS skin, CAST(c.face AS SIGNED) AS face, \
+         CAST(c.hairStyle AS SIGNED) AS hair_style, CAST(c.hairColor AS SIGNED) AS hair_color, \
+         CAST(c.facialStyle AS SIGNED) AS facial_style \
+         FROM character_market_listings l JOIN characters c ON c.guid = l.character_guid \
+         WHERE l.id = ? AND l.status = 'active' LIMIT 1",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await
+    .map_err(|err| {
+        error!("character market appearance lookup error: {err}");
+        ApiError::internal("No se pudo consultar la apariencia del personaje.")
+    })?
+    .ok_or_else(|| ApiError::not_found("Publicación no encontrada."))?;
+
+    let guid: u32 = listing.get("guid");
+    let equipped = sqlx::query(
+        "SELECT CAST(ci.slot AS SIGNED) AS slot, CAST(ii.itemEntry AS SIGNED) AS item_entry \
+         FROM character_inventory ci JOIN item_instance ii ON ii.guid = ci.item \
+         WHERE ci.guid = ? AND ci.bag = 0 AND ci.slot BETWEEN 0 AND 18 \
+         ORDER BY ci.slot",
+    )
+    .bind(guid)
+    .fetch_all(pool)
+    .await
+    .map_err(|err| {
+        error!("character market equipment lookup error: {err}");
+        ApiError::internal("No se pudo consultar el equipo del personaje.")
+    })?;
+
+    let entries: Vec<u32> = equipped
+        .iter()
+        .map(|row| row.get::<i64, _>("item_entry").max(0) as u32)
+        .filter(|entry| *entry > 0)
+        .collect();
+    let templates = super::inventory::templates(&state, &entries).await?;
+    let items: Vec<MarketAppearanceItem> = equipped
+        .iter()
+        .filter_map(|row| {
+            let item_entry = row.get::<i64, _>("item_entry").max(0) as u32;
+            if item_entry == 0 {
+                return None;
+            }
+            let template = templates.get(&item_entry);
+            Some(MarketAppearanceItem {
+                slot: clamp_u8(row.get::<i64, _>("slot")),
+                item_entry,
+                name: template
+                    .map(|info| info.name.clone())
+                    .unwrap_or_else(|| format!("Objeto #{item_entry}")),
+                quality: template.map(|info| info.quality).unwrap_or(0),
+                item_level: template.map(|info| info.item_level).unwrap_or(0),
+                display_id: template.map(|info| info.display_id).filter(|value| *value > 0),
+                icon_name: template.and_then(|info| info.icon_name.clone()),
+            })
+        })
+        .collect();
+
+    let race = clamp_u8(listing.get::<i64, _>("race"));
+    let gender = clamp_u8(listing.get::<i64, _>("gender"));
+    let class_id = clamp_u8(listing.get::<i64, _>("class_id"));
+    let skin = clamp_u8(listing.get::<i64, _>("skin"));
+    let face = clamp_u8(listing.get::<i64, _>("face"));
+    let hair_style = clamp_u8(listing.get::<i64, _>("hair_style"));
+    let hair_color = clamp_u8(listing.get::<i64, _>("hair_color"));
+    let facial_style = clamp_u8(listing.get::<i64, _>("facial_style"));
+    let portrait_hash = appearance_hash(
+        race,
+        gender,
+        class_id,
+        skin,
+        face,
+        hair_style,
+        hair_color,
+        facial_style,
+        &items,
+    );
+    Ok(Json(MarketAppearance {
+        guid,
+        race,
+        gender,
+        class_id,
+        skin,
+        face,
+        hair_style,
+        hair_color,
+        facial_style,
+        items,
+        portrait_hash,
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn listing_appearance_serializes_camel_case_and_hashes_equipment() {
+        let item = MarketAppearanceItem {
+            slot: 15,
+            item_entry: 19019,
+            name: "Espada de Prueba".to_string(),
+            quality: 4,
+            item_level: 80,
+            display_id: Some(30606),
+            icon_name: Some("inv_sword_39".to_string()),
+        };
+        let bare = appearance_hash(1, 0, 1, 0, 0, 0, 0, 0, &[]);
+        let with_item = appearance_hash(1, 0, 1, 0, 0, 0, 0, 0, std::slice::from_ref(&item));
+        assert_ne!(bare, with_item);
+        let appearance = MarketAppearance {
+            guid: 9900001,
+            race: 1,
+            gender: 0,
+            class_id: 1,
+            skin: 0,
+            face: 0,
+            hair_style: 0,
+            hair_color: 0,
+            facial_style: 0,
+            items: vec![item],
+            portrait_hash: with_item,
+        };
+        let value = serde_json::to_value(&appearance).unwrap();
+        assert_eq!(value["class"], 1);
+        assert_eq!(value["hairStyle"], 0);
+        assert_eq!(value["portraitHash"].as_str().map(str::len), Some(64));
+        assert_eq!(value["items"][0]["itemEntry"], 19019);
+        assert_eq!(value["items"][0]["displayId"], 30606);
+        assert_eq!(value["items"][0]["iconName"], "inv_sword_39");
+        assert_eq!(value["items"][0]["itemLevel"], 80);
+    }
 
     #[test]
     fn listing_serializes_race_class_and_gender_without_removing_existing_fields() {
