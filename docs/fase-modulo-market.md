@@ -133,3 +133,42 @@ Se añadió `launcher/scripts/market-ui-e2e.mjs` y el comando `npm run test:mark
 ### Estado final tras las pruebas
 
 Los esquemas `acore_phase0_*`, el contenedor/volumen de staging y los scripts remotos se eliminaron de nuevo. Producción conserva `178be747…` arriba con `8a00ad…`, API 0.8.2 sana, heartbeat `busy=0 enabled=0`, `write_enabled=0`, lista blanca 0 filas, cola 0 y eventos 0. El script E2E y los arneses de aristas/caída quedaron versionados en `tools/market` y `launcher/scripts`.
+
+## Activación del acceso general (2026-12-27 noche / 2026-12-28 UTC)
+
+El usuario pidió expresamente abrir la Casa de Subastas desde el launcher a los usuarios.
+
+### Launcher publicado
+
+La release pública **v0.8.19** ya fue construida y publicada por el workflow automático `launcher-release.yml` (run `52151366593`, éxito) desde `dc1cabc`, que incluye el panel de puja/compra. El manifiesto público del updater `https://github.com/CaptainJail/azerothcore-progressive-pelican/releases/latest/download/latest.json` anuncia `version=0.8.19`, URL del instalador Windows y firma de 452 caracteres. No fue necesario publicar otra versión del launcher para abrir el acceso; los clientes existentes pueden actualizar desde el updater.
+
+### Acceso general en servidor
+
+Se añadió y aplicó [013_market_general_access.sql](../services/launcher-api/migrations/013_market_general_access.sql):
+
+- `INSERT IGNORE` desde `acore_auth.account` hacia `market_write_allowlist`: 781 cuentas existentes quedaron incluidas, 0 ausentes.
+- Trigger `acore_auth.forja_market_allow_new_account` AFTER INSERT: toda cuenta nueva recibe automáticamente una fila habilitada. Se probó con una cuenta sintética dentro de una transacción: el trigger insertó la fila con `enabled=1`; el ROLLBACK dejó cero cuentas y cero filas de allowlist del probe.
+- La lista sigue permitiendo revocar una cuenta poniendo `enabled=0`. `write_enabled=0` continúa siendo el interruptor maestro.
+
+### Incidente detectado al activar y corrección
+
+El primer intento de poner `write_enabled=1` sobre la imagen `8a00ad…` hizo que el mundo procesara correctamente el estado, pero mostró que las líneas informativas «Escrituras observadas habilitadas» y «No habia orden pendiente» se emitían dos veces por sondeo (cada 500 ms). Se volvió inmediatamente a `write_enabled=0` (aprox. un minuto); cola y eventos seguían en cero.
+
+El commit `799efe4` limita esos avisos informativos a una sola transición apagado→encendido y elimina el aviso de «sin orden»; los reclamos, confirmaciones, rollbacks y errores siguen registrándose. El workflow `52165025317` terminó con éxito. La imagen resultante se desplegó en producción:
+
+- Digest GHCR: `sha256:b6930ff9ae6123251cd09eef2a47192d7707aebc133c3ceee51764cd89fd8acc`.
+- Contenedor de respaldo detenido: `forja-world-before-log-throttle`.
+
+### Estado productivo final verificado
+
+- `write_enabled=1`; `enabled_accounts=7021` (incluye las cuentas humanas existentes y las cuentas de bots creadas por Playerbots; todas las cuentas actuales tienen fila habilitada).
+- El trigger mantiene el alta automática de nuevas cuentas.
+- `market_auction_commands`: 0 filas; `market_auction_events`: 0 filas en la primera comprobación tras la activación. No se registró aún una operación real de un usuario, por lo que la disponibilidad está habilitada pero queda pendiente la observación de uso real.
+- Worker: `Latido worker ... busy=0 enabled=1` de forma sostenida; una única línea `Escrituras observadas habilitadas`; 0 errores `Unhandled/Unexpected worker` o rollbacks.
+- `Server.log`: 52 KiB tras varias horas activo, sin crecimiento por sondeos informativos.
+- API pública: `ok=true`, versión `0.8.2`. Puerto de juego 3724 accesible.
+- El arranque de esta imagen tardó **74 minutos 12 segundos** porque Playerbots generó/cargó 6240 cuentas y 62400 personajes en esta iteración. Es una sobrecarga severa del fork ajena al mercado; no debe reiniciarse el mundo con frecuencia hasta investigar la configuración de Playerbots.
+
+### Reversión inmediata
+
+Ante cualquier anomalía: ejecutar `UPDATE acore_characters.market_runtime_settings SET write_enabled=0 WHERE id=1;`. El trabajador deja de reclamar nuevas órdenes; las ya confirmadas permanecen atómicas. Para revocar solo una cuenta: `UPDATE market_write_allowlist SET enabled=0 WHERE account_id=<id>`. Si se revierte la imagen al respaldo anterior, mantener `write_enabled=0` porque esa versión contiene el logging ruidoso.
