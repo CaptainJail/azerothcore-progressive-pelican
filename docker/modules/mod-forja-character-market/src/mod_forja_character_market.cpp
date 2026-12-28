@@ -99,7 +99,7 @@ public:
 
     void OnStartup() override
     {
-        LOG_INFO("module.forja.character-market",
+        LOG_INFO("module.forja.character.market",
             "Mercado de personajes cargado. Solo ejecuta ordenes encoladas; no se habilita por si solo.");
     }
 
@@ -118,7 +118,7 @@ public:
                 now - _lastHeartbeat > std::chrono::seconds(30))
             {
                 _lastHeartbeat = now;
-                LOG_INFO("module.forja.character-market", "Latido worker ticks={} timer={}",
+                LOG_INFO("module.forja.character.market", "Latido worker ticks={} timer={}",
                     _ticks, _timer);
             }
             _timer += diff;
@@ -141,17 +141,17 @@ public:
 
             CharacterDatabase.Query("CALL forja_character_market_execute({})", cmd.id);
             RefreshCharacterOwner(cmd);
-            LOG_INFO("module.forja.character-market",
+            LOG_INFO("module.forja.character.market",
                 "Orden {} action={} listing={} personaje={} procesada; resultado persistido por la transaccion.",
                 cmd.id, cmd.action, cmd.listingId, cmd.characterGuid);
         }
         catch (std::exception const& ex)
         {
-            LOG_ERROR("module.forja.character-market", "Excepcion en el trabajador: {}", ex.what());
+            LOG_ERROR("module.forja.character.market", "Excepcion en el trabajador: {}", ex.what());
         }
         catch (...)
         {
-            LOG_ERROR("module.forja.character-market", "Excepcion no estandar en el trabajador.");
+            LOG_ERROR("module.forja.character.market", "Excepcion no estandar en el trabajador.");
         }
     }
 
