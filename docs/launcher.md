@@ -213,3 +213,12 @@ La tienda de monturas está presentada en la interfaz, pero el catálogo y las c
 - **Launcher**: valida precios de oro con 4 decimales sin redondear el cobre, muestra errores de ajustes, deshabilita formularios con datos obsoletos, evita reintentos ambiguos tras un POST, ignora respuestas fuera de orden, acota timeouts y mantiene el foco dentro del diálogo de confirmación durante el procesamiento.
 
 Verificado en producción con datos temporales y limpieza posterior: intercambio oro→FOC `1.25`, compra FOC `1.24`, venta FOC→oro `1.50`, compra en oro, depósito en baúl, retiro, traspaso entre personajes con comisión y libro mayor exacto; todos los efectos y recuentos residuales comprobados.
+
+## Release final v0.8.20: mercado desde el launcher y visor bajo demanda
+
+- Publicada la release firmada **v0.8.20** desde `4cc84b1` (run de CI `52206306830`, éxito). El updater público anuncia `0.8.20`, el instalador Windows ocupa 67.201.449 bytes y tiene SHA-256 `0741445a8970d2d94a55d431469b9c1ccbf9b20e3ff5371f84a3ea4043807a5c`; el manifiesto incluye una firma de 452 caracteres.
+- Incluye el panel de pujar y comprar de la Casa de Subastas integrado con la API 0.8.2 y habilitado para los usuarios en producción.
+- La navegación deja Ajustes y Salir en la barra lateral, elimina el estado duplicado de la API y coloca el selector de personaje entre la cartera FOC y los controles, también en móvil. Los iconos medievales regenerados cubren todas las referencias del layout.
+- El visor 3D ya no extrae el cliente completo: `mpqSource.mjs` lee archivos MPQ bajo demanda con caché LRU de 256 MB por defecto, límites de tamaño y validación de rutas. La caché antigua se limpia al migrar al marcador de versión 2; el sidecar se cierra al salir de la aplicación. Se verificó en ejecución local: marcador `cacheVersion=2`, locale `esMX`, 14 archivos perezosos y 6.202.686 bytes en caché, iconos y consultas de existencia correctos.
+- Validaciones previas a publicar: `npm run build` correcto, `cargo check --release` correcto, sintaxis Node del sidecar correcta y los 7 PASS de `npm run test:market-ui` contra el bundle final.
+- Artefactos locales de compilación `build-launcher.cmd` y `dist-local/` no se versionaron. La API de producción siguió saludable (`ok=true`, `0.8.2`) tras publicar.
