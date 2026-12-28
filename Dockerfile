@@ -51,6 +51,7 @@ RUN git -C /azerothcore apply /tmp/forja-auction-reservations.patch
 # Módulo propio: trabajador de la cola de pujas/compra desde el launcher.
 # Se compila estáticamente con el worldserver; no requiere descargar nada.
 COPY docker/modules/mod-forja-market /azerothcore/modules/mod-forja-market
+COPY docker/modules/mod-forja-character-market /azerothcore/modules/mod-forja-character-market
 RUN if [ "${INCLUDE_EXTRAS}" != "0" ]; then \
         git -C /azerothcore/modules/mod-hardcore apply /tmp/hardcore-remove-status-messages.patch; \
         git -C /azerothcore/modules/mod-challenges apply /tmp/challenges-hardcore-permanent-ghost.patch; \

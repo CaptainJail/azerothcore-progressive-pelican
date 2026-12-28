@@ -30,6 +30,7 @@ use wow_srp::{
 
 mod admin;
 mod appearance;
+mod character_market;
 mod distribution;
 mod economy;
 mod foc;
@@ -937,8 +938,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/api/v1/market/auctions/{id}/bids", post(market::bid))
         .route("/api/v1/market/auctions/{id}/buyout", post(market::buyout))
         .route("/api/v1/market/operations/{id}", get(market::operation))
-        .route("/api/v1/market/status", get(market::status))
-        .route("/api/v1/economy/overview", get(economy::overview))
+.route("/api/v1/market/status", get(market::status))
+.route("/api/v1/character-market/status", get(character_market::status))
+.route("/api/v1/character-market/characters", get(character_market::seller_characters))
+.route("/api/v1/character-market/listings", get(character_market::listings).post(character_market::create_listing))
+.route("/api/v1/character-market/listings/{id}/cancel", post(character_market::cancel_listing))
+.route("/api/v1/character-market/listings/{id}/buy", post(character_market::buy_listing))
+.route("/api/v1/character-market/operations/{id}", get(character_market::operation))
+.route("/api/v1/economy/overview", get(economy::overview))
         .route("/api/v1/economy/wallet", get(economy::wallet))
         .route("/api/v1/economy/exchange", post(economy::exchange))
         .route("/api/v1/economy/vault", get(economy::vault))
