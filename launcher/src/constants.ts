@@ -18,6 +18,7 @@ export const SECTION_META: Record<Section, { label: string; subtitle: string }> 
   shop: { label: "Tienda", subtitle: "Monturas del reino" },
   economy: { label: "FOC", subtitle: "Cartera y cambio de divisa" },
   inventory: { label: "Inventario", subtitle: "Objetos del personaje y Casa de Subastas" },
+  characterMarket: { label: "Personajes", subtitle: "Compra y venta de personajes con FOC" },
   account: { label: "Cuenta", subtitle: "Credenciales y personajes" },
   settings: { label: "Ajustes", subtitle: "Conexión y carpeta del juego" },
   admin: { label: "Administración", subtitle: "Catálogo y pedidos del reino" },

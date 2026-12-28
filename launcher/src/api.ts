@@ -14,6 +14,10 @@ import type {
   AuthSession,
   CharacterSummary,
   CharacterAppearance,
+  CharacterMarketListing,
+  CharacterMarketOperation,
+  CharacterMarketSeller,
+  CharacterMarketStatus,
   DistributionProgress,
   EconomyOperation,
   EconomyOverview,
@@ -527,6 +531,46 @@ export async function submitMarketOrder(baseUrl: string, token: string, auctionI
 
 export async function getMarketOperation(baseUrl: string, token: string, operationId: number): Promise<MarketOperation> {
   return browserRequest<MarketOperation>(baseUrl, `/api/v1/market/operations/${operationId}`, { headers: authHeaders(token) });
+}
+
+export async function getCharacterMarketStatus(baseUrl: string, token: string): Promise<CharacterMarketStatus> {
+  return browserRequest<CharacterMarketStatus>(baseUrl, "/api/v1/character-market/status", { headers: authHeaders(token) });
+}
+
+export async function getCharacterMarketSellers(baseUrl: string, token: string): Promise<CharacterMarketSeller[]> {
+  return browserRequest<{ characters: CharacterMarketSeller[] }>(baseUrl, "/api/v1/character-market/characters", { headers: authHeaders(token) }).then((result) => result.characters ?? []);
+}
+
+export async function getCharacterMarketListings(baseUrl: string, token: string): Promise<CharacterMarketListing[]> {
+  return browserRequest<{ listings: CharacterMarketListing[] }>(baseUrl, "/api/v1/character-market/listings", { headers: authHeaders(token) }).then((result) => result.listings ?? []);
+}
+
+export async function createCharacterMarketListing(baseUrl: string, token: string, characterGuid: number, priceFocCenti: number, idempotencyKey: string): Promise<CharacterMarketOperation> {
+  return browserRequest<CharacterMarketOperation>(baseUrl, "/api/v1/character-market/listings", {
+    method: "POST",
+    headers: { ...authHeaders(token), "Content-Type": "application/json" },
+    body: JSON.stringify({ characterGuid, priceFocCenti, idempotencyKey }),
+  });
+}
+
+export async function cancelCharacterMarketListing(baseUrl: string, token: string, listingId: number, idempotencyKey: string): Promise<CharacterMarketOperation> {
+  return browserRequest<CharacterMarketOperation>(baseUrl, `/api/v1/character-market/listings/${listingId}/cancel`, {
+    method: "POST",
+    headers: { ...authHeaders(token), "Content-Type": "application/json" },
+    body: JSON.stringify({ idempotencyKey }),
+  });
+}
+
+export async function buyCharacterMarketListing(baseUrl: string, token: string, listingId: number, expectedPriceCenti: number, idempotencyKey: string): Promise<CharacterMarketOperation> {
+  return browserRequest<CharacterMarketOperation>(baseUrl, `/api/v1/character-market/listings/${listingId}/buy`, {
+    method: "POST",
+    headers: { ...authHeaders(token), "Content-Type": "application/json" },
+    body: JSON.stringify({ expectedPriceCenti, idempotencyKey }),
+  });
+}
+
+export async function getCharacterMarketOperation(baseUrl: string, token: string, operationId: number): Promise<CharacterMarketOperation> {
+  return browserRequest<CharacterMarketOperation>(baseUrl, `/api/v1/character-market/operations/${operationId}`, { headers: authHeaders(token) });
 }
 
 export async function getVault(baseUrl: string, token: string): Promise<VaultResponse> {

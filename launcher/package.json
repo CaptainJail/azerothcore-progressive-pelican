@@ -9,7 +9,8 @@
     "prepare:viewer-node": "node scripts/copy-node-runtime.mjs",
     "preview": "vite preview --port 1421",
     "tauri": "tauri",
-    "test:market-ui": "node scripts/market-ui-e2e.mjs"
+    "test:market-ui": "node scripts/market-ui-e2e.mjs",
+    "test:character-market-ui": "node scripts/character-market-ui-e2e.mjs"
   },
   "dependencies": {
     "@fontsource/alegreya-sans": "^5.3.1",

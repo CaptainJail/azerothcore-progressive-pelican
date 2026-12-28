@@ -200,6 +200,56 @@ export interface MarketOperation {
   finishedAt: string | null;
 }
 
+export interface CharacterMarketStatus {
+  enabled: boolean;
+  accountAllowed: boolean;
+  economyEnabled: boolean;
+  canTrade: boolean;
+  commissionBps: number;
+  minPriceFocCenti: number;
+  maxPriceFocCenti: number;
+  minLevel: number;
+  maxCharactersPerAccount: number;
+}
+
+export interface CharacterMarketSeller {
+  guid: number;
+  name: string;
+  level: number;
+  race: number;
+  class: number;
+  money: number;
+  eligible: boolean;
+  blocker: string | null;
+}
+
+export interface CharacterMarketListing {
+  id: number;
+  characterGuid: number;
+  characterName: string;
+  characterLevel: number;
+  priceFocCenti: number;
+  commissionBps: number;
+  feeFocCenti: number;
+  sellerNetFocCenti: number;
+  mine: boolean;
+  createdAt: string | null;
+}
+
+export interface CharacterMarketOperation {
+  id: number;
+  action: "create" | "cancel" | "buy" | string;
+  characterGuid: number;
+  listingId: number | null;
+  priceFocCenti: number;
+  status: "pending" | "processing" | "completed" | "failed" | string;
+  resultCode: string | null;
+  resultMessage: string | null;
+  attempts: number;
+  createdAt: string | null;
+  finishedAt: string | null;
+}
+
 export interface VaultItem {
   itemGuid: number;
   itemEntry: number;
@@ -413,4 +463,4 @@ export interface LaunchResult {
 }
 
 export type AuthMode = "login" | "register" | "reset";
-export type Section = "home" | "patches" | "shop" | "economy" | "inventory" | "account" | "settings" | "admin";
+export type Section = "home" | "patches" | "shop" | "economy" | "inventory" | "characterMarket" | "account" | "settings" | "admin";
