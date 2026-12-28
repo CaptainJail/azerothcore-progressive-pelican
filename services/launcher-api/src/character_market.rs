@@ -277,7 +277,7 @@ pub(crate) async fn seller_characters(
         ApiError::internal("No se pudo consultar el mercado de personajes.")
     })?;
     let rows = sqlx::query(
-        "SELECT guid,name,CAST(level AS UNSIGNED) AS level,CAST(race AS UNSIGNED) AS race,\
+        "SELECT guid,CAST(name AS CHAR) AS name,CAST(level AS UNSIGNED) AS level,CAST(race AS UNSIGNED) AS race,\
          CAST(class AS UNSIGNED) AS class,CAST(money AS UNSIGNED) AS money \
          FROM characters WHERE account=? ORDER BY level DESC,guid LIMIT 100",
     )

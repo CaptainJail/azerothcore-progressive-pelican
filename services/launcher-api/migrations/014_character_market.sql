@@ -368,3 +368,16 @@ BEGIN
 END$$
 
 DELIMITER ;
+
+-- El usuario de la API (forja_api) no necesita privilegios de escritura directa
+-- sobre personajes, carteras, ventas ni auditoría. Solo lee estado y encola:
+--   GRANT SELECT ON acore_characters.character_market_runtime_settings TO 'forja_api'@'%';
+--   GRANT SELECT ON acore_characters.character_market_allowlist TO 'forja_api'@'%';
+--   GRANT SELECT, INSERT ON acore_characters.character_market_commands TO 'forja_api'@'%';
+--   GRANT SELECT ON acore_characters.character_market_listings TO 'forja_api'@'%';
+--   GRANT SELECT ON acore_characters.character_market_sales TO 'forja_api'@'%';
+-- La lectura de elegibilidad necesita además SELECT en mail, guild_member y
+-- arena_team_member. El PROCEDURE y las tablas de negocio solo los usa el
+-- trabajador del mundo; la API nunca recibe EXECUTE ni UPDATE/DELETE aquí.
+-- Aplicar esos GRANT una vez como root y FLUSH PRIVILEGES (no se ejecutan en
+-- esta migración para no asumir el nombre/host de la cuenta en otros entornos).
