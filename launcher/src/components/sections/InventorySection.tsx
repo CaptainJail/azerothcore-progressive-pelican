@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
-import { AlertTriangle, Archive, Backpack, Briefcase, Check, Clock, Coins, KeyRound, Landmark, LayoutGrid, LoaderCircle, RefreshCw, Search, Shield, ShoppingCart } from "lucide-react";
+import { AlertTriangle, Archive, Backpack, Briefcase, Check, Clock, KeyRound, Landmark, LayoutGrid, LoaderCircle, RefreshCw, Search, Shield, ShoppingCart } from "lucide-react";
 import type { AuctionHouseItem, AuctionHouseResponse, CharacterSummary, InventoryItem, InventoryResponse, VaultItem, VaultResponse } from "../../types";
 import { depositToVault, getAuctionHouse, getCharacterInventory, getVault, getViewerStatus, prepareViewer, transferItem, withdrawFromVault } from "../../api";
 import { errorMessage, formatMoney } from "../../utils/format";
@@ -110,7 +110,7 @@ function ItemSlot({ item, iconUrl, selected, pendingLabel, tabIndex, onSelect, o
   );
 }
 
-/** Inventario de solo lectura del personaje y espejo de la Casa de Subastas. */
+/** Inventario, baúl y Casa de Subastas del personaje seleccionado. */
 export function InventorySection({ apiUrl, token, selectedCharacter, gamePath }: InventorySectionProps) {
   const [tab, setTab] = useState<"inventory" | "vault" | "auctions">("inventory");
   const [inventory, setInventory] = useState<InventoryResponse | null>(null);
@@ -502,7 +502,7 @@ export function InventorySection({ apiUrl, token, selectedCharacter, gamePath }:
 
   return (
     <div className="section-stack inventory-stack">
-      <SectionIntro eyebrow="Economía del reino" title="Inventario y subastas" description="Consulta el inventario del personaje seleccionado y las subastas activas del reino. Fase de solo lectura." />
+      <SectionIntro eyebrow="Economía del reino" title="Inventario y subastas" description="Consulta el inventario y el baúl de tu personaje, y gestiona tus operaciones en la Casa de Subastas." />
 
       <div className="inventory-tabs" role="group" aria-label="Inventario, baúl o Casa de Subastas">
         <button type="button" aria-pressed={tab === "inventory"} className={tab === "inventory" ? "active" : ""} onClick={() => switchTab("inventory")}><Backpack size={16} aria-hidden="true" /> Inventario</button>
@@ -591,7 +591,6 @@ export function InventorySection({ apiUrl, token, selectedCharacter, gamePath }:
                 </div>
                 <div className="inventory-browser-foot">
                   <span><strong>{selectedCharacter.name}</strong> · {items.length} objetos</span>
-                  <span>Solo lectura</span>
                 </div>
               </aside>
 
@@ -802,7 +801,6 @@ export function InventorySection({ apiUrl, token, selectedCharacter, gamePath }:
 
       {tab === "auctions" && (
         <>
-          <div className="form-notice" role="status"><Coins size={17} aria-hidden="true" /><span>Catálogo de la Casa de Subastas. Pujar y comprar desde el launcher solo se habilita por cuenta en la prueba interna; publicar o cancelar subastas no está disponible.</span></div>
           <Panel className="auction-toolbar-panel">
             <form className="auction-search" onSubmit={handleAuctionSearch}>
               <Search size={17} aria-hidden="true" />

@@ -10,7 +10,7 @@ interface StatsGridProps {
   gameStatus: GameStatus | null;
 }
 
-/** Cuatro tarjetas de estado: API, autenticación, mundo y cliente local. */
+/** Cuatro tarjetas de estado: servicio, autenticación, mundo y cliente local. */
 export function StatsGrid({ health, healthError, realm, gamePath, gameStatus }: StatsGridProps) {
   const apiKind = health?.ok ? "online" : healthError ? "offline" : "pending";
   const authKind = realm?.auth === true ? "online" : realm?.auth === false ? "offline" : "unknown";
@@ -25,18 +25,18 @@ export function StatsGrid({ health, healthError, realm, gamePath, gameStatus }: 
       <article className="stat-tile panel">
         <div className="stat-icon"><Server size={20} aria-hidden="true" /></div>
         <div className="stat-copy">
-          <p className="stat-label">API del launcher</p>
+          <p className="stat-label">Servicio del launcher</p>
           <p className="stat-value">{health?.ok ? "Conectada" : healthError ? "Sin conexión" : "Comprobando"}</p>
-          <p className="stat-note">{health ? `${health.service} v${health.version}` : healthError ?? "Esperando respuesta del VPS"}</p>
+          <p className="stat-note">{health?.ok ? "Conexión operativa" : healthError ?? "Conectando con el servidor"}</p>
         </div>
-        <span className={`signal signal-${apiKind}`} aria-label={`API ${apiKind}`} />
+        <span className={`signal signal-${apiKind}`} aria-label={`Servicio ${health?.ok ? "conectado" : healthError ? "sin conexión" : "comprobando"}`} />
       </article>
       <article className="stat-tile panel">
         <div className="stat-icon"><ShieldCheck size={20} aria-hidden="true" /></div>
         <div className="stat-copy">
           <p className="stat-label">Autenticación</p>
-          <p className="stat-value">{authKind === "online" ? "En línea" : authKind === "offline" ? "Offline" : "Sin datos"}</p>
-          <p className="stat-note">{realm ? `${realm.host}:3724` : realmMissing}</p>
+          <p className="stat-value">{authKind === "online" ? "En línea" : authKind === "offline" ? "Sin conexión" : "Sin datos"}</p>
+          <p className="stat-note">{realm ? (realm.auth ? "Acceso disponible" : "Servicio no disponible") : realmMissing}</p>
         </div>
         <span className={`signal signal-${authKind}`} aria-label={`Autenticación ${authKind}`} />
       </article>
@@ -44,8 +44,8 @@ export function StatsGrid({ health, healthError, realm, gamePath, gameStatus }: 
         <div className="stat-icon"><Swords size={20} aria-hidden="true" /></div>
         <div className="stat-copy">
           <p className="stat-label">Mundo</p>
-          <p className="stat-value">{worldKind === "online" ? "En línea" : worldKind === "offline" ? "Offline" : "Sin datos"}</p>
-          <p className="stat-note">{realm ? `${realm.host}:8085` : realmMissing}</p>
+          <p className="stat-value">{worldKind === "online" ? "En línea" : worldKind === "offline" ? "Sin conexión" : "Sin datos"}</p>
+          <p className="stat-note">{realm ? (realm.world ? "Mundo disponible" : "Mundo no disponible") : realmMissing}</p>
         </div>
         <span className={`signal signal-${worldKind}`} aria-label={`Mundo ${worldKind}`} />
       </article>

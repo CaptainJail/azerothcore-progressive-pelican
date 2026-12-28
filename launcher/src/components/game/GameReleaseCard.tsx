@@ -26,7 +26,7 @@ export function GameReleaseCard({ latest, loading, error, totalGameBytes, gamePa
         <h3>{latest ? `Versión ${latest.version}` : "Cliente del reino"}</h3>
         <span className="panel-icon"><HardDrive size={19} aria-hidden="true" /></span>
       </div>
-      {loading && <div className="inline-state"><LoaderCircle size={18} className="spin" aria-hidden="true" /> Consultando releases en el servidor…</div>}
+      {loading && <div className="inline-state"><LoaderCircle size={18} className="spin" aria-hidden="true" /> Consultando versiones en el servidor…</div>}
       {!loading && error && (
         <div className="form-error" role="alert">
           <AlertTriangle size={17} aria-hidden="true" />
@@ -37,8 +37,8 @@ export function GameReleaseCard({ latest, loading, error, totalGameBytes, gamePa
         <div className="release-empty">
           <div className="empty-glyph"><Download size={28} aria-hidden="true" /></div>
           <div>
-            <strong>Todavía no hay juego publicado</strong>
-            <p>Cuando un administrador publique el cliente en la VPS aparecerá aquí la versión, su tamaño y el botón para instalar el juego completo.</p>
+            <strong>Todavía no hay una versión publicada</strong>
+            <p>Cuando el equipo del reino publique el cliente aparecerá aquí la versión, su tamaño y el botón para instalar el juego completo.</p>
           </div>
         </div>
       )}
@@ -47,7 +47,7 @@ export function GameReleaseCard({ latest, loading, error, totalGameBytes, gamePa
           <div className="release-facts">
             <span><Download size={15} aria-hidden="true" /> {latest.files.length} archivos</span>
             <span><HardDrive size={15} aria-hidden="true" /> {formatBytes(totalGameBytes)}</span>
-            {latest.createdAt && <span className="release-version-pill">release {latest.version}</span>}
+            {latest.createdAt && <span className="release-version-pill">Versión {latest.version}</span>}
           </div>
           {latest.notes && <p className="release-notes">{latest.notes}</p>}
           <p className="small-muted">Se descarga en esta carpeta y se verifica archivo por archivo. Si ya tienes el cliente, los archivos idénticos se dan por buenos sin volver a bajarlos.</p>

@@ -39,7 +39,7 @@ export function NextSteps({ account, gamePath, gameStatus, onNavigate }: NextSte
           <span className="step-mark">{installed ? <Check size={15} aria-hidden="true" /> : "3"}</span>
           <div>
             <strong>Descarga el juego y sus parches</strong>
-          <p>{installed ? "Cliente instalado y listo para jugar." : "El cliente completo y las actualizaciones se alojan en la VPS. Con el cliente configurado, la tienda del reino permite comprar monturas y otros objetos con el oro de tu personaje."}</p>
+          <p>{installed ? "Cliente instalado y listo para jugar." : "El cliente completo y las actualizaciones están disponibles en el servidor del reino. Con el juego instalado, puedes comprar monturas y otros objetos con el oro de tu personaje."}</p>
           </div>
         </li>
       </ol>

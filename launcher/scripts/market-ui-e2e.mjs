@@ -166,13 +166,13 @@ try {
   await page.reload({ waitUntil: "domcontentloaded" });
   await openAuctions(false);
   try {
-    await page.getByText("La cola de la Casa de Subastas está desactivada", { exact: false }).waitFor({ timeout: 8000 });
+    await page.getByText("Las operaciones desde el launcher no están disponibles temporalmente", { exact: false }).waitFor({ timeout: 8000 });
   } catch (error) {
     console.log("DEBUG closed switch", JSON.stringify({ tradeEnabled, marketText: await page.locator(".market-trade-panel").innerText().catch(() => "sin panel"), bodyEnd: (await page.locator("body").innerText()).slice(-500) }));
     throw error;
   }
   assert.equal(await page.getByRole("button", { name: "Revisar y pujar" }).count(), 0);
-  await pass("interruptor cerrado muestra modo consulta y no ofrece envío");
+  await pass("servicio cerrado muestra un aviso neutral y no ofrece envío");
   assert.deepEqual(pageErrors, []);
   console.log("MARKET_UI_E2E_OK", JSON.stringify({ posts: posts.length, orders: orderById.size, gameRequests: [...new Set(gameRequests)] }));
 } finally {

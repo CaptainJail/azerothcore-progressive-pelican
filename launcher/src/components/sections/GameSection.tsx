@@ -24,7 +24,7 @@ export function GameSection({ distribution, gamePath, onChooseFolder, onNavigate
       <SectionIntro
         eyebrow="Cliente de juego"
         title="Juego y parches"
-        description="Descarga el cliente completo desde la VPS o actualiza solo lo que cambie. El launcher verifica el SHA-256 de cada archivo, omite los que ya están correctos y aplica los parches con copia de seguridad para poder volver atrás."
+        description="Descarga el cliente completo desde el servidor del reino o actualiza solo lo que cambie. El launcher comprueba la integridad de cada archivo, omite los que ya están correctos y guarda una copia de seguridad para poder volver atrás."
       />
       <div className="two-column-grid distribution-grid">
         <InstallFolderCard

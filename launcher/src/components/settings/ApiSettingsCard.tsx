@@ -28,16 +28,16 @@ export function ApiSettingsCard({ apiUrl, health, healthError, onSaveApi, onRefr
   return (
     <Panel className="api-settings-card">
       <div className="panel-heading">
-        <h3>API del reino</h3>
+        <h3>Conexión con el servidor</h3>
         <span className="panel-icon"><Server size={19} aria-hidden="true" /></span>
       </div>
       <form className="settings-form" onSubmit={handleSubmit}>
         <FormField
-          label="URL de la API"
-          hint="https en producción"
+          label="Dirección del servidor"
+          hint="Usa una dirección HTTPS válida."
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
-          placeholder="https://tu-vps/launcher-api"
+          placeholder="https://tu-servidor"
           autoComplete="url"
           inputMode="url"
           icon={<Server size={17} aria-hidden="true" />}
@@ -48,7 +48,7 @@ export function ApiSettingsCard({ apiUrl, health, healthError, onSaveApi, onRefr
         </div>
       </form>
       <div className="settings-result">
-        <StatusBadge state={health?.ok ? "online" : healthError ? "offline" : "pending"} label={health?.ok ? "API conectada" : healthError ? "API sin conexión" : "Comprobando"} detail={health?.ok ? `${health.service} v${health.version}` : undefined} />
+        <StatusBadge state={health?.ok ? "online" : healthError ? "offline" : "pending"} label={health?.ok ? "Servicio conectado" : healthError ? "Servicio sin conexión" : "Comprobando"} detail={health?.ok ? "Conexión segura" : undefined} />
         {healthError && <p className="form-hint form-hint-warn">{healthError}</p>}
         <p className="small-muted">Dirección actual: <span className="inline-code">{apiUrl}</span></p>
       </div>

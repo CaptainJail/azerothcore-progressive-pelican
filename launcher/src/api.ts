@@ -90,7 +90,7 @@ async function parseResponse<T>(response: Response): Promise<T> {
     throw new LauncherApiError(error || `El servidor respondió ${response.status}.`, response.status);
   }
   if (!parsed || data === null) {
-    throw new LauncherApiError("La API devolvió una respuesta no válida. Comprueba el estado de la operación antes de reintentar.");
+    throw new LauncherApiError("El servidor devolvió una respuesta no válida. Comprueba el estado de la operación antes de reintentar.");
   }
   return data as T;
 }
@@ -104,9 +104,9 @@ async function browserRequest<T>(baseUrl: string, path: string, init?: RequestIn
   } catch (error) {
     if (error instanceof LauncherApiError) throw error;
     if (controller.signal.aborted) {
-      throw new LauncherApiError("La API tardó demasiado. La operación puede haberse registrado: actualiza el estado antes de reintentarla.");
+      throw new LauncherApiError("El servidor tardó demasiado. La operación puede haberse registrado: actualiza el estado antes de reintentarla.");
     }
-    throw new Error("No se pudo contactar con la API del launcher. Comprueba la URL en Ajustes y que el servicio esté encendido.");
+    throw new Error("No se pudo contactar con el servicio del launcher. Comprueba tu conexión e inténtalo de nuevo.");
   } finally {
     window.clearTimeout(timeout);
   }

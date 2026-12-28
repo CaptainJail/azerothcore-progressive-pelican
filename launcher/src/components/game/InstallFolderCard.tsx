@@ -58,7 +58,7 @@ export function InstallFolderCard({ gamePath, localState, latest, desktop, opera
           <AlertTriangle size={17} aria-hidden="true" /><span>{operationError}</span>
         </div>
       )}
-      {!desktop && <p className="form-hint form-hint-warn">La descarga y la instalación solo están disponibles en la aplicación de escritorio. Esta vista es de previsualización.</p>}
+      {!desktop && <p className="form-hint form-hint-warn">La descarga y la instalación solo están disponibles en la aplicación de escritorio.</p>}
     </Panel>
   );
 }

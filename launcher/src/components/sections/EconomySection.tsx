@@ -263,7 +263,7 @@ export function EconomySection({ apiUrl, token, selectedCharacter, onRefreshChar
 
       {loading && !overview && <div className="inline-state"><LoaderCircle size={18} className="spin" aria-hidden="true" /> Cargando cartera FOC…</div>}
       {loadError && <div className="form-error" role="alert"><AlertTriangle size={17} aria-hidden="true" /><span>{loadError}</span></div>}
-      {stale && overview && <p className="form-hint form-hint-warn">Los datos mostrados pueden estar desactualizados. Los cambios quedan deshabilitados hasta recuperar la conexión con la API.</p>}
+      {stale && overview && <p className="form-hint form-hint-warn">Los datos mostrados pueden estar desactualizados. Los cambios quedan deshabilitados hasta recuperar la conexión con el servidor.</p>}
       {actionError && <div className="form-error" role="alert"><AlertTriangle size={17} aria-hidden="true" /><span>{actionError}</span></div>}
       {notice && <div className="form-notice" role="status"><Check size={17} aria-hidden="true" /><span>{notice}</span></div>}
 

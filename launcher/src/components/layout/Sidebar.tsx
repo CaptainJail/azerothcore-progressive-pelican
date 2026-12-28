@@ -63,7 +63,7 @@ export function Sidebar({ session, realm, section, gameStatus, isAdmin, shopEnab
 
       <div className="sidebar-status">
         <p className="eyebrow">Estado del reino</p>
-        <StatusBadge state={worldState} label="Mundo" detail={realm ? (realm.world ? "En línea" : "Offline") : "Solo app"} />
+        <StatusBadge state={worldState} label="Mundo" detail={realm ? (realm.world ? "En línea" : "Sin conexión") : "Comprobando"} />
       </div>
 
       <div className="sidebar-account">

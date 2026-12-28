@@ -91,7 +91,7 @@ export function ModelPreview({ item, gamePath }: ModelPreviewProps) {
     return (
       <div className="model-preview-fallback">
         <Box size={18} aria-hidden="true" />
-        <span>{item.kind === "mount" ? "Esta montura aún no tiene un modelo 3D asociado." : "Vista 3D no disponible para artículos sin modelo."}</span>
+        <span>{item.kind === "mount" ? "Vista 3D no disponible para esta montura." : "Vista 3D no disponible para artículos sin modelo."}</span>
       </div>
     );
   }

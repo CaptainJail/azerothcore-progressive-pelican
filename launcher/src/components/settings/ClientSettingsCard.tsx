@@ -25,7 +25,7 @@ export function ClientSettingsCard({ gamePath, onChooseFolder, onLogout }: Clien
       <div className="about-block">
         <p className="eyebrow">Acerca de</p>
         <p><strong>{SERVER_NAME} Launcher</strong> <span className="inline-code">v{APP_VERSION}</span></p>
-        <p className="small-muted">Tauri 2 + Rust · Interfaz React. La contraseña se envía solo a la API configurada y no se guarda en disco.</p>
+        <p className="small-muted">Tu contraseña se envía únicamente al servidor del reino para iniciar sesión.</p>
       </div>
       <div className="panel-actions">
         <Button variant="quiet" icon={<LogOut size={16} aria-hidden="true" />} onClick={onLogout}>Cerrar sesión</Button>

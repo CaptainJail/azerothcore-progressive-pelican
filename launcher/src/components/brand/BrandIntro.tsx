@@ -7,7 +7,6 @@ import { BrandLogo } from "../BrandLogo";
 import { StatusBadge, type StatusState } from "../ui/StatusBadge";
 
 interface BrandIntroProps {
-  apiUrl: string;
   health: Health | null;
   healthError: string | null;
   realm: RealmStatus | null;
@@ -20,19 +19,19 @@ function realmState(value: boolean | undefined): StatusState {
   return "unknown";
 }
 
-function realmDetail(state: StatusState, port: string): string {
-  if (state === "online") return `En línea · ${port}`;
+function realmDetail(state: StatusState): string {
+  if (state === "online") return "En línea";
   if (state === "offline") return "Sin conexión";
   return "Comprobando";
 }
 
 /** Columna visual de bienvenida en la pantalla de acceso. */
-export function BrandIntro({ apiUrl, health, healthError, realm, onCheckApi }: BrandIntroProps) {
+export function BrandIntro({ health, healthError, realm, onCheckApi }: BrandIntroProps) {
   const [checking, setChecking] = useState(false);
   const apiState: StatusState = healthError ? "offline" : health ? "online" : "pending";
   const authState = realmState(realm?.auth);
   const worldState = realmState(realm?.world);
-  const apiDetail = healthError ? "Sin conexión" : health ? `v${health.version} · En línea` : "Comprobando";
+  const apiDetail = healthError ? "Sin conexión" : health?.ok ? "En línea" : health ? "Sin conexión" : "Comprobando";
 
   async function handleCheck() {
     if (checking) return;
@@ -81,10 +80,9 @@ export function BrandIntro({ apiUrl, health, healthError, realm, onCheckApi }: B
         >
           <RefreshCw size={15} aria-hidden="true" className={checking ? "spin" : ""} />
         </button>
-        <StatusBadge state={apiState} label="API del launcher" detail={apiDetail} />
-        <StatusBadge state={authState} label="Autenticación" detail={realmDetail(authState, "puerto 3724")} />
-        <StatusBadge state={worldState} label="Mundo" detail={realmDetail(worldState, "puerto 8085")} />
-        <span className="api-url" title={apiUrl}>{apiUrl.replace(/^https?:\/\//, "")}</span>
+        <StatusBadge state={apiState} label="Servicio del launcher" detail={apiDetail} />
+        <StatusBadge state={authState} label="Autenticación" detail={realmDetail(authState)} />
+        <StatusBadge state={worldState} label="Mundo" detail={realmDetail(worldState)} />
       </div>
     </section>
   );

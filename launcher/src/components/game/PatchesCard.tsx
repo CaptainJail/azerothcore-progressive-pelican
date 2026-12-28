@@ -32,7 +32,7 @@ export function PatchesCard({ patches, localState, applicablePatches, loading, e
       </div>
       {loading && <div className="inline-state"><RefreshCw size={18} className="spin" aria-hidden="true" /> Consultando parches…</div>}
       {!loading && !error && !unavailable && patches.length === 0 && (
-        <p className="small-muted">No hay parches publicados todavía. Cuando el administrador publique una actualización, aparecerá aquí para aplicarla sobre tu instalación.</p>
+        <p className="small-muted">No hay parches publicados todavía. Cuando se publique una actualización, aparecerá aquí para aplicarla sobre tu instalación.</p>
       )}
       {!loading && unavailable && (
         <p className="small-muted">No se pudieron consultar los parches. Usa «Reintentar» en la tarjeta del cliente.</p>

@@ -21,7 +21,7 @@ export function SettingsSection({ apiUrl, health, healthError, onSaveApi, onRefr
       <SectionIntro
         eyebrow="Preferencias"
         title="Ajustes del launcher"
-        description="La dirección de la API determina dónde se crean las cuentas y desde dónde se descargan el juego, los parches y la tienda."
+        description="La dirección del servidor determina desde dónde se crean las cuentas y se descargan el juego, los parches y la tienda."
       />
       <div className="two-column-grid settings-grid">
         <ApiSettingsCard apiUrl={apiUrl} health={health} healthError={healthError} onSaveApi={onSaveApi} onRefreshStatus={onRefreshStatus} />

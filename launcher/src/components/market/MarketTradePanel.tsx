@@ -81,7 +81,7 @@ function failureLabel(operation: MarketOperation): string {
     CANNOT_BID_OWN_AUCTION: "No puedes operar sobre una subasta tuya o de otro personaje de tu cuenta.",
     HOUSE_NOT_AVAILABLE: "Tu personaje no puede usar esa casa de subastas.",
     CHARACTER_NOT_OWNED: "El personaje ya no pertenece a tu cuenta.",
-    ACCOUNT_NOT_ALLOWED: "Tu cuenta no está incluida en la prueba interna.",
+    ACCOUNT_NOT_ALLOWED: "Tu cuenta no puede usar la Casa de Subastas desde el launcher en este momento.",
     AUCTION_BUSY: "Otra operación sobre la subasta sigue en curso. Actualiza el estado.",
     RETRY_EXHAUSTED: "No se pudo confirmar la operación tras varios intentos; no se cobró.",
   };
@@ -255,7 +255,7 @@ export function MarketTradePanel({ apiUrl, token, character, auction, onComplete
       )}
       {!status && statusLoading && <p className="market-trade-state"><LoaderCircle size={16} className="spin" aria-hidden="true" /> Consultando si tu cuenta puede operar…</p>}
       {status && !status.canTrade && (
-        <div className="market-trade-alert" role="status"><AlertTriangle size={16} aria-hidden="true" /><span>{!status.writeEnabled ? "La cola de la Casa de Subastas está desactivada. Esta vista permanece en modo consulta." : !status.accountAllowed ? "La cola está activa, pero tu cuenta aún no está en la prueba interna." : "Esta cuenta no puede operar ahora mismo."}</span></div>
+        <div className="market-trade-alert" role="status"><AlertTriangle size={16} aria-hidden="true" /><span>Las operaciones desde el launcher no están disponibles temporalmente. Puedes seguir usando la Casa de Subastas dentro del juego.</span></div>
       )}
       {status?.canTrade && character.online && (
         <div className="market-trade-alert" role="alert"><AlertTriangle size={16} aria-hidden="true" /><span>Cierra el juego con <strong>{character.name}</strong> para pujar o comprar desde el launcher.</span></div>
@@ -305,7 +305,7 @@ export function MarketTradePanel({ apiUrl, token, character, auction, onComplete
       )}
       {pending && !operation && (
         <div className="market-trade-recovery" role="status">
-          <span>Hay un intento guardado en este dispositivo del {new Date(pending.storedAt).toLocaleString("es")}. Si ya lo enviaste, pulsa consultar estado; si no, el próximo envío reutilizará su clave idempotente.</span>
+          <span>Tienes una operación pendiente de confirmar en este dispositivo desde el {new Date(pending.storedAt).toLocaleString("es")}. Puedes consultar su estado sin volver a enviarla.</span>
           {pending.operationId && <Button variant="quiet" loading={polling} onClick={() => { setError(null); setReloadTick((value) => value + 1); }}>Consultar estado</Button>}
           <Button variant="quiet" disabled={locked} onClick={resetIntent}>Descartar intento</Button>
         </div>
@@ -331,7 +331,7 @@ export function MarketTradePanel({ apiUrl, token, character, auction, onComplete
           <div className="confirm-summary-line"><span>Acción</span><strong>{wantsBuyout ? "Compra inmediata" : "Puja"}</strong></div>
           <div className="confirm-summary-line"><span>Importe a cobrar</span><strong>{amountCopper === null ? "—" : formatMoney(amountCopper)}</strong></div>
         </div>
-        <p className="confirm-note">El personaje debe permanecer desconectado. El oro se mueve en una única transacción del servidor; si la subasta cambió o falta oro, no se cobra.</p>
+        <p className="confirm-note">El personaje debe permanecer desconectado. Si la subasta cambió o falta oro, no se realiza ningún cargo.</p>
       </ConfirmDialog>
     </section>
   );

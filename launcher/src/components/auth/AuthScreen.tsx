@@ -55,12 +55,12 @@ export function AuthScreen({ apiUrl, health, healthError, realm, notice, prefill
   }
 
   const visibleNotice = localNotice || notice;
-  const apiWarning = healthError || (!health ? "Comprobando la conexión con la API del launcher." : null);
+  const apiWarning = healthError || (!health ? "Comprobando la conexión con el servicio del launcher." : null);
 
   return (
     <main className="auth-shell">
       <BackgroundVideo className="auth-video" />
-      <BrandIntro apiUrl={apiUrl} health={health} healthError={healthError} realm={realm} onCheckApi={onCheckApi} />
+      <BrandIntro health={health} healthError={healthError} realm={realm} onCheckApi={onCheckApi} />
       <section className="auth-panel" aria-labelledby="auth-title">
         <div className="auth-panel-inner auth-card">
           <div className="auth-card-heading">
