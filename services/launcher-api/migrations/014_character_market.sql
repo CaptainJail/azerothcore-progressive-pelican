@@ -3,6 +3,10 @@
 -- El módulo mod-forja-character-market es el único ejecutor de create/cancel/buy.
 -- La API solo encola intenciones y consulta el estado; nunca mueve FOC ni personajes.
 
+-- Los mensajes del PROCEDURE contienen tildes. Sin declarar la conexión, algunos
+-- clientes guardan el texto como mojibake aunque la tabla sea utf8mb4.
+SET NAMES utf8mb4;
+
 USE `acore_characters`;
 
 CREATE TABLE IF NOT EXISTS `character_market_runtime_settings` (
@@ -377,7 +381,11 @@ DELIMITER ;
 --   GRANT SELECT ON acore_characters.character_market_listings TO 'forja_api'@'%';
 --   GRANT SELECT ON acore_characters.character_market_sales TO 'forja_api'@'%';
 -- La lectura de elegibilidad necesita además SELECT en mail, guild_member y
--- arena_team_member. El PROCEDURE y las tablas de negocio solo los usa el
+-- arena_team_member:
+--   GRANT SELECT ON acore_characters.mail TO 'forja_api'@'%';
+--   GRANT SELECT ON acore_characters.guild_member TO 'forja_api'@'%';
+--   GRANT SELECT ON acore_characters.arena_team_member TO 'forja_api'@'%';
+-- El PROCEDURE y las tablas de negocio solo los usa el
 -- trabajador del mundo; la API nunca recibe EXECUTE ni UPDATE/DELETE aquí.
 -- Aplicar esos GRANT una vez como root y FLUSH PRIVILEGES (no se ejecutan en
 -- esta migración para no asumir el nombre/host de la cuenta en otros entornos).

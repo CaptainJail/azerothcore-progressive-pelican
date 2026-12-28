@@ -187,18 +187,86 @@ en el árbol local.
   inexistente. No tocó personajes ni FOC; el recibo diagnóstico se eliminó y
   se confirmaron de nuevo cero órdenes y cero publicaciones.
 
+### Aceptación realista entre dos cuentas sintéticas
+
+Ejecutada sobre la API, el trabajador mundial, MySQL y el bundle del launcher
+reales de producción, sin usar cuentas ni personajes de jugadores:
+
+1. Se registraron por la API dos cuentas temporales (`cmts073949`, cuenta 7054 y
+   `cmtb073949`, cuenta 7055), se autenticaron y se crearon dos personajes
+   sintéticos nivel 80 (`9900001 Cmtsell0739` y `9900002 Cmtbuy0739`). Al
+   vendedor se le dio un objeto de prueba en inventario (`Thunderfury…`,
+   `itemGuid=9910001`, entrada 19019). El comprador recibió 50 FOC de prueba y
+   se activó únicamente su allowlist y la del vendedor, con comisión temporal
+   del 5 %. El resto de cuentas siguió sin acceso.
+2. La publicación real se encoló por API (`create`, comando 2) y el trabajador
+   mundial la confirmó: recibo `completed/LISTED`, publicación 1. El vendedor
+   dejó de ser dueño y su listado de personajes quedó vacío; su cartera siguió
+   en 0 y el objeto continuó en custodia.
+3. La compra real (`buy`, comando 3) terminó `completed/SOLD`, intento 1:
+   precio 2500 centiFOC, comisión 125, neto 2375. Carteras finales:
+   comprador 2500, vendedor 2375, reservados 0. Asientos del libro:
+   comprador −2500 y vendedor +2375 referenciando la venta 1. Conservación:
+   2500 + 2375 + 125 = 5000.
+4. El dueño de los dos personajes pasó a ser la cuenta compradora. La API de
+   inventario del comprador mostró el mismo objeto y la del vendedor respondió
+   403. La publicación salió del catálogo activo.
+5. Desde el bundle real del launcher, autenticado con la sesión sintética del
+   comprador, se vio la sección Personajes con 25 FOC disponibles y comisión
+   del 5 %. Se vendió el personaje adquirido a 30 FOC mediante el diálogo real
+   (aceptación explícita incluida), el trabajador lo confirmó (`create`,
+   comando 8) y apareció como publicación propia. Se canceló desde el diálogo
+   real: trabajador `completed/CANCELLED` (comando 9), sin mover FOC; el
+   personaje volvió al comprador con su inventario. Se guardó captura de la
+   publicación real en `cm_live_market.png` del workspace de trabajo.
+6. Reintentar la compra ya completada con la misma clave y el mismo cuerpo
+   devolvió HTTP 200 con el mismo recibo 3; usar la misma clave con otro precio
+   esperado devolvió HTTP 409 y no movió saldo. En total: 1 venta, 4
+   publicaciones (1 vendida y 3 canceladas por pruebas repetidas de la UI), 8
+   recibos de negocio, todos completados; el
+   diagnóstico inválido falló como estaba previsto.
+
+La prueba real descubrió y permitió corregir antes de cerrar:
+
+- privilegios insuficientes del usuario MySQL de la API para las tablas nuevas
+  y las lecturas de elegibilidad; se añadieron solo los GRANT descritos al pie
+  de la migración;
+- `characters.name` es VARBINARY en el esquema fijado: la API ahora lo convierte
+  a texto con `CAST(... AS CHAR) AS name`;
+- la consulta de idempotencia debía seleccionar y decodificar `request_hash`
+  como texto, y la compra debía incluir en el hash el precio esperado del
+  cliente (corregido en `e4a6356`, `e916c58`, `7f6ad8f` y `fe80dcf`);
+- los mensajes con tildes del PROCEDURE se guardaron como mojibake al aplicar
+  originalmente la migración sin charset de conexión. Se reaplicó la definición
+  con `--default-character-set=utf8mb4`, se añadió `SET NAMES utf8mb4` a la
+  fuente y una cancelación nueva devolvió correctamente
+  «Publicación cancelada; el personaje volvió a tu cuenta.».
+
+El API final quedó en una imagen construida desde `fe80dcf` y sondeado en
+caliente con la prueba de idempotencia. Al terminar se cerraron las sesiones
+de prueba, se desactivó el mercado, se vació la allowlist y se eliminaron de
+producción ambos personajes, el objeto, las carteras, ventas, asientos,
+publicaciones, recibos y las dos cuentas temporales. La comprobación final
+devolvió `enabled=0`, comisión 0 y cero filas en allowlist, comandos, listings,
+ventas, eventos, carteras de prueba, personajes de prueba, objetos de prueba y
+cuentas de prueba. El mercado vuelve a estar cerrado para todos.
+
 ### Pendiente antes de habilitar dinero real
 
 - El mercado **no está abierto**: `enabled=0` y allowlist vacía; la release
   muestra la sección únicamente a cuentas que la API marque puede operar.
-- Falta una prueba integral aislada con mundo + API + launcher usando cuentas
-  sintéticas, recorriendo publicar/cancelar/comprar con el cliente conectado y
-  desconectado, y `SIGKILL` antes/después del COMMIT. La prueba SQL valida la
-  atomicidad de MySQL y el diagnóstico valida el consumo de cola, pero no
-  sustituyen esa prueba completa.
-- No se ha probado una venta real con el cliente WoW ni se ha habilitado
-  ninguna cuenta real. El bloqueo de conexión y las precondiciones del núcleo
-  deben confirmarse en staging antes de insertar la primera cuenta de prueba.
+- Ya se recorrió la compraventa, custodia, inventario y cancelación reales con
+  dos cuentas sintéticas, API, mundo, MySQL y launcher reales.
+- Antes de abrir a jugadores falta probar en staging aislado con cliente WoW
+  real: inicio de sesión del personaje ya transferido, progreso adicional,
+  intento de conexión mientras está en custodia y `SIGKILL` antes/después del
+  COMMIT. La prueba SQL y la aceptación realista validan la lógica y la
+  integración, pero no sustituyen esas comprobaciones destructivas.
+- El personaje sintético de esta prueba se creó como fixture mínimo de base de
+  datos, no mediante la creación completa del cliente. Que pueda entrar al
+  mundo con todas sus habilidades/estado es precisamente lo que debe validarse
+  con el cliente real antes de habilitar cuentas de jugadores.
+- Ninguna cuenta real fue habilitada ni se movió riqueza real de jugadores.
 
 ## Despliegue y recuperación operativa
 
