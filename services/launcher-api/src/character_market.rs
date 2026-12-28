@@ -58,7 +58,7 @@ fn request_hash(action: &str, character_guid: u32, listing_id: u64, price: u64, 
 }
 
 const COMMAND_SELECT: &str =
-    "SELECT id,request_hash,action,character_guid,listing_id,price_foc_centi,status,result_code,result_message,\
+    "SELECT id,CAST(request_hash AS CHAR) AS request_hash,action,character_guid,listing_id,price_foc_centi,status,result_code,result_message,\
      attempts,CAST(created_at AS CHAR) AS created_at_text,CAST(finished_at AS CHAR) AS finished_at_text \
      FROM character_market_commands";
 
