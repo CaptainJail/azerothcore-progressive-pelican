@@ -157,9 +157,12 @@ real y API simulada: seis PASS.
   toda la lógica; el segundo solo corrigió la categoría del logger a
   `module.forja.character.market` para que los latidos quedaran en el log.
 
-El movimiento de la subasta a Tienda que ya estaba sin versionar
-**no forma parte de ninguno de estos commits ni releases**; sigue únicamente
-en el árbol local.
+El movimiento de la subasta a Tienda y la integración del mercado de personajes
+como tercera pestaña se publicaron después en el commit `8aa8070`, release
+**v0.8.24**. La barra lateral ya no tiene una entrada independiente Personajes:
+la pestaña vive dentro de Tienda y se muestra siempre a cuentas autenticadas.
+Si el mercado está cerrado para una cuenta, la pestaña sigue visible con el
+aviso de cierre y las operaciones deshabilitadas.
 
 ### Producción: instalado, pero deliberadamente cerrado
 
@@ -251,13 +254,33 @@ devolvió `enabled=0`, comisión 0 y cero filas en allowlist, comandos, listings
 ventas, eventos, carteras de prueba, personajes de prueba, objetos de prueba y
 cuentas de prueba. El mercado vuelve a estar cerrado para todos.
 
-### Pendiente antes de habilitar dinero real
+### Apertura general autorizada
 
-- El mercado **no está abierto**: `enabled=0` y allowlist vacía; la release
-  muestra la sección únicamente a cuentas que la API marque puede operar.
+El 28 de diciembre, después de la aceptación y a petición expresa del
+propietario, se aplicó en producción
+`015_character_market_general_access.sql`:
+
+- `enabled=1`, comisión `0` (no se aprobó ninguna tarifa), precio mínimo 1 FOC,
+  máximo 10.000.000 FOC, nivel mínimo 10 y máximo 10 personajes por cuenta.
+- Todas las cuentas existentes quedaron incluidas en la allowlist. Comprobación
+  real: **7023 cuentas activas, 7023 autorizaciones habilitadas, 0 cuentas sin
+  autorización, 0 autorizaciones deshabilitadas y 0 huérfanas**.
+- Trigger `acore_auth.forja_character_market_allow_new_account`, `AFTER INSERT`
+  sobre `acore_auth.account`, comprobado en `information_schema.triggers`:
+  toda cuenta nueva recibe autorización automáticamente.
+- La activación no creó ni vendió personajes, no movió FOC y no creó recibos.
+- La comprobación de salud de la API siguió siendo correcta.
+
+La allowlist permite revocar una cuenta con `enabled=0`; el interruptor maestro
+sigue siendo `character_market_runtime_settings.enabled`. Las cancelaciones
+deben seguir procesándose con el mercado deshabilitado.
+
+### Limitaciones conocidas tras la apertura
+
 - Ya se recorrió la compraventa, custodia, inventario y cancelación reales con
   dos cuentas sintéticas, API, mundo, MySQL y launcher reales.
-- Antes de abrir a jugadores falta probar en staging aislado con cliente WoW
+- El mercado está abierto a todas las cuentas por decisión expresa del
+  propietario, aunque sigue pendiente probar en staging aislado con cliente WoW
   real: inicio de sesión del personaje ya transferido, progreso adicional,
   intento de conexión mientras está en custodia y `SIGKILL` antes/después del
   COMMIT. La prueba SQL y la aceptación realista validan la lógica y la
@@ -265,8 +288,8 @@ cuentas de prueba. El mercado vuelve a estar cerrado para todos.
 - El personaje sintético de esta prueba se creó como fixture mínimo de base de
   datos, no mediante la creación completa del cliente. Que pueda entrar al
   mundo con todas sus habilidades/estado es precisamente lo que debe validarse
-  con el cliente real antes de habilitar cuentas de jugadores.
-- Ninguna cuenta real fue habilitada ni se movió riqueza real de jugadores.
+  con el cliente real.
+- La comisión está en 0; cambiarla es una decisión económica posterior.
 
 ## Despliegue y recuperación operativa
 
