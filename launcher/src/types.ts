@@ -463,4 +463,4 @@ export interface LaunchResult {
 }
 
 export type AuthMode = "login" | "register" | "reset";
-export type Section = "home" | "patches" | "shop" | "economy" | "inventory" | "characterMarket" | "account" | "settings" | "admin";
+export type Section = "home" | "patches" | "shop" | "economy" | "inventory" | "account" | "settings" | "admin";

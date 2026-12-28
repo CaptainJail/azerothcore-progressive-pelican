@@ -52,6 +52,8 @@ const server = http.createServer(async (req, res) => {
   if (p === "/api/v1/account/permissions") return json(res, 200, { isAdmin: false, totpEnrolled: false, minGmlevel: 0 });
   if (p === "/api/v1/economy/wallet") return json(res, 200, { name: "FOC", balance: 0, reserved: 0, enabled: false, iconUrl: null });
   if (p === "/api/v1/friends") return json(res, 200, []);
+  if (p === "/api/v1/shop/catalog") return json(res, 200, { items: [], categories: [], character: null, shopEnabled: true, bridgeOnline: true, focEnabled: false, focName: "FOC", focBuyRateCopper: 0 });
+  if (p === "/api/v1/shop/orders") return json(res, 200, []);
   if (p === "/api/v1/characters/90002/inventory") return json(res, 200, { character: { guid: 90002, name: "StageBidder1" }, items: [] });
   if (p === "/api/v1/auction-house") return json(res, 200, { now: now(), items: [auction], readOnly: true });
   if (p === "/api/v1/market/status") return json(res, 200, { writeEnabled: tradeEnabled, accountAllowed: true, canTrade: tradeEnabled });
@@ -94,22 +96,44 @@ page.on("pageerror", (error) => pageErrors.push(String(error)));
 await page.addInitScript(({ base, expiresAt }) => {
   localStorage.setItem("forja.apiUrl", base);
   localStorage.setItem("forja.friendsOpen", "0");
+  localStorage.setItem("forja.gamePath", "C:\\Games\\World of Warcraft");
   localStorage.setItem("forja.session", JSON.stringify({ token: "e2e-token", expiresAt, account: { id: 7, username: "e2e_internal", expansion: 2, email: null } }));
   localStorage.setItem("forja.selectedCharacter.7", "90002");
+  // Simula la presencia de la aplicación de escritorio con el cliente instalado
+  // para recorrer la misma navegación y componentes que usa el jugador.
+  let callbackId = 1;
+  window.__TAURI_INTERNALS__ = {
+    transformCallback: () => callbackId++,
+    invoke: async (command, args = {}) => {
+      if (command === "api_health") return { ok: true, service: "launcher-api", version: "e2e", game: "WoLK", realm: "Staging" };
+      if (command === "check_realm") return { auth: true, world: true, host: args.host || "127.0.0.1" };
+      if (command === "list_characters") return [{ guid: 90002, name: "StageBidder1", level: 80, race: 1, class: 1, online: false, money: 5000000, xp: 0, xpIntoLevel: 0, xpForNextLevel: 1 }];
+      if (command === "game_status") return { installed: true, executable: "Wow.exe", version: "3.3.5a", profile: "wow-wotlk-3.3.5a", gamePath: args.gamePath };
+      if (command === "game_state") return { profile: "wow-wotlk-3.3.5a", version: "3.3.5a", installedAt: 1, files: {} };
+      if (command === "game_latest") return null;
+      if (command === "game_patches") return [];
+      if (command === "game_default_path") return null;
+      throw new Error(`comando nativo no simulado: ${command}`);
+    },
+  };
 }, { base, expiresAt: Date.now() + 3600000 });
 
 async function pass(name) { console.log("PASS", name); }
 async function openAuctions(withForm = true) {
-  await page.getByRole("button", { name: "Inventario", exact: true }).click();
-  await page.getByRole("button", { name: /Casa de Subastas/ }).click();
+  await page.getByRole("button", { name: "Tienda", exact: true }).click();
+  await page.getByRole("button", { name: "Casa de Subastas", exact: true }).click();
   await page.getByRole("button", { name: "Pujar o comprar" }).click();
   await page.getByRole("heading", { name: "Espada de Prueba" }).waitFor();
   if (withForm) await page.getByLabel("Oferta en oro").waitFor();
 }
 try {
   await page.goto(base, { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "Inventario", exact: true }).click();
+  await page.getByRole("heading", { name: "Inventario y baúl" }).waitFor();
+  assert.equal(await page.getByRole("button", { name: /Casa de Subastas/ }).count(), 0);
+  await pass("Inventario ya no muestra pestaña ni contenido de la Casa de Subastas");
   await openAuctions();
-  await pass("launcher real renderiza el panel de mercado para cuenta habilitada");
+  await pass("Tienda muestra la Casa de Subastas como pestaña y renderiza el panel de mercado");
   assert.equal(await page.getByLabel("Oferta en oro").inputValue(), "10");
   await page.getByRole("button", { name: "Revisar y pujar" }).click();
   await page.getByRole("button", { name: "Enviar puja" }).click();

@@ -120,18 +120,22 @@ const waitDone = (id) => page.getByText(`Recibo #${id}`, { exact: false }).waitF
 
 try {
   await page.goto(base, { waitUntil: "domcontentloaded" });
-  await page.getByRole("heading", { name: "Inicio", exact: false }).first().waitFor({ timeout: 10000 }).catch(() => undefined);
-  await page.waitForTimeout(400);
-  assert.equal(await page.getByRole("button", { name: "Personajes", exact: true }).count(), 0);
-  await pass("cuenta no incluida no ve el mercado de personajes");
+  await page.getByRole("button", { name: "Tienda", exact: true }).click();
+  await page.getByRole("button", { name: "Tienda del reino", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Personajes", exact: true }).click();
+  await page.getByRole("heading", { name: "Casa de personajes" }).waitFor({ timeout: 10000 });
+  await page.getByText("Mercado cerrado temporalmente", { exact: false }).waitFor();
+  await pass("cuenta no incluida ve Personajes dentro de Tienda con el mercado cerrado");
 
   allowed = true;
   await page.reload({ waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "Tienda", exact: true }).click();
   await page.getByRole("button", { name: "Personajes", exact: true }).click();
+  assert.deepEqual((await page.locator(".shop-tabs button").allTextContents()).map((label) => label.trim()), ["Tienda del reino", "Casa de Subastas", "Personajes"]);
   await page.getByRole("heading", { name: "Casa de personajes" }).waitFor({ timeout: 10000 });
   assert.match(await page.locator(".character-market-summary").innerText(), /490,00 FOC/);
   await page.getByText("Debe salir de su gremio.", { exact: false }).waitFor();
-  await pass("cuenta autorizada ve mercado, saldo disponible y bloqueos de elegibilidad");
+  await pass("Tienda muestra las tres pestañas y, con cuenta autorizada, saldo disponible y bloqueos de elegibilidad");
 
   await page.getByRole("button", { name: "Vender personaje", exact: true }).click();
   await page.getByLabel("Precio de venta en FOC").fill("125.50");
@@ -164,6 +168,7 @@ try {
 
   const beforeReload = posts.length;
   await page.reload({ waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "Tienda", exact: true }).click();
   await page.getByRole("button", { name: "Personajes", exact: true }).click();
   await page.getByText("Recibo #2", { exact: false }).waitFor({ timeout: 10000 });
   assert.equal(posts.length, beforeReload);
@@ -171,9 +176,11 @@ try {
 
   operationsEnabled = false;
   await page.reload({ waitUntil: "domcontentloaded" });
-  await page.waitForTimeout(500);
-  assert.equal(await page.getByRole("button", { name: "Personajes", exact: true }).count(), 0);
-  await pass("mercado deshabilitado desaparece de la navegación");
+  await page.getByRole("button", { name: "Tienda", exact: true }).click();
+  await page.getByRole("button", { name: "Personajes", exact: true }).click();
+  await page.getByRole("heading", { name: "Casa de personajes" }).waitFor({ timeout: 10000 });
+  await page.getByText("Mercado cerrado temporalmente", { exact: false }).waitFor();
+  await pass("mercado deshabilitado conserva la pestaña y explica que está cerrado");
   assert.deepEqual(pageErrors, []);
   console.log("CHARACTER_MARKET_UI_E2E_OK", JSON.stringify({ posts: posts.length, orders: orders.size }));
 } finally {

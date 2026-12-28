@@ -13,7 +13,6 @@ import {
 import { errorMessage, focCentiToInput, focInputToCenti, formatFoc } from "../../utils/format";
 import { Panel } from "../ui/Panel";
 import { Button } from "../ui/Button";
-import { SectionIntro } from "../ui/SectionIntro";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 
 interface CharacterMarketSectionProps {
@@ -219,12 +218,6 @@ export function CharacterMarketSection({ apiUrl, token, accountId, focWallet, on
 
   return (
     <div className="section-stack character-market">
-      <SectionIntro
-        eyebrow="Mercado del reino"
-        title="Personajes"
-        description="Vende o compra un personaje completo con FOC. La propiedad y el saldo se mueven juntos: si una comprobación falla, no se cobra ni cambia el dueño."
-      />
-
       {status && !status.canTrade && (
         <Panel className="character-market-closed">
           <AlertTriangle size={20} aria-hidden="true" />

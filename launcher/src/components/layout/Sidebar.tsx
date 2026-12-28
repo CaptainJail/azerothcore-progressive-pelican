@@ -12,7 +12,6 @@ interface SidebarProps {
   gameStatus: GameStatus | null;
   isAdmin: boolean;
   shopEnabled: boolean;
-  characterMarketEnabled: boolean;
   launching: boolean;
   onPlay: () => void;
   onNavigate: (section: Section) => void;
@@ -24,16 +23,13 @@ const NAV_ITEMS: Array<{ target: Section; label: string; icon: string }> = [
   { target: "patches", label: "Juego y parches", icon: "anvil" },
   { target: "shop", label: "Tienda", icon: "coins" },
   { target: "inventory", label: "Inventario", icon: "backpack" },
-  { target: "characterMarket", label: "Personajes", icon: "coins" },
   { target: "account", label: "Cuenta", icon: "crested-helmet" },
 ];
 
 /** Barra lateral: marca, navegación, estado y cuenta conectada. */
-export function Sidebar({ session, realm, section, gameStatus, isAdmin, shopEnabled, characterMarketEnabled, launching, onPlay, onNavigate, onLogout }: SidebarProps) {
+export function Sidebar({ session, realm, section, gameStatus, isAdmin, shopEnabled, launching, onPlay, onNavigate, onLogout }: SidebarProps) {
   const worldState = realm?.world === true ? "online" : realm?.world === false ? "offline" : "unknown";
-  const visibleNavItems = NAV_ITEMS.filter((item) =>
-    (item.target !== "shop" || shopEnabled) &&
-    (item.target !== "characterMarket" || characterMarketEnabled));
+  const visibleNavItems = NAV_ITEMS.filter((item) => item.target !== "shop" || shopEnabled);
   return (
     <aside className="sidebar">
       <div className="sidebar-brand">

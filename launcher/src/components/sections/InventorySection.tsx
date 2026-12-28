@@ -1,14 +1,13 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
-import { AlertTriangle, Archive, Backpack, Briefcase, Check, Clock, KeyRound, Landmark, LayoutGrid, LoaderCircle, RefreshCw, Search, Shield, ShoppingCart } from "lucide-react";
-import type { AuctionHouseItem, AuctionHouseResponse, CharacterSummary, InventoryItem, InventoryResponse, VaultItem, VaultResponse } from "../../types";
-import { depositToVault, getAuctionHouse, getCharacterInventory, getVault, getViewerStatus, prepareViewer, transferItem, withdrawFromVault } from "../../api";
+import { AlertTriangle, Archive, Backpack, Briefcase, Check, KeyRound, Landmark, LayoutGrid, LoaderCircle, RefreshCw, Search, Shield } from "lucide-react";
+import type { CharacterSummary, InventoryItem, InventoryResponse, VaultItem, VaultResponse } from "../../types";
+import { depositToVault, getCharacterInventory, getVault, getViewerStatus, prepareViewer, transferItem, withdrawFromVault } from "../../api";
 import { errorMessage, formatMoney } from "../../utils/format";
 import { Panel } from "../ui/Panel";
 import { Button } from "../ui/Button";
 import { SectionIntro } from "../ui/SectionIntro";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
-import { MarketTradePanel } from "../market/MarketTradePanel";
 
 interface InventorySectionProps {
   apiUrl: string;
@@ -42,20 +41,6 @@ const LOCATION_ICONS: Record<string, typeof Backpack> = {
 type SortKey = (typeof SORTS)[number]["value"];
 type SlotItem = Pick<InventoryItem, "itemGuid" | "itemEntry" | "count" | "name" | "quality" | "itemLevel" | "displayId" | "icon">;
 type PendingOp = { itemGuid: number; source: "inventory" | "vault"; id: number; label: string };
-
-function remaining(seconds: number): string {
-  if (seconds <= 0) return "Finalizada";
-  if (seconds < 3600) return `${Math.max(1, Math.round(seconds / 60))} min`;
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)} h ${Math.floor((seconds % 3600) / 60)} min`;
-  return `${Math.floor(seconds / 86400)} d ${Math.floor((seconds % 86400) / 3600)} h`;
-}
-
-function houseName(houseId: number): string {
-  if (houseId === 1) return "Alianza";
-  if (houseId === 2) return "Horda";
-  if (houseId === 7) return "Neutra";
-  return `Casa ${houseId}`;
-}
 
 function qualityName(quality: number): string {
   return QUALITY_NAMES[quality] ?? "Común";
@@ -110,17 +95,14 @@ function ItemSlot({ item, iconUrl, selected, pendingLabel, tabIndex, onSelect, o
   );
 }
 
-/** Inventario, baúl y Casa de Subastas del personaje seleccionado. */
+/** Inventario y baúl del personaje seleccionado. */
 export function InventorySection({ apiUrl, token, selectedCharacter, gamePath }: InventorySectionProps) {
-  const [tab, setTab] = useState<"inventory" | "vault" | "auctions">("inventory");
+  const [tab, setTab] = useState<"inventory" | "vault">("inventory");
   const [inventory, setInventory] = useState<InventoryResponse | null>(null);
-  const [auctions, setAuctions] = useState<AuctionHouseResponse | null>(null);
   const [vault, setVault] = useState<VaultResponse | null>(null);
   const [inventoryLoading, setInventoryLoading] = useState(false);
-  const [auctionLoading, setAuctionLoading] = useState(false);
   const [vaultLoading, setVaultLoading] = useState(false);
   const [inventoryError, setInventoryError] = useState<string | null>(null);
-  const [auctionError, setAuctionError] = useState<string | null>(null);
   const [vaultError, setVaultError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState<string | null>(null);
@@ -131,10 +113,6 @@ export function InventorySection({ apiUrl, token, selectedCharacter, gamePath }:
   const [vaultQuery, setVaultQuery] = useState("");
   const [vaultSort, setVaultSort] = useState<SortKey>("quality");
   const [vaultPage, setVaultPage] = useState(1);
-  const [auctionQuery, setAuctionQuery] = useState("");
-  const [marketAuctionId, setMarketAuctionId] = useState<number | null>(null);
-  const [searchApplied, setSearchApplied] = useState("");
-  const [nowTick, setNowTick] = useState(Math.floor(Date.now() / 1000));
   const [iconBase, setIconBase] = useState<string | null>(null);
   const [selectedGuid, setSelectedGuid] = useState<number | null>(null);
   const [selectedVaultGuid, setSelectedVaultGuid] = useState<number | null>(null);
@@ -149,7 +127,6 @@ export function InventorySection({ apiUrl, token, selectedCharacter, gamePath }:
   characterGuidRef.current = characterGuid;
   const inventorySeqRef = useRef(0);
   const vaultSeqRef = useRef(0);
-  const auctionSeqRef = useRef(0);
   const pendingTimersRef = useRef<Map<number, { timeouts: number[]; interval: number }>>(new Map());
 
   useEffect(() => {
@@ -233,21 +210,6 @@ export function InventorySection({ apiUrl, token, selectedCharacter, gamePath }:
     }
   }, [apiUrl, token]);
 
-  const loadAuctions = useCallback(async (search: string) => {
-    const seq = ++auctionSeqRef.current;
-    setAuctionLoading(true);
-    setAuctionError(null);
-    try {
-      const next = await getAuctionHouse(apiUrl, token, search);
-      if (seq !== auctionSeqRef.current) return;
-      setAuctions(next);
-    } catch (loadError) {
-      if (seq === auctionSeqRef.current) setAuctionError(errorMessage(loadError));
-    } finally {
-      if (seq === auctionSeqRef.current) setAuctionLoading(false);
-    }
-  }, [apiUrl, token]);
-
   function trackPending(op: PendingOp) {
     stopTimers(op.itemGuid);
     const refresh = () => {
@@ -286,7 +248,6 @@ export function InventorySection({ apiUrl, token, selectedCharacter, gamePath }:
     setActionError(null);
     setNotice(null);
     setStageFlash(null);
-    setMarketAuctionId(null);
     stopAllPending();
     if (characterGuid !== null) void loadInventory();
   }, [characterGuid, loadInventory]);
@@ -294,16 +255,6 @@ export function InventorySection({ apiUrl, token, selectedCharacter, gamePath }:
   useEffect(() => {
     if (tab === "vault") void loadVault();
   }, [tab, loadVault]);
-
-  useEffect(() => {
-    if (tab === "auctions" && !auctions && !auctionLoading && !auctionError) void loadAuctions(searchApplied);
-  }, [tab, auctions, auctionLoading, auctionError, loadAuctions, searchApplied]);
-
-  useEffect(() => {
-    if (tab !== "auctions") return;
-    const timer = window.setInterval(() => setNowTick(Math.floor(Date.now() / 1000)), 30000);
-    return () => window.clearInterval(timer);
-  }, [tab]);
 
   useEffect(() => {
     if (pendingOps.length === 0) return;
@@ -332,7 +283,6 @@ export function InventorySection({ apiUrl, token, selectedCharacter, gamePath }:
   useEffect(() => () => {
     inventorySeqRef.current += 1;
     vaultSeqRef.current += 1;
-    auctionSeqRef.current += 1;
     pendingTimersRef.current.forEach((entry, itemGuid) => {
       entry.timeouts.forEach((id) => window.clearTimeout(id));
       window.clearInterval(entry.interval);
@@ -397,7 +347,7 @@ export function InventorySection({ apiUrl, token, selectedCharacter, gamePath }:
     finally { setActionBusy(null); }
   }
 
-  function switchTab(next: "inventory" | "vault" | "auctions") {
+  function switchTab(next: "inventory" | "vault") {
     setTab(next);
     setActionError(null);
     setNotice(null);
@@ -413,15 +363,6 @@ export function InventorySection({ apiUrl, token, selectedCharacter, gamePath }:
     } finally {
       setInventoryConfirm(null);
     }
-  }
-
-  function handleAuctionSearch(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const term = auctionQuery.trim();
-    setSearchApplied(term);
-    setAuctions(null);
-    setAuctionError(null);
-    void loadAuctions(term);
   }
 
   function selectInventoryItem(itemGuid: number) {
@@ -479,9 +420,6 @@ export function InventorySection({ apiUrl, token, selectedCharacter, gamePath }:
   const vaultPercent = vaultCapacity > 0 ? Math.min(100, Math.round((vaultUsed / vaultCapacity) * 100)) : 0;
   const vaultStale = Boolean(vaultError && vault);
   const vaultUnavailable = Boolean(vaultError || vaultLoading && !vault);
-  const now = auctions ? Math.max(auctions.now, nowTick) : Math.floor(Date.now() / 1000);
-  const marketAuction = auctions?.items.find((item) => item.id === marketAuctionId) ?? null;
-
   function pendingLabel(itemGuid: number): string | undefined {
     return pendingOps.find((op) => op.itemGuid === itemGuid)?.label;
   }
@@ -502,12 +440,11 @@ export function InventorySection({ apiUrl, token, selectedCharacter, gamePath }:
 
   return (
     <div className="section-stack inventory-stack">
-      <SectionIntro eyebrow="Economía del reino" title="Inventario y subastas" description="Consulta el inventario y el baúl de tu personaje, y gestiona tus operaciones en la Casa de Subastas." />
+      <SectionIntro eyebrow="Economía del reino" title="Inventario y baúl" description="Consulta las pertenencias de tu personaje, guarda objetos en el baúl de cuenta, retíralos o transfiérelos." />
 
-      <div className="inventory-tabs" role="group" aria-label="Inventario, baúl o Casa de Subastas">
+      <div className="inventory-tabs" role="group" aria-label="Inventario o baúl de cuenta">
         <button type="button" aria-pressed={tab === "inventory"} className={tab === "inventory" ? "active" : ""} onClick={() => switchTab("inventory")}><Backpack size={16} aria-hidden="true" /> Inventario</button>
         <button type="button" aria-pressed={tab === "vault"} className={tab === "vault" ? "active" : ""} onClick={() => switchTab("vault")}><Archive size={16} aria-hidden="true" /> Baúl de cuenta</button>
-        <button type="button" aria-pressed={tab === "auctions"} className={tab === "auctions" ? "active" : ""} onClick={() => switchTab("auctions")}><ShoppingCart size={16} aria-hidden="true" /> Casa de Subastas</button>
       </div>
 
       {notice && <div className="form-notice" role="status"><Check size={17} aria-hidden="true" /><span>{notice}</span></div>}
@@ -795,64 +732,6 @@ export function InventorySection({ apiUrl, token, selectedCharacter, gamePath }:
               <Button variant="primary" disabled={withdrawDisabled} loading={withdrawBusy} onClick={() => requestWithdraw(selectedVaultItem)}>{withdrawPending ? "Retirando…" : "Retirar"}</Button>
             </div>,
             document.body,
-          )}
-        </>
-      )}
-
-      {tab === "auctions" && (
-        <>
-          <Panel className="auction-toolbar-panel">
-            <form className="auction-search" onSubmit={handleAuctionSearch}>
-              <Search size={17} aria-hidden="true" />
-              <input value={auctionQuery} onChange={(event) => setAuctionQuery(event.target.value)} placeholder="Buscar por nombre de objeto…" aria-label="Buscar subastas por objeto" maxLength={80} />
-              <Button type="submit" variant="primary" loading={auctionLoading}>Buscar</Button>
-              <Button variant="quiet" icon={<RefreshCw size={15} aria-hidden="true" />} loading={auctionLoading} onClick={() => void loadAuctions(searchApplied)}>Actualizar</Button>
-            </form>
-          </Panel>
-          {auctionError && (
-            <div className="form-error" role="alert">
-              <AlertTriangle size={17} aria-hidden="true" /><span>{auctionError} <button type="button" className="inline-retry" onClick={() => void loadAuctions(searchApplied)}>Reintentar</button></span>
-            </div>
-          )}
-          {!auctions && !auctionError ? (
-            <div className="inline-state"><LoaderCircle size={18} className="spin" aria-hidden="true" /> Cargando subastas…</div>
-          ) : !auctions ? (
-            auctionError ? null : <Panel><p className="small-muted">No hay subastas activas todavía.</p></Panel>
-          ) : auctions.items.length === 0 ? (
-            <Panel><p className="small-muted">No hay subastas activas{searchApplied ? ` para «${searchApplied}»` : ""}.</p></Panel>
-          ) : (
-            <Panel>
-              <p className="small-muted auction-count">{auctions.items.length} subastas activas{searchApplied ? ` para «${searchApplied}»` : ""} · ordenadas por tiempo restante.</p>
-              <div className="auction-table-wrap">
-                <table className="auction-table">
-                  <thead><tr><th>Objeto</th><th>Cant.</th><th>Casa</th><th>Puja actual</th><th>Compra directa</th><th><span className="auction-th"><Clock size={12} aria-hidden="true" /> Restante</span></th><th>Acciones</th></tr></thead>
-                  <tbody>
-                    {auctions.items.map((auction: AuctionHouseItem) => (
-                      <tr key={auction.id} className={auction.mine ? "mine" : ""}>
-                        <td><span className={`auction-item-name quality-${auction.quality}`}>{auction.name}</span><small>#{auction.itemEntry}{auction.itemLevel > 0 ? ` · ilvl ${auction.itemLevel}` : ""}{auction.mine ? " · tuya" : ""}</small></td>
-                        <td>{auction.count}</td>
-                        <td>{houseName(auction.houseId)}</td>
-                        <td>{formatMoney(auction.currentBid)}</td>
-                        <td>{auction.buyoutPrice > 0 ? formatMoney(auction.buyoutPrice) : "—"}</td>
-                        <td>{remaining(auction.endsAt - now)}</td>
-                        <td><Button variant="quiet" disabled={auction.mine || !selectedCharacter} onClick={() => setMarketAuctionId(auction.id)}>{auction.mine ? "Tu subasta" : "Pujar o comprar"}</Button></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </Panel>
-          )}
-          {marketAuction && selectedCharacter && (
-            <MarketTradePanel
-              key={`${selectedCharacter.guid}-${marketAuction.id}`}
-              apiUrl={apiUrl}
-              token={token}
-              character={selectedCharacter}
-              auction={marketAuction}
-              onClose={() => setMarketAuctionId(null)}
-              onCompleted={() => { void loadAuctions(searchApplied); }}
-            />
           )}
         </>
       )}

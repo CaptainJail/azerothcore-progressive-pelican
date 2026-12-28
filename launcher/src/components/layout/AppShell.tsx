@@ -22,7 +22,6 @@ import { PortraitRenderer } from "../account/PortraitRenderer";
 import { EconomySection } from "../sections/EconomySection";
 import { useFocWallet } from "../../hooks/useFocWallet";
 import { InventorySection } from "../sections/InventorySection";
-import { CharacterMarketSection } from "../market/CharacterMarketSection";
 import { getCharacterMarketStatus } from "../../api";
 
 interface AppShellProps {
@@ -74,14 +73,10 @@ export function AppShell({ session, apiUrl, health, healthError, realm, gamePath
   useEffect(() => {
     let active = true;
     void getCharacterMarketStatus(apiUrl, session.token)
-      .then((status) => { if (active) setCharacterMarketEnabled(status.canTrade); })
+      .then(() => { if (active) setCharacterMarketEnabled(true); })
       .catch(() => { if (active) setCharacterMarketEnabled(false); });
     return () => { active = false; };
   }, [apiUrl, session.token]);
-
-  useEffect(() => {
-    if (section === "characterMarket" && !characterMarketEnabled) setSection("home");
-  }, [section, characterMarketEnabled]);
 
   function handleSelectCharacter(guid: number) {
     setSelectedGuid(guid);
@@ -97,7 +92,7 @@ export function AppShell({ session, apiUrl, health, healthError, realm, gamePath
     <div className="app-shell" data-section={section}>
       <a className="skip-link" href="#main-content">Saltar al contenido</a>
       <AppBackdrop />
-      <Sidebar session={session} realm={realm} section={section} gameStatus={gameStatus} isAdmin={isAdmin} shopEnabled={shopEnabled} characterMarketEnabled={characterMarketEnabled} launching={launching} onPlay={onPlay} onNavigate={setSection} onLogout={onLogout} />
+      <Sidebar session={session} realm={realm} section={section} gameStatus={gameStatus} isAdmin={isAdmin} shopEnabled={shopEnabled} launching={launching} onPlay={onPlay} onNavigate={setSection} onLogout={onLogout} />
       <main className="main-area" id="main-content" tabIndex={-1}>
         <Topbar section={section} health={health} healthError={healthError} characters={characters} charactersLoading={charactersLoading} charactersError={charactersError} selectedGuid={selectedGuid} onSelectCharacter={handleSelectCharacter} avatarUrl={portrait.url} focWallet={focWallet} onOpenWallet={() => setSection("economy")} />
         <UpdateBanner checking={updater.checking} available={updater.available} installing={updater.installing} version={updater.version} notes={updater.notes} progress={updater.progress} error={updater.error} onInstall={() => void updater.installUpdate()} onDismiss={updater.dismissUpdate} onRetry={() => void updater.checkForUpdates()} />
@@ -107,10 +102,9 @@ export function AppShell({ session, apiUrl, health, healthError, realm, gamePath
             <HomeSection account={session.account} health={health} healthError={healthError} realm={realm} gamePath={gamePath} gameStatus={gameStatus} launching={launching} onPlay={onPlay} onChooseFolder={onChooseFolder} onNavigate={setSection} />
           )}
           {section === "patches" && <GameSection distribution={distribution} gamePath={gamePath} apiUrl={apiUrl} onChooseFolder={onChooseFolder} onNavigate={setSection} onGameChanged={handleGameChanged} />}
-          {section === "shop" && shopEnabled && <ShopSection apiUrl={apiUrl} token={session.token} gamePath={gamePath} selectedCharacter={selectedCharacter} focWallet={focWallet} onRefreshCharacters={refreshCharacters} />}
+          {section === "shop" && shopEnabled && <ShopSection apiUrl={apiUrl} token={session.token} accountId={session.account.id} gamePath={gamePath} characterMarketEnabled={characterMarketEnabled} selectedCharacter={selectedCharacter} focWallet={focWallet} onRefreshCharacters={refreshCharacters} />}
           {section === "economy" && <EconomySection apiUrl={apiUrl} token={session.token} selectedCharacter={selectedCharacter} onRefreshCharacters={refreshCharacters} />}
           {section === "inventory" && <InventorySection apiUrl={apiUrl} token={session.token} selectedCharacter={selectedCharacter} gamePath={gamePath} />}
-          {section === "characterMarket" && characterMarketEnabled && <CharacterMarketSection apiUrl={apiUrl} token={session.token} accountId={session.account.id} focWallet={focWallet} onRefreshCharacters={refreshCharacters} />}
           {section === "account" && <AccountSection apiUrl={apiUrl} session={session} characters={characters} loading={charactersLoading} error={charactersError} onReload={() => void reloadCharacters()} onLogout={onLogout} />}
           {section === "admin" && <AdminSection apiUrl={apiUrl} token={session.token} permissions={permissions} permissionsLoading={permissionsLoading} permissionsError={permissionsError} onRefreshPermissions={() => void refreshPermissions()} />}
           {section === "settings" && (

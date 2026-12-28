@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, History, LoaderCircle, RefreshCw, Search, ShoppingBag, UserRound } from "lucide-react";
+import { AlertTriangle, Coins, History, LoaderCircle, RefreshCw, Search, ShoppingBag, UserRound } from "lucide-react";
 import type { CharacterSummary, FocWallet, ShopCatalogResponse, ShopItem, ShopOrder } from "../../types";
 import { createShopOrder, getShopCatalog, getShopOrder, listShopOrders } from "../../api";
 import { errorMessage, formatMoney } from "../../utils/format";
@@ -10,11 +10,15 @@ import { ShopItemCard } from "../shop/ShopItemCard";
 import { ShopDetailPanel } from "../shop/ShopDetailPanel";
 import { ShopPurchaseDialog } from "../shop/ShopPurchaseDialog";
 import { OrderPrice } from "../shop/ShopPrice";
+import { AuctionHousePanel } from "../market/AuctionHousePanel";
+import { CharacterMarketSection } from "../market/CharacterMarketSection";
 
 interface ShopSectionProps {
   apiUrl: string;
   token: string;
+  accountId: number;
   gamePath: string;
+  characterMarketEnabled: boolean;
   selectedCharacter: CharacterSummary | null;
   focWallet: FocWallet | null;
   onRefreshCharacters: () => Promise<void> | void;
@@ -30,8 +34,8 @@ function formatOrderDate(value: string | null): string {
 const sleep = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
 const PAGE_SIZE = 24;
 
-/** Tienda del reino: catálogo, oro del personaje seleccionado, compra y seguimiento. */
-export function ShopSection({ apiUrl, token, gamePath, selectedCharacter, focWallet, onRefreshCharacters }: ShopSectionProps) {
+/** Tienda del reino: catálogo, Casa de Subastas y mercado de personajes. */
+export function ShopSection({ apiUrl, token, accountId, gamePath, characterMarketEnabled, selectedCharacter, focWallet, onRefreshCharacters }: ShopSectionProps) {
   const [catalog, setCatalog] = useState<ShopCatalogResponse | null>(null);
   const [history, setHistory] = useState<ShopOrder[]>([]);
   const [loading, setLoading] = useState(true);
@@ -46,6 +50,7 @@ export function ShopSection({ apiUrl, token, gamePath, selectedCharacter, focWal
   const [purchaseItem, setPurchaseItem] = useState<ShopItem | null>(null);
   const [purchaseBusy, setPurchaseBusy] = useState(false);
   const [purchaseError, setPurchaseError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<"shop" | "auctions" | "characters">("shop");
   const loadRequestRef = useRef(0);
   const purchaseInFlightRef = useRef(false);
 
@@ -84,6 +89,10 @@ export function ShopSection({ apiUrl, token, gamePath, selectedCharacter, focWal
     void load();
     return () => { loadRequestRef.current += 1; };
   }, [load]);
+
+  useEffect(() => {
+    if (activeTab === "characters" && !characterMarketEnabled) setActiveTab("shop");
+  }, [activeTab, characterMarketEnabled]);
 
   const items = catalog?.items ?? [];
   const categories = ["Todas", ...(catalog?.categories ?? [])];
@@ -187,9 +196,21 @@ export function ShopSection({ apiUrl, token, gamePath, selectedCharacter, focWal
       <SectionIntro
         eyebrow="Mercado del reino"
         title="La tienda del reino"
-        description="Monturas, consumibles y objetos para tu personaje. El oro, los requisitos y la entrega se validan en el servidor; las monturas se aprenden y el resto llega por correo del juego."
+        description="Compra monturas, consumibles y objetos para tu personaje, participa en la Casa de Subastas o compra y vende personajes con FOC. Las operaciones se validan en el servidor."
       />
 
+      <div className="inventory-tabs shop-tabs" role="group" aria-label="Tienda del reino, Casa de Subastas o Personajes">
+        <button type="button" aria-pressed={activeTab === "shop"} className={activeTab === "shop" ? "active" : ""} onClick={() => setActiveTab("shop")}><ShoppingBag size={16} aria-hidden="true" /> Tienda del reino</button>
+        <button type="button" aria-pressed={activeTab === "auctions"} className={activeTab === "auctions" ? "active" : ""} onClick={() => setActiveTab("auctions")}><Coins size={16} aria-hidden="true" /> Casa de Subastas</button>
+        {characterMarketEnabled && <button type="button" aria-pressed={activeTab === "characters"} className={activeTab === "characters" ? "active" : ""} onClick={() => setActiveTab("characters")}><UserRound size={16} aria-hidden="true" /> Personajes</button>}
+      </div>
+
+      {activeTab === "auctions" ? (
+        <AuctionHousePanel apiUrl={apiUrl} token={token} selectedCharacter={selectedCharacter} />
+      ) : activeTab === "characters" && characterMarketEnabled ? (
+        <CharacterMarketSection apiUrl={apiUrl} token={token} accountId={accountId} focWallet={focWallet} onRefreshCharacters={onRefreshCharacters} />
+      ) : (
+      <>
       {!selectedCharacter && (
         <Panel className="shop-character-notice">
           <UserRound size={20} aria-hidden="true" />
@@ -314,6 +335,8 @@ export function ShopSection({ apiUrl, token, gamePath, selectedCharacter, focWal
         onCancel={closePurchaseDialog}
         onConfirm={(currency) => void handleBuy(currency)}
       />
+      </>
+      )}
     </div>
   );
 }
