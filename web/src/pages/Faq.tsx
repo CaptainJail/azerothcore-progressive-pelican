@@ -33,11 +33,11 @@ export function Faq() {
       <p className="eyebrow">Preguntas frecuentes</p>
       <h1 id="faq-title">Antes de entrar al reino</h1>
       <div className="faq-list">
-        {items.map((item) => (
-          <article className="faq-item" key={item.q}>
-            <h2>{item.q}</h2>
+        {items.map((item, index) => (
+          <details className="faq-item" key={item.q} open={index === 0}>
+            <summary>{item.q}</summary>
             <p>{item.a}</p>
-          </article>
+          </details>
         ))}
       </div>
     </section>

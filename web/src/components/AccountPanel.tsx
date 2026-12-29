@@ -2,6 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import { getWallet, listCharacters, type CharacterSummary, type FocWallet, type Session } from "../api";
 import { className, formatFoc, formatMoney, nameInitial, raceName } from "../format";
 import { ChangePasswordForm } from "./ChangePasswordForm";
+import { Panel } from "./ui/Panel";
+import { WaxSeal } from "./ui/WaxSeal";
+import { MedievalIcon } from "./MedievalIcon";
 
 interface AccountPanelProps {
   session: Session;
@@ -41,6 +44,7 @@ export function AccountPanel({ session, onLogout }: AccountPanelProps) {
           <p className="small-muted">ID {session.account.id} · Expansión WotLK{session.account.email ? ` · ${session.account.email}` : ""}</p>
         </div>
         <div className="account-head-actions">
+          <WaxSeal label="Cuenta activa" tone="green" />
           <button type="button" className="btn btn-quiet" onClick={() => { setChangingPassword((value) => !value); setPasswordNotice(null); }}>Cambiar contraseña</button>
           <button type="button" className="btn btn-quiet" onClick={onLogout}>Cerrar sesión</button>
         </div>
@@ -59,7 +63,7 @@ export function AccountPanel({ session, onLogout }: AccountPanelProps) {
       {error && <p className="form-error" role="alert">{error}</p>}
 
       <div className="account-grid">
-        <section className="panel" aria-labelledby="chars-title">
+        <Panel className="account-characters" aria-labelledby="chars-title">
           <div className="panel-heading">
             <h2 id="chars-title">Tus personajes</h2>
             <button type="button" className="btn btn-quiet btn-small" onClick={() => void load()}>Actualizar</button>
@@ -81,21 +85,21 @@ export function AccountPanel({ session, onLogout }: AccountPanelProps) {
               ))}
             </ul>
           )}
-        </section>
+        </Panel>
 
-        <section className="panel" aria-labelledby="wallet-title">
+        <Panel className="account-wallet" aria-labelledby="wallet-title">
           <h2 id="wallet-title">Cartera FOC</h2>
           {wallet === null && !error && <p className="small-muted">Cargando cartera.</p>}
           {wallet !== null && wallet.enabled && (
             <>
-              <p className="wallet-balance">{formatFoc(wallet.balance)} <small>FOC disponibles</small></p>
+              <p className="wallet-balance"><MedievalIcon name="coins" size={24} /> <span className="wallet-value">{formatFoc(wallet.balance)}</span> <small>FOC disponibles</small></p>
               {wallet.reserved > 0 && <p className="small-muted">{formatFoc(wallet.reserved)} FOC reservados en operaciones.</p>}
               <p className="form-hint">El FOC se consigue solo con oro del juego. No se compra por dinero real.</p>
             </>
           )}
           {wallet !== null && !wallet.enabled && <p className="small-muted">La economía FOC todavía no está habilitada en este reino.</p>}
           {walletError && <p className="form-error" role="alert">{walletError}</p>}
-        </section>
+        </Panel>
       </div>
     </div>
   );

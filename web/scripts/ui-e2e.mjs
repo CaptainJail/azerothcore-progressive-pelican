@@ -95,10 +95,11 @@ try {
 
   await page.goto(base, { waitUntil: "domcontentloaded" });
   await page.locator(".hero h1").waitFor({ timeout: 15000 });
-  assert.match(await page.locator(".hero h1").innerText(), /Forja tu camino en Azeroth/);
-  assert.equal(await page.locator(".steps-grid li").count(), 3);
+  assert.match(await page.locator(".hero h1").innerText(), /Forja tu camino\s+en Azeroth/);
+  assert.equal(await page.locator(".steps-path li").count(), 3);
   assert.equal(await page.locator(".feature-card").count(), 6);
-  await page.getByText("Reino en línea", { exact: false }).waitFor({ timeout: 10000 });
+  await page.locator(".wax-seal", { hasText: "Todo listo" }).waitFor({ timeout: 10000 });
+  assert.equal(await page.locator(".signal-item").count(), 4);
   await pass("Landing: hero, 3 pasos, 6 tarjetas y reino en línea");
 
   await page.locator(".site-nav a", { hasText: "Descargar" }).first().click();

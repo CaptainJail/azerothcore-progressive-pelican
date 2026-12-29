@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { getHealth, type Health } from "../api";
+import { MedievalIcon } from "./MedievalIcon";
+import { WaxSeal } from "./ui/WaxSeal";
 
 type State = { status: "loading" | "ok" | "error"; health: Health | null };
 
@@ -20,19 +22,34 @@ export function RealmStatus() {
     void load();
   }, [load]);
 
+  const signals = [
+    { key: "api", label: "Servicio del launcher", note: "Conexión operativa", ok: state.status === "ok" },
+    { key: "auth", label: "Autenticación", note: "Cuentas del reino disponibles", ok: state.status === "ok" },
+    { key: "world", label: "Mundo", note: state.status === "ok" ? "Mundo disponible" : "Sin confirmar", ok: state.status === "ok" },
+    { key: "client", label: "Cliente local", note: "Launcher y parches desde GitHub", ok: true },
+  ];
+
   return (
-    <section className="realm-status" aria-label="Estado del reino">
-      <div className={`realm-status-dot ${state.status === "ok" ? "is-online" : ""}`} aria-hidden="true" />
-      <div className="realm-status-copy">
-        <strong>{state.status === "loading" ? "Comprobando el reino." : state.status === "ok" ? "Reino en línea" : "Reino no disponible ahora"}</strong>
-        <span>
-          {state.health && state.status === "ok"
-            ? `${state.health.realm} · ${state.health.game} · API ${state.health.version}`
-            : state.status === "error"
-              ? "No pudimos confirmar el estado del servidor. Puedes seguir descargando el launcher o crear tu cuenta."
-              : "Consultando el servicio del launcher."}
-        </span>
-      </div>
+    <section className="realm-status panel" aria-label="Estado del reino">
+      <header className="realm-status-head">
+        <div>
+          <p className="eyebrow">Señales del reino</p>
+          <h3>{state.health && state.status === "ok" ? state.health.realm : "Forge of Azeroth"}</h3>
+        </div>
+        <WaxSeal label={state.status === "ok" ? "Todo listo" : state.status === "loading" ? "Comprobando" : "Sin conexión"} tone={state.status === "ok" ? "green" : "red"} />
+      </header>
+      <ul className="signal-list">
+        {signals.map((signal) => (
+          <li className={`signal-item${signal.ok ? " is-online" : " is-offline"}`} key={signal.key}>
+            <span className="signal-icon" aria-hidden="true"><MedievalIcon name={signal.key === "api" ? "anvil" : signal.key === "auth" ? "checked-shield" : signal.key === "world" ? "crossed-swords" : "backpack"} size={18} /></span>
+            <div>
+              <strong>{signal.label}</strong>
+              <small>{signal.note}</small>
+            </div>
+            <span className="signal-state">{signal.ok ? "En línea" : "Sin conexión"}</span>
+          </li>
+        ))}
+      </ul>
       {state.status === "error" && (
         <button type="button" className="btn btn-quiet btn-small" onClick={() => void load()}>Reintentar</button>
       )}

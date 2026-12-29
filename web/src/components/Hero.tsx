@@ -1,12 +1,13 @@
 import { Link } from "react-router-dom";
 import { SERVER_TAGLINE } from "../constants";
+import { MedievalIcon } from "./MedievalIcon";
 
 export function Hero() {
   return (
-    <section className="hero" aria-labelledby="hero-title">
+    <section className="hero hero-framed" aria-labelledby="hero-title">
       <div className="hero-copy">
-        <p className="eyebrow">Servidor progresivo · WotLK 3.3.5a</p>
-        <h1 id="hero-title">Forja tu camino en Azeroth</h1>
+        <p className="hero-kicker"><MedievalIcon name="castle" size={16} /> Servidor progresivo · WotLK 3.3.5a</p>
+        <h1 id="hero-title">Forja tu camino <span>en Azeroth</span></h1>
         <p className="hero-lede">
           Un reino independiente para una comunidad pequeña: progresión por fases, parches automáticos
           y una economía que se juega, no se compra.

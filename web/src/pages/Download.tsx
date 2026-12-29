@@ -1,5 +1,8 @@
 import { Link } from "react-router-dom";
 import { LAUNCHER_DOWNLOAD_URL, LAUNCHER_VERSION } from "../constants";
+import { Panel } from "../components/ui/Panel";
+import { StepsPath } from "../components/ui/StepsPath";
+import { MedievalIcon } from "../components/MedievalIcon";
 
 export function Download() {
   return (
@@ -10,18 +13,18 @@ export function Download() {
         El launcher configura el realmlist, descarga los parches del servidor y te deja jugar con tu propio
         cliente de World of Warcraft 3.3.5a.
       </p>
-      <div className="panel download-panel">
-        <h2>Windows 10/11 de 64 bits · v{LAUNCHER_VERSION}</h2>
-        <p>Instalador NSIS de Forge of Azeroth, publicado en GitHub Releases.</p>
-        <p className="form-hint">El instalador no está firmado con Authenticode: Windows puede avisar de editor desconocido. Descárgalo solo desde este enlace de GitHub.</p>
-        <a className="btn btn-primary" href={LAUNCHER_DOWNLOAD_URL} rel="noreferrer">Descargar instalador (.exe)</a>
-      </div>
-      <ol className="install-steps">
-        <li>Descarga y ejecuta el instalador.</li>
-        <li>Abre el launcher e inicia sesión con tu cuenta (o <Link to="/cuenta">créala aquí</Link>).</li>
-        <li>Indica la carpeta de tu World of Warcraft 3.3.5a.</li>
-        <li>Pulsa <strong>Jugar</strong>. Los parches se descargan automáticamente.</li>
-      </ol>
+      <Panel className="download-panel" eyebrow="Cliente del reino" title={`Windows 10/11 · v${LAUNCHER_VERSION}`} icon="anvil" framed>
+        <p>Instalador NSIS publicado en GitHub Releases. Descárgalo solo desde este enlace.</p>
+        <a className="btn btn-primary" href={LAUNCHER_DOWNLOAD_URL} rel="noreferrer"><MedievalIcon name="anvil" size={18} /> Descargar instalador (.exe)</a>
+        <p className="form-hint">El instalador no está firmado con Authenticode: Windows puede avisar de editor desconocido.</p>
+      </Panel>
+      <StepsPath
+        steps={[
+          { title: "Ejecuta el instalador", text: "Descarga y abre el archivo .exe en tu PC con Windows de 64 bits.", action: null },
+          { title: "Inicia sesión", text: "Entra con tu cuenta del reino o créala desde esta misma web.", action: <Link className="text-link" to="/cuenta">Crear cuenta</Link> },
+          { title: "Elige tu carpeta de WoW", text: "Indica dónde tienes tu World of Warcraft 3.3.5a. Los parches se descargan solos y luego pulsas Jugar.", action: null },
+        ]}
+      />
       <p className="form-hint">
         Necesitas tu propio cliente 3.3.5a. No distribuimos el juego completo, solo los parches y el launcher.
       </p>
