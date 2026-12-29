@@ -11,7 +11,6 @@ export function Layout() {
         <nav className="site-nav" aria-label="Navegación principal">
           <NavLink to="/" end>Inicio</NavLink>
           <NavLink to="/descargar">Descargar</NavLink>
-          <NavLink to="/faq">Preguntas</NavLink>
           <NavLink className="nav-cta" to="/cuenta">Tu cuenta</NavLink>
         </nav>
       </header>
