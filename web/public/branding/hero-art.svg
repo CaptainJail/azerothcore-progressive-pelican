@@ -1,40 +1,65 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 520" role="img" aria-label="Ilustración de una forja entre montañas nevadas">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 520" role="img" aria-label="Emblema de la forja entre montañas nevadas">
   <defs>
     <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#0b1526"/>
-      <stop offset="0.55" stop-color="#12283e"/>
-      <stop offset="1" stop-color="#0b1320"/>
+      <stop offset="0" stop-color="#0a1322"/>
+      <stop offset="0.5" stop-color="#102138"/>
+      <stop offset="1" stop-color="#080e18"/>
     </linearGradient>
     <linearGradient id="fire" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#ffe6ae"/>
       <stop offset="0.45" stop-color="#f4a548"/>
       <stop offset="1" stop-color="#b3471e"/>
     </linearGradient>
-    <linearGradient id="ice" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#bfe3ff" stop-opacity=".7"/>
-      <stop offset="1" stop-color="#2a5a80" stop-opacity=".15"/>
+    <linearGradient id="goldStroke" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f0d49a"/>
+      <stop offset="0.5" stop-color="#c9a25e"/>
+      <stop offset="1" stop-color="#5a4526"/>
     </linearGradient>
-    <radialGradient id="glow" cx="0.5" cy="0.62" r="0.45">
-      <stop offset="0" stop-color="#ffb45e" stop-opacity=".55"/>
+    <linearGradient id="ice" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#bfe3ff" stop-opacity=".6"/>
+      <stop offset="1" stop-color="#2a5a80" stop-opacity=".12"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.56" r="0.5">
+      <stop offset="0" stop-color="#ffb45e" stop-opacity=".5"/>
+      <stop offset="0.6" stop-color="#ffb45e" stop-opacity=".12"/>
       <stop offset="1" stop-color="#ffb45e" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="moon" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#e8f2ff" stop-opacity=".85"/>
+      <stop offset="1" stop-color="#e8f2ff" stop-opacity="0"/>
     </radialGradient>
   </defs>
   <rect width="640" height="520" fill="url(#sky)"/>
-  <g opacity=".65">
-    <circle cx="92" cy="70" r="1.6" fill="#dcecff"/>
-    <circle cx="210" cy="44" r="1.2" fill="#dcecff"/>
-    <circle cx="410" cy="62" r="1.4" fill="#dcecff"/>
-    <circle cx="548" cy="96" r="1.1" fill="#dcecff"/>
-    <circle cx="318" cy="106" r="1" fill="#dcecff"/>
+  <circle cx="512" cy="86" r="86" fill="url(#moon)" opacity=".5"/>
+  <circle cx="512" cy="86" r="26" fill="#dfeaf7" opacity=".85"/>
+  <g opacity=".75" fill="#dcecff">
+    <circle cx="86" cy="64" r="1.5"/>
+    <circle cx="196" cy="40" r="1.1"/>
+    <circle cx="392" cy="58" r="1.3"/>
+    <circle cx="560" cy="150" r="1"/>
+    <circle cx="300" cy="96" r="1"/>
+    <circle cx="140" cy="150" r="1.2"/>
   </g>
-  <path d="M0 330 120 180l70 90 80-120 120 150 90-96 160 170v146H0Z" fill="url(#ice)" opacity=".55"/>
-  <path d="M0 380 150 260l70 62 96-96 104 122 96-60 124 96v136H0Z" fill="#0c1a2a"/>
-  <ellipse cx="320" cy="360" rx="240" ry="160" fill="url(#glow)"/>
+  <path d="M0 336 118 186l72 88 82-122 120 152 92-98 156 164v150H0Z" fill="url(#ice)" opacity=".5"/>
+  <path d="M0 392 148 266l72 60 98-98 104 124 96-62 122 100v130H0Z" fill="#0b1828"/>
+  <ellipse cx="320" cy="330" rx="250" ry="180" fill="url(#glow)"/>
   <g>
-    <path d="M252 344h136v18H252z" fill="#0a0f18" stroke="#c9993f" stroke-width="2"/>
-    <path d="M264 362h112v14H264z" fill="#0a0f18" stroke="#8a6424" stroke-width="1.5"/>
-    <path d="M320 220c14 26-8 40 10 64 8 12 20 18 20 34 0 16-12 28-30 28s-30-12-30-28c0-16 10-22 16-34 10-18-6-38 14-64Z" fill="url(#fire)"/>
-    <path d="M320 268c6 12-4 18 4 30 4 6 10 9 10 16 0 8-6 14-14 14s-14-6-14-14c0-8 6-12 8-18 5-10-3-18 6-28Z" fill="#ffe9bf" opacity=".85"/>
+    <path d="M320 138 402 166v74c0 56-32 92-82 110-50-18-82-54-82-110v-74Z" fill="#0c1522" stroke="url(#goldStroke)" stroke-width="4"/>
+    <path d="M320 156 384 178v60c0 46-25 75-64 90-39-15-64-44-64-90v-60Z" fill="#101c2c" stroke="#5f431c" stroke-width="1.5"/>
+    <path d="M320 200c10 22-6 34 8 54 6 10 14 14 14 26 0 14-10 24-22 24s-22-10-22-24c0-12 6-16 10-26 7-14-4-32 12-54Z" fill="url(#fire)"/>
+    <path d="M320 252c5 10-3 15 3 25 3 5 7 7 7 12 0 7-5 11-10 11s-10-4-10-11c0-6 4-9 6-14 4-8-2-15 6-23Z" fill="#ffe9bf" opacity=".9"/>
+    <path d="M276 320h88v9h-88zM288 329h64v8h-64z" fill="url(#goldStroke)"/>
   </g>
-  <path d="M0 470c90-30 160-20 240-8 100 16 180-14 400 2v56H0Z" fill="#0a1220"/>
+  <g fill="#f4cf7a" opacity=".85">
+    <circle cx="222" cy="232" r="2"/>
+    <circle cx="418" cy="262" r="1.6"/>
+    <circle cx="262" cy="176" r="1.3"/>
+    <circle cx="380" cy="150" r="1.4"/>
+    <circle cx="236" cy="318" r="1.2"/>
+    <circle cx="404" cy="336" r="1.5"/>
+  </g>
+  <path d="M0 462c90-28 164-18 244-6 100 16 184-14 396 4v60H0Z" fill="#080f1a"/>
+  <g fill="none" stroke="url(#goldStroke)" stroke-width="2" opacity=".85">
+    <path d="M18 18h42M18 18v42M622 18h-42M622 18v42M18 502h42M18 502v-42M622 502h-42M622 502v-42"/>
+  </g>
 </svg>

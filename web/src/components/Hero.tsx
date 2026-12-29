@@ -17,6 +17,11 @@ export function Hero() {
           <Link className="btn btn-primary" to="/descargar">Descargar launcher</Link>
           <Link className="btn btn-quiet" to="/cuenta">Crear cuenta</Link>
         </div>
+        <ul className="hero-facts" aria-label="Datos rápidos del reino">
+          <li><MedievalIcon name="backpack" size={15} /> Cliente 3.3.5a propio</li>
+          <li><MedievalIcon name="round-shield" size={15} /> FOC solo con oro</li>
+          <li><MedievalIcon name="anvil" size={15} /> Parches automáticos</li>
+        </ul>
       </div>
       <div className="hero-art" aria-hidden="true">
         <img src="/branding/hero-art.svg" alt="" />

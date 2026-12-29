@@ -25,6 +25,20 @@ export function Download() {
           { title: "Elige tu carpeta de WoW", text: "Indica dónde tienes tu World of Warcraft 3.3.5a. Los parches se descargan solos y luego pulsas Jugar.", action: null },
         ]}
       />
+      <div className="download-facts">
+        <div className="download-fact">
+          <MedievalIcon name="checked-shield" size={18} />
+          <div><strong>Verificación de archivos</strong><small>Cada parche se comprueba antes de aplicarse, con copia de seguridad para volver atrás.</small></div>
+        </div>
+        <div className="download-fact">
+          <MedievalIcon name="coins" size={18} />
+          <div><strong>Tienda y economía</strong><small>FOC conseguido con oro, subastas, inventario y mercado de personajes desde el launcher.</small></div>
+        </div>
+        <div className="download-fact">
+          <MedievalIcon name="tied-scroll" size={18} />
+          <div><strong>Cuenta y comunidad</strong><small>Personajes, amigos, mensajería y estado del reino en la misma app que usas para jugar.</small></div>
+        </div>
+      </div>
       <p className="form-hint">
         Necesitas tu propio cliente 3.3.5a. No distribuimos el juego completo, solo los parches y el launcher.
       </p>
