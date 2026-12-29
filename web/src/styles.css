@@ -311,7 +311,7 @@ main { flex: 1; width: 100%; max-width: 1180px; margin: 0 auto; padding: 0 clamp
   .site-header { flex-direction: column; align-items: stretch; gap: 0.55rem; padding-top: 0.6rem; padding-bottom: 0.6rem; }
   .brand-logo img { width: 30px; height: 30px; }
   .brand-wordmark { font-size: 1.05rem; }
-  .site-nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.35rem; width: 100%; }
+  .site-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.35rem; width: 100%; }
   .site-nav a { display: flex; align-items: center; justify-content: center; min-height: 40px; padding: 0.35rem 0.2rem; font-size: 0.8rem; text-align: center; white-space: nowrap; }
   .site-nav .nav-cta { border-color: var(--gold-deep); }
   .hero { padding: 1.2rem; margin-top: 1rem; }
