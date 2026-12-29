@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-label="Emblema de Forge of Azeroth">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f4cf7a"/>
+      <stop offset="0.5" stop-color="#c9993f"/>
+      <stop offset="1" stop-color="#7c5418"/>
+    </linearGradient>
+    <linearGradient id="f" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe2a3"/>
+      <stop offset="1" stop-color="#e2762c"/>
+    </linearGradient>
+  </defs>
+  <path d="M48 6 86 20v28c0 22-15 36-38 44C25 84 10 70 10 48V20Z" fill="#0d1420" stroke="url(#g)" stroke-width="4"/>
+  <path d="M48 14 78 25v23c0 18-11 29-30 37-19-8-30-19-30-37V25Z" fill="#111c2c" stroke="#5f431c" stroke-width="1.5"/>
+  <path d="M48 24c4 8-2 12 3 19 2 4 6 5 6 10 0 4-3 8-9 8s-9-4-9-8c0-5 3-7 5-10 3-4-2-11 4-19Z" fill="url(#f)"/>
+  <path d="M28 62h40v5H28zM34 67h28v5H34z" fill="url(#g)"/>
+  <path d="M39 40h18v6H39z" fill="url(#g)" opacity=".55"/>
+</svg>
