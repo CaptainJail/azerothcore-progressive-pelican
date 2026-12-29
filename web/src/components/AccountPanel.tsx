@@ -12,18 +12,19 @@ export function AccountPanel({ session, onLogout }: AccountPanelProps) {
   const [characters, setCharacters] = useState<CharacterSummary[] | null>(null);
   const [wallet, setWallet] = useState<FocWallet | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [walletError, setWalletError] = useState<string | null>(null);
   const [changingPassword, setChangingPassword] = useState(false);
   const [passwordNotice, setPasswordNotice] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setError(null);
-    try {
-      const [chars, walletData] = await Promise.all([listCharacters(session.token), getWallet(session.token)]);
-      setCharacters(chars);
-      setWallet(walletData);
-    } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : "No se pudo cargar tu cuenta.");
-    }
+    setWalletError(null);
+    // Personajes y cartera se cargan de forma independiente: un fallo no oculta el otro.
+    const [charsResult, walletResult] = await Promise.allSettled([listCharacters(session.token), getWallet(session.token)]);
+    if (charsResult.status === "fulfilled") setCharacters(charsResult.value);
+    else setError(charsResult.reason instanceof Error ? charsResult.reason.message : "No se pudo cargar tu lista de personajes.");
+    if (walletResult.status === "fulfilled") setWallet(walletResult.value);
+    else setWalletError("No se pudo consultar la cartera FOC. Inténtalo de nuevo.");
   }, [session.token]);
 
   useEffect(() => {
@@ -93,6 +94,7 @@ export function AccountPanel({ session, onLogout }: AccountPanelProps) {
             </>
           )}
           {wallet !== null && !wallet.enabled && <p className="small-muted">La economía FOC todavía no está habilitada en este reino.</p>}
+          {walletError && <p className="form-error" role="alert">{walletError}</p>}
         </section>
       </div>
     </div>

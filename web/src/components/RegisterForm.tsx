@@ -4,6 +4,7 @@ import { storeSession } from "../session";
 
 interface RegisterFormProps {
   onSession: (session: Session) => void;
+  onRegistered: (username: string) => void;
 }
 
 function validate(username: string, password: string, repeat: string): string | null {
@@ -13,11 +14,12 @@ function validate(username: string, password: string, repeat: string): string | 
   return null;
 }
 
-export function RegisterForm({ onSession }: RegisterFormProps) {
+export function RegisterForm({ onSession, onRegistered }: RegisterFormProps) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [repeat, setRepeat] = useState("");
   const [email, setEmail] = useState("");
+  const [remember, setRemember] = useState(false);
   const [honeypot, setHoneypot] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -36,11 +38,20 @@ export function RegisterForm({ onSession }: RegisterFormProps) {
     setBusy(true);
     try {
       await register(username.trim(), password, email.trim() || undefined);
+    } catch (registerError) {
+      setBusy(false);
+      setError(registerError instanceof Error ? registerError.message : "No se pudo crear la cuenta.");
+      return;
+    }
+    try {
       const session = await login(username.trim(), password);
-      storeSession(session);
+      if (remember && !storeSession(session)) {
+        setError("Cuenta creada, pero no se pudo guardar la sesión en este equipo: tendrás que entrar de nuevo al recargar.");
+      }
       onSession(session);
-    } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "No se pudo crear la cuenta.");
+    } catch (loginError) {
+      // La cuenta ya existe: el usuario debe entrar con sus datos, no reintentar el registro.
+      onRegistered(username.trim());
     } finally {
       setBusy(false);
     }
@@ -58,6 +69,10 @@ export function RegisterForm({ onSession }: RegisterFormProps) {
       <input id="reg-repeat" type="password" value={repeat} onChange={(event) => setRepeat(event.target.value)} autoComplete="new-password" maxLength={16} required />
       <label htmlFor="reg-email">Email (opcional)</label>
       <input id="reg-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" maxLength={254} />
+      <label className="remember-row" htmlFor="reg-remember">
+        <input id="reg-remember" type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} />
+        <span>Recordar sesión en este equipo</span>
+      </label>
       <div className="hp-field" aria-hidden="true">
         <label htmlFor="reg-website">Página web</label>
         <input id="reg-website" value={honeypot} onChange={(event) => setHoneypot(event.target.value)} tabIndex={-1} autoComplete="off" />

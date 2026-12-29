@@ -39,3 +39,10 @@ npm run test:e2e       # Playwright contra una API simulada (no usa cuentas real
 - Identidad propia: no usar assets ni marca de Blizzard.
 - FOC solo con oro del juego; el sitio no vende moneda ni personajes por dinero real.
 - Recuperación de contraseña: texto de contacto con el admin (los códigos se emiten manualmente por ahora).
+
+## Sesión y seguridad
+
+- La sesión es Bearer de `services/launcher-api`; **por defecto vive solo en memoria** y se pierde al recargar. El checkbox "Recordar sesión en este equipo" la guarda en `localStorage` (`forja.web.session.v1`) con `expiresAt`. Un 401 o la caducidad devuelve al login con aviso.
+- La persistencia es opcional y nunca bloquea el login si `localStorage` está bloqueado o lleno.
+- El honeypot del registro es solo cliente. **Limitación conocida:** el backend no valida honeypot ni aplica rate limiting al registro público; conviene añadirlo en `services/launcher-api` en una fase posterior (fuera del alcance "sin backend nuevo").
+- En producción se sirve todo bajo el mismo origen (nginx con `/launcher-api/`), así que `connect-src 'self'` de la CSP funciona. Si compilas con `VITE_API_BASE_URL` externo, amplía `connect-src` en `nginx.conf`.

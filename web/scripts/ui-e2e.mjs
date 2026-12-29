@@ -20,6 +20,8 @@ const characters = [
 const wallet = { name: "FOC", balance: 99999999900, reserved: 0, enabled: true, iconUrl: null };
 const posts = [];
 let invalidLogin = false;
+let failNextLogin = false;
+let walletFail = false;
 
 function json(res, status, value) {
   res.writeHead(status, { "Content-Type": "application/json" });
@@ -53,10 +55,11 @@ const server = http.createServer(async (req, res) => {
   if (api === "/api/v1/accounts/login" && req.method === "POST") {
     posts.push({ path: api, body });
     if (invalidLogin) return json(res, 401, { error: "Usuario o contraseña incorrectos." });
+    if (failNextLogin) { failNextLogin = false; return json(res, 500, { error: "Fallo de autologin simulado." }); }
     return json(res, 200, session);
   }
   if (api === "/api/v1/characters") return json(res, 200, characters);
-  if (api === "/api/v1/economy/wallet") return json(res, 200, wallet);
+  if (api === "/api/v1/economy/wallet") return walletFail ? json(res, 503, { error: "Cartera no disponible." }) : json(res, 200, wallet);
   if (api === "/api/v1/accounts/change-password" && req.method === "POST") { posts.push({ path: api, body }); return json(res, 200, { ok: true }); }
   return json(res, 404, { error: "no encontrado" });
 });
@@ -167,6 +170,73 @@ try {
   await page.locator(".auth-form .btn-primary").click();
   await page.locator(".account-head h1").waitFor({ timeout: 15000 });
   await assertNoOverflow(page, "panel escritorio");
+
+  // Por defecto no se persiste la sesión: vive solo en memoria.
+  assert.equal(await page.evaluate(() => localStorage.getItem("forja.web.session.v1")), null);
+  await page.getByRole("button", { name: "Cerrar sesión", exact: true }).click();
+  await page.locator(".auth-form h1").waitFor();
+  await page.locator(".auth-switch button", { hasText: "Iniciar sesión" }).click();
+  await page.locator("#login-username").fill("e2eplayer");
+  await page.locator("#login-password").fill("ClaveSegura1");
+  await page.locator("#login-remember").check();
+  await page.locator(".auth-form .btn-primary").click();
+  await page.locator(".account-head h1").waitFor({ timeout: 15000 });
+  assert.ok(await page.evaluate(() => localStorage.getItem("forja.web.session.v1") !== null));
+  await pass("Sin Recordar la sesión es solo memoria; con Recordar se guarda en localStorage");
+
+  await page.getByRole("button", { name: "Cerrar sesión", exact: true }).click();
+  await page.locator(".auth-form h1").waitFor();
+  await page.locator(".auth-switch button", { hasText: "Iniciar sesión" }).click();
+  await page.evaluate(() => {
+    const original = Storage.prototype.setItem;
+    window.__originalSetItem = original;
+    Storage.prototype.setItem = function () { throw new Error("almacenamiento bloqueado (E2E)"); };
+  });
+  await page.locator("#login-username").fill("e2eplayer");
+  await page.locator("#login-password").fill("ClaveSegura1");
+  await page.locator("#login-remember").check();
+  await page.locator(".auth-form .btn-primary").click();
+  await page.locator(".account-head h1").waitFor({ timeout: 15000 });
+  await page.evaluate(() => { Storage.prototype.setItem = window.__originalSetItem; });
+  await pass("Con el almacenamiento bloqueado la sesión entra igualmente (persistencia no obligatoria)");
+
+  await page.getByRole("button", { name: "Cerrar sesión", exact: true }).click();
+  await page.locator(".auth-form h1").waitFor();
+  await page.locator(".auth-switch button", { hasText: "Crear cuenta" }).click();
+  failNextLogin = true;
+  await page.locator("#reg-username").fill("e2eplayer");
+  await page.locator("#reg-password").fill("ClaveSegura1");
+  await page.locator("#reg-repeat").fill("ClaveSegura1");
+  await page.getByRole("button", { name: "Crear cuenta y entrar" }).click();
+  await page.getByText("Cuenta creada. Inicia sesión con tu usuario y contraseña.", { exact: false }).waitFor({ timeout: 15000 });
+  await page.locator("#login-password").fill("ClaveSegura1");
+  await page.locator(".auth-form .btn-primary").click();
+  await page.locator(".account-head h1").waitFor({ timeout: 15000 });
+  await pass("Si el autologin falla tras registrarse, se pasa al login en vez de reintentar el registro");
+
+  walletFail = true;
+  await page.getByRole("button", { name: "Cerrar sesión", exact: true }).click();
+  await page.locator(".auth-form h1").waitFor();
+  await page.locator(".auth-switch button", { hasText: "Iniciar sesión" }).click();
+  await page.locator("#login-username").fill("e2eplayer");
+  await page.locator("#login-password").fill("ClaveSegura1");
+  await page.locator(".auth-form .btn-primary").click();
+  await page.locator(".account-head h1").waitFor({ timeout: 15000 });
+  await page.locator(".character-row").first().waitFor({ timeout: 10000 });
+  await page.getByText("No se pudo consultar la cartera FOC.", { exact: false }).waitFor();
+  assert.equal(await page.locator(".character-row").count(), 2);
+  walletFail = false;
+  await pass("Si la cartera falla, los personajes siguen visibles con error independiente");
+
+  await page.evaluate(() => {
+    const soon = { token: "e2e-token", expiresAt: Math.floor(Date.now() / 1000) + 2, account: { id: 7, username: "e2eplayer", expansion: 2, email: null } };
+    localStorage.setItem("forja.web.session.v1", JSON.stringify(soon));
+  });
+  await page.goto(`${base}/cuenta`, { waitUntil: "domcontentloaded" });
+  await page.locator(".account-head h1").waitFor({ timeout: 15000 });
+  await page.getByText("Tu sesión ha caducado. Vuelve a iniciar sesión.", { exact: false }).waitFor({ timeout: 12000 });
+  await page.locator(".auth-form h1").waitFor();
+  await pass("La caducidad se supervisa sola y devuelve al login con aviso");
   await context.close();
 
   const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });

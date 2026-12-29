@@ -19,8 +19,14 @@ export function readSession(): Session | null {
   }
 }
 
-export function storeSession(session: Session): void {
-  localStorage.setItem(KEY, JSON.stringify(session));
+/** Guarda la sesión si el almacenamiento lo permite; devuelve false si falla, sin lanzar. */
+export function storeSession(session: Session): boolean {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(session));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function clearSession(): void {

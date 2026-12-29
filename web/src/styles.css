@@ -150,6 +150,8 @@ main { flex: 1; width: 100%; max-width: 1180px; margin: 0 auto; padding: 0 clamp
 .auth-form input { min-height: 44px; padding: 0.55rem 0.7rem; border: 1px solid var(--edge-strong); border-radius: 7px; background: rgba(6, 12, 22, 0.8); color: var(--text); }
 .auth-form input:focus { border-color: var(--gold); outline: none; }
 .auth-form .btn { margin-top: 0.8rem; }
+.remember-row { display: inline-flex; align-items: center; gap: 0.45rem; margin-top: 0.4rem; font-size: 0.9rem; color: var(--muted); cursor: pointer; }
+.remember-row input { width: 16px; height: 16px; accent-color: var(--gold); cursor: pointer; }
 .form-hint { margin: 0.2rem 0 0; color: var(--muted-2); font-size: 0.85rem; }
 .form-error { display: flex; gap: 0.4rem; margin: 0.4rem 0 0; padding: 0.55rem 0.7rem; border: 1px solid rgba(224, 122, 109, 0.4); border-radius: 7px; background: rgba(224, 122, 109, 0.1); color: #f1b1a7; }
 .form-notice { margin: 0.6rem 0; padding: 0.55rem 0.7rem; border: 1px solid rgba(92, 192, 138, 0.35); border-radius: 7px; background: rgba(92, 192, 138, 0.08); color: var(--success); }
