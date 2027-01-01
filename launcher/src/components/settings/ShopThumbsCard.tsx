@@ -3,7 +3,6 @@ import { Image, RefreshCw, Trash2 } from "lucide-react";
 import { Panel } from "../ui/Panel";
 import { Button } from "../ui/Button";
 import { clearMountThumbs, getMountThumbStats, type ThumbStats } from "../../utils/mountThumbs";
-import { errorMessage } from "../../utils/format";
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -20,8 +19,10 @@ export function ShopThumbsCard() {
   const refresh = useCallback(async () => {
     try {
       setStats(await getMountThumbStats());
+      setMessage(null);
     } catch (error) {
-      setMessage(errorMessage(error));
+      console.warn("[ForjaThumbs] no se pudo consultar la caché de miniaturas", error);
+      setMessage("No se pudo consultar la caché de miniaturas. Inténtalo de nuevo.");
     }
   }, []);
 
@@ -38,7 +39,8 @@ export function ShopThumbsCard() {
       setMessage(`Caché vaciada: ${formatBytes(freed)} liberados.`);
       await refresh();
     } catch (error) {
-      setMessage(errorMessage(error));
+      console.warn("[ForjaThumbs] no se pudo vaciar la caché de miniaturas", error);
+      setMessage("No se pudo vaciar la caché de miniaturas. Inténtalo de nuevo.");
     } finally {
       setBusy(false);
     }

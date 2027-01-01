@@ -65,9 +65,22 @@ export function moneyParts(copperValue: number): { gold: number; silver: number;
 
 export function formatMoney(copperValue: number): string {
   const { gold, silver, copper } = moneyParts(copperValue);
-  if (gold > 0) return `${gold}g ${silver}s ${copper}c`;
+  if (gold > 0) return `${gold.toLocaleString("es")}g ${silver}s ${copper}c`;
   if (silver > 0) return `${silver}s ${copper}c`;
   return `${copper}c`;
+}
+
+/** Primera grafía visible de un nombre: no parte emojis ni caracteres compuestos. */
+export function nameInitial(name: string | null | undefined): string {
+  const trimmed = (name ?? "").trim();
+  if (!trimmed) return "?";
+  const Segmenter = (Intl as unknown as { Segmenter?: new (locale?: string, options?: { granularity: string }) => { segment: (input: string) => Iterable<{ segment: string }> } }).Segmenter;
+  let first = "";
+  if (Segmenter) {
+    first = new Segmenter("es", { granularity: "grapheme" }).segment(trimmed)[Symbol.iterator]().next().value?.segment ?? "";
+  }
+  if (!first) first = Array.from(trimmed)[0] ?? "";
+  return first ? first.toLocaleUpperCase("es") : "?";
 }
 
 /** Formatea FOC con dos decimales como máximo (1 FOC = 100 centiFOC). */

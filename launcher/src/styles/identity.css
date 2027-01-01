@@ -349,7 +349,10 @@ body { background: var(--ink); }
 .economy-status { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .shop-detail-panel { max-height: calc(100dvh - 92px); overflow-y: auto; }
 
-.character-menu { max-height: min(60dvh, 420px); overflow-y: auto; overscroll-behavior: contain; }
+.character-menu { max-height: min(60dvh, 420px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--edge-strong) transparent; }
+.character-menu::-webkit-scrollbar { width: 8px; }
+.character-menu::-webkit-scrollbar-track { background: transparent; }
+.character-menu::-webkit-scrollbar-thumb { border-radius: 999px; background: var(--edge-strong); }
 
 .admin-orders-table td { overflow-wrap: anywhere; }
 
@@ -419,6 +422,11 @@ body { background: var(--ink); }
     height: 100dvh;
     padding-right: 46px;
     overflow: hidden;
+    transition: padding-right 180ms ease;
+  }
+  /* El dock abierto (312 px) no debe tapar la barra superior ni el selector de personaje. */
+  .app-shell:has(.friends-dock.open) {
+    padding-right: 312px;
   }
   .main-area {
     height: 100dvh;
@@ -441,5 +449,6 @@ body { background: var(--ink); }
 
 @media (min-width: 981px) and (max-width: 1280px) {
   .friends-dock.open { width: 282px; }
+  .app-shell:has(.friends-dock.open) { padding-right: 282px; }
 }
 

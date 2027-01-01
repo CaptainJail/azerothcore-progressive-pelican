@@ -11,7 +11,7 @@ export function MoneyAmount({ copper, compact = false, className = "" }: MoneyAm
   const { gold, silver, copper: bronze } = moneyParts(copper);
   return (
     <span className={`money-amount ${className}`.trim()} aria-label={formatMoney(copper)} title={formatMoney(copper)}>
-      {(gold > 0 || !compact) && <span className="coin-gold">{gold}<small>g</small></span>}
+      {(gold > 0 || !compact) && <span className="coin-gold">{gold.toLocaleString("es")}<small>g</small></span>}
       {(silver > 0 || gold > 0 || !compact) && <span className="coin-silver">{silver}<small>s</small></span>}
       <span className="coin-copper">{bronze}<small>c</small></span>
     </span>

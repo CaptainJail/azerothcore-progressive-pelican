@@ -3,7 +3,7 @@ import type { CharacterSummary, ShopItem } from "../../types";
 import { Panel } from "../ui/Panel";
 import { Button } from "../ui/Button";
 import { MoneyAmount } from "../ui/MoneyAmount";
-import { formatFoc, formatMoney } from "../../utils/format";
+import { formatFoc, formatMoney, nameInitial } from "../../utils/format";
 import { ModelPreview } from "./ModelPreview";
 import { ShopPrice } from "./ShopPrice";
 
@@ -84,7 +84,7 @@ export function ShopDetailPanel({ item, character, busy, storeReady, gamePath, f
 
       {character && (
         <div className="shop-buy-character">
-          <span className="character-pill-avatar" aria-hidden="true">{character.name.slice(0, 1)}</span>
+          <span className="character-pill-avatar" aria-hidden="true">{nameInitial(character.name)}</span>
           <div>
             <strong>{character.name}</strong>
             <small>Nv. {character.level} · {character.online ? "En línea" : "Desconectado"} · <MoneyAmount copper={character.money} compact /></small>

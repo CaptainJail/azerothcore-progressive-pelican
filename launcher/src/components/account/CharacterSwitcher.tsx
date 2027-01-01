@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Users } from "lucide-react";
 import type { CharacterSummary } from "../../types";
 import { MoneyAmount } from "../ui/MoneyAmount";
-import { formatXp, xpPercent } from "../../utils/format";
+import { formatXp, nameInitial, xpPercent } from "../../utils/format";
 
 interface CharacterSwitcherProps {
   characters: CharacterSummary[] | null;
@@ -57,7 +57,7 @@ export function CharacterSwitcher({ characters, selectedGuid, loading, error, on
         aria-expanded={open}
         title="Cambiar de personaje para la tienda"
       >
-        <span className="character-pill-avatar" aria-hidden="true">{avatarUrl ? <img src={avatarUrl} alt="" /> : selected.name.slice(0, 1)}</span>
+        <span className="character-pill-avatar" aria-hidden="true">{avatarUrl ? <img src={avatarUrl} alt="" /> : nameInitial(selected.name)}</span>
         <span className="character-pill-copy">
           <strong>{selected.name}</strong>
           <small>Nv. {selected.level} · {selected.online ? "En línea" : "Desconectado"}</small>
@@ -90,7 +90,7 @@ export function CharacterSwitcher({ characters, selectedGuid, loading, error, on
                 className={`character-option${active ? " active" : ""}`}
                 onClick={() => { onSelect(character.guid); setOpen(false); }}
               >
-                <span className="character-pill-avatar" aria-hidden="true">{active && avatarUrl ? <img src={avatarUrl} alt="" /> : character.name.slice(0, 1)}</span>
+                <span className="character-pill-avatar" aria-hidden="true">{active && avatarUrl ? <img src={avatarUrl} alt="" /> : nameInitial(character.name)}</span>
                 <span className="character-option-copy">
                   <strong>{character.name}</strong>
                   <small>Nv. {character.level} · {character.online ? "En línea" : "Desconectado"}</small>

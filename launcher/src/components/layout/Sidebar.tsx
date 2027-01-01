@@ -4,6 +4,7 @@ import { BrandLogo } from "../BrandLogo";
 import { PlayButton } from "../game/PlayButton";
 import { StatusBadge } from "../ui/StatusBadge";
 import { MedievalIcon } from "../ui/MedievalIcon";
+import { nameInitial } from "../../utils/format";
 
 interface SidebarProps {
   session: AuthSession;
@@ -67,9 +68,9 @@ export function Sidebar({ session, realm, section, gameStatus, isAdmin, shopEnab
       </div>
 
       <div className="sidebar-account">
-        <div className="avatar-rune" aria-hidden="true">{session.account.username.slice(0, 1)}</div>
+        <div className="avatar-rune" aria-hidden="true">{nameInitial(session.account.username)}</div>
         <div className="sidebar-account-copy">
-          <span className="account-name">{session.account.username}</span>
+          <span className="account-name" title={session.account.username}>{session.account.username}</span>
           <span className="account-sub">ID {session.account.id}</span>
         </div>
         <button type="button" className="sidebar-logout sidebar-settings" onClick={() => onNavigate("settings")} title="Abrir ajustes" aria-label="Abrir ajustes">

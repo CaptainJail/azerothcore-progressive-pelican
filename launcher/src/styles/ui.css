@@ -353,6 +353,10 @@
   text-underline-offset: 3px;
 }
 
+@media (max-width: 680px) {
+  .inline-retry { display: inline-flex; align-items: center; min-height: 44px; padding: 0 0.35rem; }
+}
+
 /* Formularios --------------------------------------------------------------- */
 
 .field {
